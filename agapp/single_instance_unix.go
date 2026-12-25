@@ -21,6 +21,10 @@ func acquireSingleInstanceLock() (bool, func()) {
 	return acquireSingleInstanceLockAt(lockPath)
 }
 
+func acquireSingleInstanceLockNamed(_ string) (bool, func()) {
+	return false, nil
+}
+
 func acquireSingleInstanceLockAt(lockPath string) (bool, func()) {
 	_ = os.MkdirAll(filepath.Dir(lockPath), 0o700)
 	maxAttempts := 1

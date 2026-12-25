@@ -215,6 +215,10 @@ func createPlatformShortcut(lnkPath, targetPath, _ string) error {
 	return os.Symlink(targetPath, dst)
 }
 
+func readWindowsShortcutTarget(_ string) string {
+	return ""
+}
+
 func platformQueryUserEnv(name string) (string, bool) {
 	v, ok := os.LookupEnv(name)
 	return v, ok && strings.TrimSpace(v) != ""
