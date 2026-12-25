@@ -1,0 +1,27 @@
+{
+  "command": "node",
+  "args": ["main.mjs"],
+  "version": "2.3.1",
+  "restart_policy": "always",
+  "display_name": "Token 统计",
+  "description": "全 8 端本地只读「上下文洞察」四排全景看板（含单会话 Token 浪费与 Prompt Cache 掉线回放、低缓存异常诊断、一键跨工具脱敏会话接力包、9 维 Token 与 6 维耗时拆解、热力矩阵与四维排行）+ AG 经典趋势明细与官方 5h/周实时配额抽屉。",
+  "has_web_ui": true,
+  "agent_permissions": {
+    "allows_user_interactions": false
+  },
+  "ui_config": {
+    "display_name": "Token 统计",
+    "views": [
+      {
+        "path": "/pane",
+        "entrypoint": "SIDECAR_UI_ENTRYPOINT_AUX_PANE",
+        "title": "Token 统计"
+      },
+      {
+        "path": "/global",
+        "entrypoint": "SIDECAR_UI_ENTRYPOINT_SIDEBAR",
+        "title": "Token 统计"
+      }
+    ]
+  }
+}

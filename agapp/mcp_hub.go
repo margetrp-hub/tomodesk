@@ -1,0 +1,1647 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	neturl "net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+var (
+	mcpHubMu     sync.Mutex
+	mcpNameRe    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
+	mcpEnvKeyRe  = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.-]{0,127}$`)
+	mcpSecretKW  = []string{"KEY", "TOKEN", "SECRET", "PASS", "AUTH", "CRED"}
+)
+
+type mcpClientMeta struct {
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	ShortName  string `json:"shortName"`
+	Installed  bool   `json:"installed"`
+	ConfigPath string `json:"configPath"`
+}
+
+type mcpServerSpec struct {
+	Name      string            `json:"name"`
+	Transport string            `json:"transport"` // "stdio" | "http" | "sse"
+	Command   string            `json:"command,omitempty"`
+	Args      []string          `json:"args,omitempty"`
+	URL       string            `json:"url,omitempty"`
+	Env       map[string]string `json:"-"` // 永不向前端明文序列化
+	Enabled   bool              `json:"enabled"`
+}
+
+type mcpServerPublicView struct {
+	Name       string            `json:"name"`
+	Transport  string            `json:"transport"`
+	Command    string            `json:"command,omitempty"`
+	Args       []string          `json:"args,omitempty"`
+	URL        string            `json:"url,omitempty"`
+	EnvMasked  map[string]string `json:"envMasked,omitempty"`
+	EnvKeys    []string          `json:"envKeys,omitempty"`
+	EstTokens  int               `json:"estTokens"`
+	Clients    map[string]bool   `json:"clients"` // clientID -> enabled
+	AnyEnabled bool              `json:"anyEnabled"`
+}
+
+type mcpPresetItem struct {
+	Name      string   `json:"name"`
+	Title     string   `json:"title"`
+	Category  string   `json:"category"`
+	Desc      string   `json:"desc"`
+	Transport string   `json:"transport"`
+	Command   string   `json:"command"`
+	Args      []string `json:"args"`
+	EstTokens int      `json:"estTokens"`
+}
+
+var mcpPresetCatalog = []mcpPresetItem{
+	{
+		Name:      "context7",
+		Title:     "Context7 实时文档",
+		Category:  "文档检索",
+		Desc:      "拉取主流开源库最新官方文档与 API 示例，避免幻觉过时写法",
+		Transport: "stdio",
+		Command:   "npx",
+		Args:      []string{"-y", "@upstash/context7-mcp@latest"},
+		EstTokens: 900,
+	},
+	{
+		Name:      "playwright",
+		Title:     "Playwright 浏览器自动化",
+		Category:  "浏览器",
+		Desc:      "驱动真实浏览器执行页面交互、截图、DOM 检查与端到端回归测试",
+		Transport: "stdio",
+		Command:   "npx",
+		Args:      []string{"-y", "@playwright/mcp@latest"},
+		EstTokens: 2800,
+	},
+	{
+		Name:      "chrome-devtools",
+		Title:     "Chrome DevTools 调试",
+		Category:  "浏览器",
+		Desc:      "直连本机 Chrome 调试协议，抓取控制台日志、网络请求与性能指标",
+		Transport: "stdio",
+		Command:   "npx",
+		Args:      []string{"-y", "chrome-devtools-mcp@latest", "--autoConnect"},
+		EstTokens: 2400,
+	},
+	{
+		Name:      "fetch",
+		Title:     "Fetch 网页读取",
+		Category:  "网络工具",
+		Desc:      "轻量拉取网页正文并转换为干净 Markdown，极低启动上下文开销",
+		Transport: "stdio",
+		Command:   "npx",
+		Args:      []string{"-y", "@modelcontextprotocol/server-fetch"},
+		EstTokens: 450,
+	},
+	{
+		Name:      "sequential-thinking",
+		Title:     "Sequential Thinking 推理链",
+		Category:  "思考增强",
+		Desc:      "结构化拆解复杂架构决策与多步骤排障推理过程",
+		Transport: "stdio",
+		Command:   "npx",
+		Args:      []string{"-y", "@modelcontextprotocol/server-sequential-thinking"},
+		EstTokens: 600,
+	},
+	{
+		Name:      "memory",
+		Title:     "Memory 知识图谱",
+		Category:  "持久化记忆",
+		Desc:      "跨会话维护实体与关系知识图谱，沉淀项目长期约定",
+		Transport: "stdio",
+		Command:   "npx",
+		Args:      []string{"-y", "@modelcontextprotocol/server-memory"},
+		EstTokens: 1200,
+	},
+}
+
+func isMCPSecretEnvKey(k string) bool {
+	up := strings.ToUpper(strings.TrimSpace(k))
+	for _, kw := range mcpSecretKW {
+		if strings.Contains(up, kw) {
+			return true
+		}
+	}
+	return false
+}
+
+func maskMCPEnvMap(env map[string]string) (map[string]string, []string) {
+	if len(env) == 0 {
+		return nil, nil
+	}
+	keys := make([]string, 0, len(env))
+	for k := range env {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	masked := make(map[string]string, len(keys))
+	for _, k := range keys {
+		if isMCPSecretEnvKey(k) {
+			masked[k] = "•••已配置"
+		} else {
+			masked[k] = env[k]
+		}
+	}
+	return masked, keys
+}
+
+func estimateMCPTokens(name string, transport string) int {
+	low := strings.ToLower(strings.TrimSpace(name))
+	for _, p := range mcpPresetCatalog {
+		if strings.EqualFold(p.Name, low) {
+			return p.EstTokens
+		}
+	}
+	switch {
+	case strings.Contains(low, "playwright") || strings.Contains(low, "browser") || strings.Contains(low, "chrome"):
+		return 2400
+	case strings.Contains(low, "github") || strings.Contains(low, "figma") || strings.Contains(low, "cloudflare"):
+		return 1800
+	case strings.Contains(low, "memory") || strings.Contains(low, "postgres") || strings.Contains(low, "sqlite"):
+		return 1200
+	case strings.Contains(low, "fetch") || strings.Contains(low, "time"):
+		return 450
+	case transport == "http" || transport == "sse":
+		return 1100
+	default:
+		return 950
+	}
+}
+
+func validateMCPName(name string) (string, error) {
+	n := strings.TrimSpace(name)
+	if !mcpNameRe.MatchString(n) {
+		return "", errors.New("MCP 名称仅允许字母/数字/点/下划线/短横线，且以字母或数字开头（最长 64 字符）")
+	}
+	if strings.Contains(n, "..") {
+		return "", errors.New("MCP 名称不允许包含连续点号")
+	}
+	return n, nil
+}
+
+// validateMCPServerURL 严格校验 HTTP/SSE MCP 地址：允许合法公网 HTTPS 或显式本机 http://127.0.0.1 / http://localhost，
+// 拦截 file:// / javascript: / 元数据 IP 169.254.169.254 / 废弃域名。
+func validateMCPServerURL(raw string) (string, error) {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return "", errors.New("HTTP / SSE MCP 必须填写服务端 URL")
+	}
+	if strings.ContainsAny(s, " \t\r\n\x00\\") {
+		return "", errors.New("服务端 URL 包含非法字符")
+	}
+	u, err := neturl.Parse(s)
+	if err != nil || u == nil || u.Host == "" {
+		return "", errors.New("服务端 URL 格式无效")
+	}
+	scheme := strings.ToLower(strings.TrimSpace(u.Scheme))
+	host := strings.ToLower(strings.TrimSpace(u.Hostname()))
+	if u.User != nil {
+		return "", errors.New("服务端 URL 不允许包含用户信息")
+	}
+	if host == "169.254.169.254" || strings.HasPrefix(host, "169.254.") {
+		return "", errors.New("不允许指向云元数据或链路本地地址")
+	}
+	if scheme == "http" {
+		if host != "127.0.0.1" && host != "localhost" && host != "::1" {
+			return "", errors.New("HTTP 协议仅允许连接本机 localhost / 127.0.0.1，公网服务请使用 HTTPS")
+		}
+		return u.String(), nil
+	}
+	if scheme != "https" {
+		return "", errors.New("仅支持 https:// 或本机 http://localhost / http://127.0.0.1 地址")
+	}
+	// 公网 HTTPS 复用 SSRF 校验逻辑（拆出 origin 校验）
+	origin := "https://" + u.Host
+	if _, err := validateCustomSub2APISiteURL(origin); err != nil {
+		return "", err
+	}
+	return u.String(), nil
+}
+
+// ---------- 6 大客户端路径与安装探测 ----------
+
+var mcpClientOrder = []string{"claude", "codex", "antigravity", "gemini", "cursor", "opencode"}
+
+func mcpClientConfigPath(clientID string) string {
+	home := homeDir()
+	switch clientID {
+	case "claude":
+		return filepath.Join(home, ".claude.json")
+	case "codex":
+		return filepath.Join(codexHomeDir(), "config.toml")
+	case "antigravity":
+		return filepath.Join(home, ".gemini", "antigravity", "mcp_config.json")
+	case "gemini":
+		return filepath.Join(geminiDir(), "settings.json")
+	case "cursor":
+		return filepath.Join(home, ".cursor", "mcp.json")
+	case "opencode":
+		return opencodeConfigPath()
+	}
+	return ""
+}
+
+func mcpClientInstalled(clientID string) bool {
+	p := mcpClientConfigPath(clientID)
+	if p == "" {
+		return false
+	}
+	if exists(p) {
+		return true
+	}
+	switch clientID {
+	case "claude":
+		return exists(filepath.Join(homeDir(), ".claude"))
+	case "codex":
+		return exists(codexHomeDir())
+	case "antigravity":
+		return exists(filepath.Join(homeDir(), ".gemini", "antigravity")) || resolveDir() != ""
+	case "gemini":
+		return exists(geminiDir())
+	case "cursor":
+		return exists(filepath.Join(homeDir(), ".cursor"))
+	case "opencode":
+		return exists(filepath.Dir(p))
+	}
+	return false
+}
+
+func collectMCPClientsMeta() []mcpClientMeta {
+	defs := []struct{ id, name, short string }{
+		{"claude", "Claude Code", "Claude"},
+		{"codex", "Codex", "Codex"},
+		{"antigravity", "Antigravity", "AG"},
+		{"gemini", "Gemini CLI", "Gemini"},
+		{"cursor", "Cursor", "Cursor"},
+		{"opencode", "OpenCode", "OpenCode"},
+	}
+	out := make([]mcpClientMeta, 0, len(defs))
+	for _, d := range defs {
+		out = append(out, mcpClientMeta{
+			ID:         d.id,
+			Name:       d.name,
+			ShortName:  d.short,
+			Installed:  mcpClientInstalled(d.id),
+			ConfigPath: mcpClientConfigPath(d.id),
+		})
+	}
+	return out
+}
+
+func isValidMCPClientID(id string) bool {
+	for _, cid := range mcpClientOrder {
+		if cid == id {
+			return true
+		}
+	}
+	return false
+}
+
+// ---------- JSONC / OpenCode / Codex TOML 无损读写 ----------
+
+func ensureMCPConfigBackup(filePath string) {
+	if !exists(filePath) {
+		return
+	}
+	bak := backupPath(filePath)
+	if !exists(bak) {
+		_ = copyFile(filePath, bak)
+	}
+}
+
+func parseJSONStringSlice(v any) []string {
+	arr, ok := v.([]any)
+	if !ok {
+		return nil
+	}
+	out := make([]string, 0, len(arr))
+	for _, it := range arr {
+		if s, ok := it.(string); ok {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func parseJSONStringMap(v any) map[string]string {
+	m, ok := v.(map[string]any)
+	if !ok || len(m) == 0 {
+		return nil
+	}
+	out := make(map[string]string, len(m))
+	for k, val := range m {
+		if s, ok := val.(string); ok {
+			out[k] = s
+		}
+	}
+	return out
+}
+
+func readJSONCMCPServers(filePath, parentKey string, isOpenCode bool) map[string]mcpServerSpec {
+	out := map[string]mcpServerSpec{}
+	if !exists(filePath) {
+		return out
+	}
+	raw := readFileString(filePath)
+	parentRaw, ok := skinJSONCGetRawField(raw, parentKey)
+	if !ok || !strings.HasPrefix(strings.TrimSpace(parentRaw), "{") {
+		return out
+	}
+	var m map[string]any
+	if json.Unmarshal([]byte(skinNormalizeJSONCToJSON(parentRaw)), &m) != nil || m == nil {
+		return out
+	}
+	for name, val := range m {
+		obj, ok := val.(map[string]any)
+		if !ok || obj == nil {
+			continue
+		}
+		spec := mcpServerSpec{Name: name, Enabled: true}
+		if isOpenCode {
+			typ, _ := obj["type"].(string)
+			if en, has := obj["enabled"].(bool); has {
+				spec.Enabled = en
+			}
+			if strings.EqualFold(typ, "remote") {
+				spec.Transport = "http"
+				spec.URL, _ = obj["url"].(string)
+			} else {
+				spec.Transport = "stdio"
+				cmdArr := parseJSONStringSlice(obj["command"])
+				if len(cmdArr) > 0 {
+					spec.Command = cmdArr[0]
+					if len(cmdArr) > 1 {
+						spec.Args = cmdArr[1:]
+					}
+				}
+			}
+			spec.Env = parseJSONStringMap(obj["environment"])
+		} else {
+			if dis, has := obj["disabled"].(bool); has {
+				spec.Enabled = !dis
+			}
+			if en, has := obj["enabled"].(bool); has {
+				spec.Enabled = en
+			}
+			u, _ := obj["url"].(string)
+			if u == "" {
+				u, _ = obj["serverUrl"].(string)
+			}
+			if u != "" {
+				spec.URL = u
+				t, _ := obj["type"].(string)
+				if strings.EqualFold(t, "sse") {
+					spec.Transport = "sse"
+				} else {
+					spec.Transport = "http"
+				}
+			} else {
+				spec.Transport = "stdio"
+				spec.Command, _ = obj["command"].(string)
+				spec.Args = parseJSONStringSlice(obj["args"])
+			}
+			spec.Env = parseJSONStringMap(obj["env"])
+		}
+		out[name] = spec
+	}
+	return out
+}
+
+func buildJSONCMCPObject(spec mcpServerSpec, isOpenCode bool) map[string]any {
+	if isOpenCode {
+		obj := map[string]any{
+			"enabled": spec.Enabled,
+		}
+		if spec.Transport == "http" || spec.Transport == "sse" {
+			obj["type"] = "remote"
+			obj["url"] = spec.URL
+		} else {
+			obj["type"] = "local"
+			cmd := make([]string, 0, 1+len(spec.Args))
+			if spec.Command != "" {
+				cmd = append(cmd, spec.Command)
+			}
+			cmd = append(cmd, spec.Args...)
+			obj["command"] = cmd
+		}
+		if len(spec.Env) > 0 {
+			obj["environment"] = spec.Env
+		}
+		return obj
+	}
+	obj := map[string]any{}
+	if spec.Transport == "http" || spec.Transport == "sse" {
+		obj["type"] = spec.Transport
+		obj["url"] = spec.URL
+	} else {
+		obj["command"] = spec.Command
+		if len(spec.Args) > 0 {
+			obj["args"] = spec.Args
+		} else {
+			obj["args"] = []string{}
+		}
+	}
+	if len(spec.Env) > 0 {
+		obj["env"] = spec.Env
+	}
+	if !spec.Enabled {
+		obj["disabled"] = true
+	}
+	return obj
+}
+
+// ---------- Codex TOML [mcp_servers.<name>] 无损解析与编辑 ----------
+
+func parseTOMLSectionHeader(line string) (string, bool) {
+	t := strings.TrimSpace(line)
+	if !strings.HasPrefix(t, "[") {
+		return "", false
+	}
+	if idx := strings.Index(t, "]"); idx > 1 {
+		rest := strings.TrimSpace(t[idx+1:])
+		if rest == "" || strings.HasPrefix(rest, "#") {
+			return strings.TrimSpace(t[1:idx]), true
+		}
+	}
+	return "", false
+}
+
+func parseCodexMCPSectionName(header string) (serverName string, isEnv bool, ok bool) {
+	const prefix = "mcp_servers."
+	if !strings.HasPrefix(header, prefix) {
+		return "", false, false
+	}
+	rem := header[len(prefix):]
+	if strings.HasSuffix(rem, ".env") {
+		rem = strings.TrimSuffix(rem, ".env")
+		isEnv = true
+	}
+	rem = strings.Trim(rem, `"'`)
+	if rem == "" {
+		return "", false, false
+	}
+	return rem, isEnv, true
+}
+
+func parseTOMLKeyValLine(line string) (key, val string, ok bool) {
+	t := strings.TrimSpace(line)
+	if t == "" || strings.HasPrefix(t, "#") || strings.HasPrefix(t, "[") {
+		return "", "", false
+	}
+	eq := strings.IndexByte(t, '=')
+	if eq <= 0 {
+		return "", "", false
+	}
+	key = strings.Trim(strings.TrimSpace(t[:eq]), `"'`)
+	val = strings.TrimSpace(t[eq+1:])
+	return key, val, key != ""
+}
+
+func unquoteTOMLString(raw string) string {
+	s := strings.TrimSpace(raw)
+	if len(s) >= 2 && s[0] == '"' && s[len(s)-1] == '"' {
+		if u, err := strconv.Unquote(s); err == nil {
+			return u
+		}
+		return s[1 : len(s)-1]
+	}
+	if len(s) >= 2 && s[0] == '\'' && s[len(s)-1] == '\'' {
+		return s[1 : len(s)-1]
+	}
+	return s
+}
+
+func parseTOMLStringArray(raw string) []string {
+	s := strings.TrimSpace(raw)
+	var arr []string
+	if json.Unmarshal([]byte(s), &arr) == nil {
+		return arr
+	}
+	return nil
+}
+
+func readCodexMCPServers(tomlPath string) map[string]mcpServerSpec {
+	out := map[string]mcpServerSpec{}
+	if !exists(tomlPath) {
+		return out
+	}
+	norm := strings.ReplaceAll(readFileString(tomlPath), "\r\n", "\n")
+	var curName string
+	var curIsEnv bool
+	for _, line := range strings.Split(norm, "\n") {
+		if hdr, isHdr := parseTOMLSectionHeader(line); isHdr {
+			if name, isEnv, ok := parseCodexMCPSectionName(hdr); ok {
+				curName = name
+				curIsEnv = isEnv
+				if _, exists := out[name]; !exists {
+					out[name] = mcpServerSpec{Name: name, Transport: "stdio", Enabled: true}
+				}
+			} else {
+				curName = ""
+				curIsEnv = false
+			}
+			continue
+		}
+		if curName == "" {
+			continue
+		}
+		k, v, ok := parseTOMLKeyValLine(line)
+		if !ok {
+			continue
+		}
+		spec := out[curName]
+		if curIsEnv {
+			if spec.Env == nil {
+				spec.Env = map[string]string{}
+			}
+			spec.Env[k] = unquoteTOMLString(v)
+		} else {
+			switch k {
+			case "command":
+				spec.Command = unquoteTOMLString(v)
+				spec.Transport = "stdio"
+			case "args":
+				spec.Args = parseTOMLStringArray(v)
+			case "url":
+				spec.URL = unquoteTOMLString(v)
+				if spec.URL != "" {
+					spec.Transport = "http"
+				}
+			case "enabled":
+				if strings.EqualFold(strings.TrimSpace(v), "false") {
+					spec.Enabled = false
+				} else if strings.EqualFold(strings.TrimSpace(v), "true") {
+					spec.Enabled = true
+				}
+			}
+		}
+		out[curName] = spec
+	}
+	return out
+}
+
+func formatCodexMCPSectionKey(name string) string {
+	if strings.ContainsAny(name, ".-") {
+		return `"` + escapeTOMLBasicString(name) + `"`
+	}
+	return name
+}
+
+func renderCodexMCPTOMLBlock(spec mcpServerSpec) string {
+	secKey := formatCodexMCPSectionKey(spec.Name)
+	var sb strings.Builder
+	sb.WriteString("[mcp_servers." + secKey + "]\n")
+	if spec.Transport == "http" || spec.Transport == "sse" {
+		sb.WriteString(fmt.Sprintf("url = \"%s\"\n", escapeTOMLBasicString(spec.URL)))
+	} else {
+		sb.WriteString(fmt.Sprintf("command = \"%s\"\n", escapeTOMLBasicString(spec.Command)))
+		quotedArgs := make([]string, 0, len(spec.Args))
+		for _, a := range spec.Args {
+			quotedArgs = append(quotedArgs, `"`+escapeTOMLBasicString(a)+`"`)
+		}
+		sb.WriteString("args = [" + strings.Join(quotedArgs, ", ") + "]\n")
+	}
+	if !spec.Enabled {
+		sb.WriteString("enabled = false\n")
+	}
+	if len(spec.Env) > 0 {
+		sb.WriteString("[mcp_servers." + secKey + ".env]\n")
+		keys := make([]string, 0, len(spec.Env))
+		for k := range spec.Env {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			sb.WriteString(fmt.Sprintf("%s = \"%s\"\n", k, escapeTOMLBasicString(spec.Env[k])))
+		}
+	}
+	return strings.TrimRight(sb.String(), "\n")
+}
+
+func stripCodexMCPSection(raw, targetName string) (string, bool) {
+	norm := strings.ReplaceAll(raw, "\r\n", "\n")
+	lines := strings.Split(norm, "\n")
+	out := make([]string, 0, len(lines))
+	skipping := false
+	removed := false
+	for _, line := range lines {
+		trim := strings.TrimSpace(line)
+		if targetName == "chrome-devtools" && (trim == codexChromeDevToolsStartMarker || trim == codexChromeDevToolsEndMarker) {
+			removed = true
+			continue
+		}
+		if hdr, isHdr := parseTOMLSectionHeader(line); isHdr {
+			if name, _, ok := parseCodexMCPSectionName(hdr); ok && name == targetName {
+				skipping = true
+				removed = true
+				continue
+			}
+			skipping = false
+		}
+		if skipping {
+			continue
+		}
+		out = append(out, line)
+	}
+	cleaned := strings.TrimRight(strings.Join(out, "\n"), "\n")
+	if cleaned != "" {
+		cleaned += "\n"
+	}
+	return cleaned, removed
+}
+
+func upsertCodexMCPServer(tomlPath string, spec mcpServerSpec) error {
+	ensureMCPConfigBackup(tomlPath)
+	raw := readFileString(tomlPath)
+	cleaned, _ := stripCodexMCPSection(raw, spec.Name)
+	block := renderCodexMCPTOMLBlock(spec)
+	var updated string
+	if strings.TrimSpace(cleaned) == "" {
+		updated = block + "\n"
+	} else {
+		updated = strings.TrimRight(cleaned, "\n") + "\n\n" + block + "\n"
+	}
+	if err := os.MkdirAll(filepath.Dir(tomlPath), 0o755); err != nil {
+		return err
+	}
+	return atomicWriteFile(tomlPath, []byte(updated), 0o600)
+}
+
+func deleteCodexMCPServer(tomlPath, name string) bool {
+	if !exists(tomlPath) {
+		return false
+	}
+	ensureMCPConfigBackup(tomlPath)
+	cleaned, removed := stripCodexMCPSection(readFileString(tomlPath), name)
+	if !removed {
+		return false
+	}
+	_ = atomicWriteFile(tomlPath, []byte(cleaned), 0o600)
+	return true
+}
+
+func readClientMCPServers(clientID string) map[string]mcpServerSpec {
+	p := mcpClientConfigPath(clientID)
+	switch clientID {
+	case "codex":
+		return readCodexMCPServers(p)
+	case "opencode":
+		return readJSONCMCPServers(p, "mcp", true)
+	default:
+		return readJSONCMCPServers(p, "mcpServers", false)
+	}
+}
+
+func writeClientMCPServer(clientID string, spec mcpServerSpec) error {
+	p := mcpClientConfigPath(clientID)
+	if p == "" {
+		return fmt.Errorf("未知客户端: %s", clientID)
+	}
+	ensureMCPConfigBackup(p)
+	switch clientID {
+	case "codex":
+		return upsertCodexMCPServer(p, spec)
+	case "opencode":
+		return upsertJSONCNestedMCPServer(p, "mcp", spec.Name, buildJSONCMCPObject(spec, true))
+	default:
+		return upsertJSONCNestedMCPServer(p, "mcpServers", spec.Name, buildJSONCMCPObject(spec, false))
+	}
+}
+
+func removeClientMCPServer(clientID, name string) bool {
+	p := mcpClientConfigPath(clientID)
+	if p == "" || !exists(p) {
+		return false
+	}
+	ensureMCPConfigBackup(p)
+	switch clientID {
+	case "codex":
+		return deleteCodexMCPServer(p, name)
+	case "opencode":
+		return removeJSONCNestedMCPServer(p, "mcp", name)
+	default:
+		return removeJSONCNestedMCPServer(p, "mcpServers", name)
+	}
+}
+
+// ---------- 聚合状态与 HTTP API ----------
+
+func collectMCPHubState() ([]mcpServerPublicView, []mcpClientMeta, int) {
+	clients := collectMCPClientsMeta()
+	byName := map[string]*mcpServerPublicView{}
+	rawEnvByName := map[string]map[string]string{}
+
+	for _, cid := range mcpClientOrder {
+		servers := readClientMCPServers(cid)
+		for name, spec := range servers {
+			view, ok := byName[name]
+			if !ok {
+				view = &mcpServerPublicView{
+					Name:      name,
+					Transport: spec.Transport,
+					Command:   spec.Command,
+					Args:      append([]string(nil), spec.Args...),
+					URL:       spec.URL,
+					EstTokens: estimateMCPTokens(name, spec.Transport),
+					Clients:   map[string]bool{},
+				}
+				byName[name] = view
+			}
+			view.Clients[cid] = spec.Enabled
+			if spec.Enabled {
+				view.AnyEnabled = true
+			}
+			if len(spec.Env) > 0 {
+				if rawEnvByName[name] == nil {
+					rawEnvByName[name] = map[string]string{}
+				}
+				for k, v := range spec.Env {
+					if _, has := rawEnvByName[name][k]; !has {
+						rawEnvByName[name][k] = v
+					}
+				}
+			}
+		}
+	}
+
+	list := make([]mcpServerPublicView, 0, len(byName))
+	totalEst := 0
+	for name, v := range byName {
+		v.EnvMasked, v.EnvKeys = maskMCPEnvMap(rawEnvByName[name])
+		if v.AnyEnabled {
+			totalEst += v.EstTokens
+		}
+		list = append(list, *v)
+	}
+	sort.Slice(list, func(i, j int) bool {
+		if list[i].AnyEnabled != list[j].AnyEnabled {
+			return list[i].AnyEnabled
+		}
+		return list[i].Name < list[j].Name
+	})
+	return list, clients, totalEst
+}
+
+func apiMCPState(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("content-type", "application/json; charset=utf-8")
+	mcpHubMu.Lock()
+	servers, clients, totalEst := collectMCPHubState()
+	mcpHubMu.Unlock()
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"ok":             true,
+		"servers":        servers,
+		"presets":        mcpPresetCatalog,
+		"clients":        clients,
+		"totalEstTokens": totalEst,
+	})
+}
+
+func apiMCPUpsert(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("content-type", "application/json; charset=utf-8")
+	var req struct {
+		Name      string            `json:"name"`
+		Transport string            `json:"transport"`
+		Command   string            `json:"command"`
+		Args      []string          `json:"args"`
+		URL       string            `json:"url"`
+		Env       map[string]string `json:"env"`
+		Clients   []string          `json:"clients"`
+		Enabled   *bool             `json:"enabled"`
+	}
+	if r.Body == nil || json.NewDecoder(io.LimitReader(r.Body, 64*1024)).Decode(&req) != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "请求 JSON 格式无效"})
+		return
+	}
+	name, err := validateMCPName(req.Name)
+	if err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	transport := strings.ToLower(strings.TrimSpace(req.Transport))
+	if transport == "" {
+		if strings.TrimSpace(req.URL) != "" {
+			transport = "http"
+		} else {
+			transport = "stdio"
+		}
+	}
+	if transport != "stdio" && transport != "http" && transport != "sse" {
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "仅支持 stdio / http / sse 传输类型"})
+		return
+	}
+	spec := mcpServerSpec{
+		Name:      name,
+		Transport: transport,
+		Enabled:   req.Enabled == nil || *req.Enabled,
+	}
+	if transport == "stdio" {
+		cmd := strings.TrimSpace(req.Command)
+		if cmd == "" || strings.ContainsAny(cmd, "\r\n\x00") {
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "stdio MCP 必须填写启动命令"})
+			return
+		}
+		spec.Command = cmd
+		for _, a := range req.Args {
+			if strings.ContainsAny(a, "\r\n\x00") {
+				w.WriteHeader(http.StatusBadRequest)
+				_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "启动参数包含非法换行或空字符"})
+				return
+			}
+			spec.Args = append(spec.Args, a)
+		}
+	} else {
+		validURL, uerr := validateMCPServerURL(req.URL)
+		if uerr != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": uerr.Error()})
+			return
+		}
+		spec.URL = validURL
+	}
+
+	mcpHubMu.Lock()
+	defer mcpHubMu.Unlock()
+
+	// 收集已有 env，编辑时留空敏感键保留原值
+	existingEnv := map[string]string{}
+	for _, cid := range mcpClientOrder {
+		if prev, ok := readClientMCPServers(cid)[name]; ok {
+			for k, v := range prev.Env {
+				if _, has := existingEnv[k]; !has {
+					existingEnv[k] = v
+				}
+			}
+		}
+	}
+	if len(req.Env) > 0 {
+		cleanEnv := map[string]string{}
+		for k, v := range req.Env {
+			ek := strings.TrimSpace(k)
+			if !mcpEnvKeyRe.MatchString(ek) {
+				w.WriteHeader(http.StatusBadRequest)
+				_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "环境变量名格式无效: " + ek})
+				return
+			}
+			if strings.TrimSpace(v) == "" || v == "•••已配置" {
+				if oldVal, ok := existingEnv[ek]; ok {
+					cleanEnv[ek] = oldVal
+				}
+				continue
+			}
+			cleanEnv[ek] = v
+		}
+		spec.Env = cleanEnv
+	}
+
+	targetClients := make([]string, 0, len(req.Clients))
+	if len(req.Clients) > 0 {
+		for _, rawC := range req.Clients {
+			cid := strings.ToLower(strings.TrimSpace(rawC))
+			if isValidMCPClientID(cid) {
+				targetClients = append(targetClients, cid)
+			}
+		}
+	} else {
+		for _, cid := range mcpClientOrder {
+			if mcpClientInstalled(cid) {
+				targetClients = append(targetClients, cid)
+			}
+		}
+	}
+	if len(targetClients) == 0 {
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "请至少选择 1 个目标客户端"})
+		return
+	}
+
+	synced := make([]string, 0, len(targetClients))
+	for _, cid := range targetClients {
+		if err := writeClientMCPServer(cid, spec); err != nil {
+			w.WriteHeader(http.StatusInternalServerError)
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": fmt.Sprintf("写入 %s MCP 配置失败: %v", cid, err)})
+			return
+		}
+		synced = append(synced, cid)
+	}
+
+	servers, clients, totalEst := collectMCPHubState()
+	emit("已同步 MCP "+name+" 至 "+strings.Join(synced, "、"), "ok")
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"ok":             true,
+		"name":           name,
+		"synced":         synced,
+		"servers":        servers,
+		"presets":        mcpPresetCatalog,
+		"clients":        clients,
+		"totalEstTokens": totalEst,
+	})
+}
+
+func apiMCPToggle(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("content-type", "application/json; charset=utf-8")
+	var req struct {
+		Name    string `json:"name"`
+		Client  string `json:"client"`
+		Enabled bool   `json:"enabled"`
+	}
+	if r.Body == nil || json.NewDecoder(io.LimitReader(r.Body, 16*1024)).Decode(&req) != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "请求 JSON 格式无效"})
+		return
+	}
+	name, err := validateMCPName(req.Name)
+	if err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+
+	mcpHubMu.Lock()
+	defer mcpHubMu.Unlock()
+
+	// 查找该 MCP 的基准定义（用于给尚未写入该 MCP 的客户端开启时复制定义）
+	var templateSpec mcpServerSpec
+	hasTemplate := false
+	for _, cid := range mcpClientOrder {
+		if s, ok := readClientMCPServers(cid)[name]; ok {
+			templateSpec = s
+			hasTemplate = true
+			break
+		}
+	}
+	if !hasTemplate {
+		for _, p := range mcpPresetCatalog {
+			if p.Name == name {
+				templateSpec = mcpServerSpec{
+					Name:      p.Name,
+					Transport: p.Transport,
+					Command:   p.Command,
+					Args:      append([]string(nil), p.Args...),
+					Enabled:   true,
+				}
+				hasTemplate = true
+				break
+			}
+		}
+	}
+	if !hasTemplate {
+		w.WriteHeader(http.StatusNotFound)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "未找到对应的 MCP 服务器"})
+		return
+	}
+
+	cid := strings.ToLower(strings.TrimSpace(req.Client))
+	if cid != "" {
+		if !isValidMCPClientID(cid) {
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "不支持的客户端: " + cid})
+			return
+		}
+		if req.Enabled {
+			cur := templateSpec
+			if existing, ok := readClientMCPServers(cid)[name]; ok {
+				cur = existing
+			}
+			cur.Enabled = true
+			if err := writeClientMCPServer(cid, cur); err != nil {
+				w.WriteHeader(http.StatusInternalServerError)
+				_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": err.Error()})
+				return
+			}
+		} else {
+			removeClientMCPServer(cid, name)
+		}
+	} else {
+		for _, c := range mcpClientOrder {
+			if existing, ok := readClientMCPServers(c)[name]; ok {
+				existing.Enabled = req.Enabled
+				_ = writeClientMCPServer(c, existing)
+			}
+		}
+	}
+
+	servers, clients, totalEst := collectMCPHubState()
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"ok":             true,
+		"name":           name,
+		"servers":        servers,
+		"presets":        mcpPresetCatalog,
+		"clients":        clients,
+		"totalEstTokens": totalEst,
+	})
+}
+
+func apiMCPDelete(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("content-type", "application/json; charset=utf-8")
+	var req struct {
+		Name    string   `json:"name"`
+		Clients []string `json:"clients"`
+	}
+	if r.Body == nil || json.NewDecoder(io.LimitReader(r.Body, 16*1024)).Decode(&req) != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "请求 JSON 格式无效"})
+		return
+	}
+	name, err := validateMCPName(req.Name)
+	if err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+
+	mcpHubMu.Lock()
+	defer mcpHubMu.Unlock()
+
+	targets := mcpClientOrder
+	if len(req.Clients) > 0 {
+		targets = make([]string, 0, len(req.Clients))
+		for _, rawC := range req.Clients {
+			cid := strings.ToLower(strings.TrimSpace(rawC))
+			if isValidMCPClientID(cid) {
+				targets = append(targets, cid)
+			}
+		}
+	}
+	removedFrom := make([]string, 0, len(targets))
+	for _, cid := range targets {
+		if removeClientMCPServer(cid, name) {
+			removedFrom = append(removedFrom, cid)
+		}
+	}
+
+	servers, clients, totalEst := collectMCPHubState()
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"ok":             true,
+		"name":           name,
+		"removedFrom":    removedFrom,
+		"servers":        servers,
+		"presets":        mcpPresetCatalog,
+		"clients":        clients,
+		"totalEstTokens": totalEst,
+	})
+}
+
+// ---------- 在线发现订阅源（MCP 官方注册表 + OHLAO 创意工坊 + Anthropic/OpenAI 官方 Skills，10 分钟缓存） ----------
+
+const (
+	discoverCacheTTL     = 10 * time.Minute
+	discoverHTTPTimeout  = 8 * time.Second
+	discoverMaxRespBytes = 2 << 20
+)
+
+var (
+	mcpOfficialRegistryBaseURL = "https://registry.modelcontextprotocol.io/v0.1/servers"
+	workshopDiscoverIndexURL   = defaultWorkshopIndexURL
+	anthropicSkillsAPIURL      = "https://api.github.com/repos/anthropics/skills/contents/skills"
+	openaiSkillsAPIURL         = "https://api.github.com/repos/openai/skills/contents/skills/.curated"
+
+	discoverCacheMu sync.Mutex
+	mcpDiscoverMem  = map[string]mcpDiscoverCacheEntry{}
+	skillDiscoverMem = map[string]skillDiscoverCacheEntry{}
+)
+
+type discoverSourceStatus struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	OK    bool   `json:"ok"`
+	Count int    `json:"count"`
+	Error string `json:"error,omitempty"`
+}
+
+type mcpDiscoverItem struct {
+	Name      string   `json:"name"`
+	Title     string   `json:"title"`
+	Desc      string   `json:"desc"`
+	Version   string   `json:"version,omitempty"`
+	Source    string   `json:"source"` // "official" | "workshop"
+	SourceName string  `json:"sourceName"`
+	RepoURL   string   `json:"repoUrl,omitempty"`
+	Transport string   `json:"transport"` // "stdio" | "http" | "sse"
+	Command   string   `json:"command,omitempty"`
+	Args      []string `json:"args,omitempty"`
+	URL       string   `json:"url,omitempty"`
+	EnvHints  []string `json:"envHints,omitempty"`
+	EstTokens int      `json:"estTokens"`
+}
+
+type mcpDiscoverCacheEntry struct {
+	Items    []mcpDiscoverItem
+	Sources  []discoverSourceStatus
+	CachedAt int64
+}
+
+type skillDiscoverItem struct {
+	Name       string `json:"name"`
+	Title      string `json:"title"`
+	Desc       string `json:"desc,omitempty"`
+	Source     string `json:"source"` // "workshop" | "anthropic" | "openai"
+	SourceName string `json:"sourceName"`
+	InstallURL string `json:"installUrl"`
+	RepoURL    string `json:"repoUrl,omitempty"`
+	Installed  bool   `json:"installed"`
+}
+
+type skillDiscoverCacheEntry struct {
+	Items    []skillDiscoverItem
+	Sources  []discoverSourceStatus
+	CachedAt int64
+}
+
+func resetDiscoverCachesForTest() {
+	discoverCacheMu.Lock()
+	mcpDiscoverMem = map[string]mcpDiscoverCacheEntry{}
+	skillDiscoverMem = map[string]skillDiscoverCacheEntry{}
+	discoverCacheMu.Unlock()
+}
+
+func httpGetJSONWithTimeout(urlStr string) ([]byte, error) {
+	client := &http.Client{Timeout: discoverHTTPTimeout}
+	req, err := http.NewRequest(http.MethodGet, urlStr, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("User-Agent", "OHLAO-Assistant/"+version)
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, discoverMaxRespBytes))
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	return body, nil
+}
+
+func normalizeDiscoverMCPShortName(raw string) string {
+	s := strings.TrimSpace(raw)
+	if idx := strings.LastIndex(s, "/"); idx >= 0 && idx+1 < len(s) {
+		s = s[idx+1:]
+	}
+	s = strings.ToLower(s)
+	var sb strings.Builder
+	for _, r := range s {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-' || r == '_' || r == '.' {
+			sb.WriteRune(r)
+		} else {
+			sb.WriteByte('-')
+		}
+	}
+	cleaned := strings.Trim(sb.String(), "-_.")
+	if len(cleaned) > 64 {
+		cleaned = cleaned[:64]
+	}
+	if _, err := validateMCPName(cleaned); err != nil {
+		return ""
+	}
+	return cleaned
+}
+
+func fetchOfficialMCPRegistry(q string) ([]mcpDiscoverItem, error) {
+	u := mcpOfficialRegistryBaseURL + "?limit=24"
+	if strings.TrimSpace(q) != "" {
+		u += "&search=" + neturl.QueryEscape(strings.TrimSpace(q))
+	}
+	body, err := httpGetJSONWithTimeout(u)
+	if err != nil {
+		return nil, err
+	}
+	var root struct {
+		Servers []json.RawMessage `json:"servers"`
+	}
+	if err := json.Unmarshal(body, &root); err != nil {
+		return nil, err
+	}
+	items := make([]mcpDiscoverItem, 0, len(root.Servers))
+	seen := map[string]bool{}
+	for _, rawEntry := range root.Servers {
+		var wrap struct {
+			Server json.RawMessage `json:"server"`
+		}
+		targetRaw := rawEntry
+		if json.Unmarshal(rawEntry, &wrap) == nil && len(wrap.Server) > 2 {
+			targetRaw = wrap.Server
+		}
+		var srv struct {
+			Name        string `json:"name"`
+			Title       string `json:"title"`
+			Description string `json:"description"`
+			Version     string `json:"version"`
+			Repository  *struct {
+				URL string `json:"url"`
+			} `json:"repository"`
+			Packages []struct {
+				RegistryType         string `json:"registryType"`
+				RegistryName         string `json:"registry_name"`
+				Identifier           string `json:"identifier"`
+				Name                 string `json:"name"`
+				EnvironmentVariables []struct {
+					Name string `json:"name"`
+				} `json:"environmentVariables"`
+			} `json:"packages"`
+			Remotes []struct {
+				Type          string `json:"type"`
+				TransportType string `json:"transport_type"`
+				URL           string `json:"url"`
+			} `json:"remotes"`
+		}
+		if json.Unmarshal(targetRaw, &srv) != nil || strings.TrimSpace(srv.Name) == "" {
+			continue
+		}
+		shortName := normalizeDiscoverMCPShortName(srv.Name)
+		if shortName == "" || seen[shortName] {
+			continue
+		}
+		seen[shortName] = true
+
+		item := mcpDiscoverItem{
+			Name:       shortName,
+			Title:      firstNonEmpty(strings.TrimSpace(srv.Title), strings.TrimSpace(srv.Name)),
+			Desc:       strings.TrimSpace(srv.Description),
+			Version:    strings.TrimSpace(srv.Version),
+			Source:     "official",
+			SourceName: "MCP 官方",
+			Transport:  "stdio",
+		}
+		if srv.Repository != nil {
+			item.RepoURL = strings.TrimSpace(srv.Repository.URL)
+		}
+		// 优先解析 packages (npm / pypi)，其次 remotes (http / sse)
+		for _, pkg := range srv.Packages {
+			regType := strings.ToLower(strings.TrimSpace(firstNonEmpty(pkg.RegistryType, pkg.RegistryName)))
+			pkgID := strings.TrimSpace(firstNonEmpty(pkg.Identifier, pkg.Name))
+			if pkgID == "" {
+				continue
+			}
+			for _, ev := range pkg.EnvironmentVariables {
+				if en := strings.TrimSpace(ev.Name); en != "" {
+					item.EnvHints = appendUniqueString(item.EnvHints, en)
+				}
+			}
+			if regType == "npm" && item.Command == "" {
+				item.Transport = "stdio"
+				item.Command = "npx"
+				item.Args = []string{"-y", pkgID}
+			} else if regType == "pypi" && item.Command == "" {
+				item.Transport = "stdio"
+				item.Command = "uvx"
+				item.Args = []string{pkgID}
+			}
+		}
+		if item.Command == "" {
+			for _, rem := range srv.Remotes {
+				ru := strings.TrimSpace(rem.URL)
+				if ru == "" {
+					continue
+				}
+				rt := strings.ToLower(strings.TrimSpace(firstNonEmpty(rem.Type, rem.TransportType)))
+				if strings.Contains(rt, "sse") {
+					item.Transport = "sse"
+				} else {
+					item.Transport = "http"
+				}
+				item.URL = ru
+				break
+			}
+		}
+		item.EstTokens = estimateMCPTokens(item.Name, item.Transport)
+		items = append(items, item)
+	}
+	return items, nil
+}
+
+func fetchWorkshopIndexRaw() ([]map[string]any, error) {
+	body, err := httpGetJSONWithTimeout(workshopDiscoverIndexURL)
+	if err != nil {
+		return nil, err
+	}
+	var wrap struct {
+		Items []map[string]any `json:"items"`
+	}
+	if err := json.Unmarshal(body, &wrap); err == nil && wrap.Items != nil {
+		return wrap.Items, nil
+	}
+	var arr []map[string]any
+	if err := json.Unmarshal(body, &arr); err == nil {
+		return arr, nil
+	}
+	return nil, errors.New("工坊索引格式无效")
+}
+
+func fetchWorkshopMCPItems(q string) ([]mcpDiscoverItem, error) {
+	rawItems, err := fetchWorkshopIndexRaw()
+	if err != nil {
+		return nil, err
+	}
+	ql := strings.ToLower(strings.TrimSpace(q))
+	out := make([]mcpDiscoverItem, 0)
+	for _, m := range rawItems {
+		kind, _ := m["kind"].(string)
+		if !strings.EqualFold(strings.TrimSpace(kind), "mcp") {
+			continue
+		}
+		nameRaw, _ := m["name"].(string)
+		if nameRaw == "" {
+			nameRaw, _ = m["id"].(string)
+		}
+		shortName := normalizeDiscoverMCPShortName(nameRaw)
+		if shortName == "" {
+			continue
+		}
+		title, _ := m["title"].(string)
+		desc, _ := m["description"].(string)
+		if desc == "" {
+			desc, _ = m["desc"].(string)
+		}
+		if ql != "" && !strings.Contains(strings.ToLower(shortName+" "+title+" "+desc), ql) {
+			continue
+		}
+		transport, _ := m["transport"].(string)
+		if transport == "" {
+			transport = "stdio"
+		}
+		cmd, _ := m["command"].(string)
+		u, _ := m["url"].(string)
+		repoURL, _ := m["repoUrl"].(string)
+		ver, _ := m["version"].(string)
+		out = append(out, mcpDiscoverItem{
+			Name:       shortName,
+			Title:      firstNonEmpty(strings.TrimSpace(title), shortName),
+			Desc:       strings.TrimSpace(desc),
+			Version:    strings.TrimSpace(ver),
+			Source:     "workshop",
+			SourceName: "OHLAO 工坊",
+			RepoURL:    strings.TrimSpace(repoURL),
+			Transport:  strings.ToLower(strings.TrimSpace(transport)),
+			Command:    strings.TrimSpace(cmd),
+			Args:       parseJSONStringSlice(m["args"]),
+			URL:        strings.TrimSpace(u),
+			EnvHints:   parseJSONStringSlice(m["envHints"]),
+			EstTokens:  estimateMCPTokens(shortName, transport),
+		})
+	}
+	return out, nil
+}
+
+func apiMCPDiscover(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("content-type", "application/json; charset=utf-8")
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	src := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("source")))
+	if src == "" {
+		src = "all"
+	}
+	refresh := r.URL.Query().Get("refresh") == "1" || strings.EqualFold(r.URL.Query().Get("refresh"), "true")
+	cacheKey := src + "|" + strings.ToLower(q)
+
+	if !refresh {
+		discoverCacheMu.Lock()
+		ent, ok := mcpDiscoverMem[cacheKey]
+		discoverCacheMu.Unlock()
+		if ok && time.Since(time.Unix(ent.CachedAt, 0)) < discoverCacheTTL {
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"ok":       true,
+				"items":    ent.Items,
+				"sources":  ent.Sources,
+				"cachedAt": ent.CachedAt,
+			})
+			return
+		}
+	}
+
+	items := make([]mcpDiscoverItem, 0, 24)
+	sources := make([]discoverSourceStatus, 0, 2)
+	if src == "all" || src == "official" {
+		list, err := fetchOfficialMCPRegistry(q)
+		if err != nil {
+			sources = append(sources, discoverSourceStatus{ID: "official", Name: "MCP 官方注册表", OK: false, Error: sanitizeOfficialQuotaError(err.Error())})
+		} else {
+			sources = append(sources, discoverSourceStatus{ID: "official", Name: "MCP 官方注册表", OK: true, Count: len(list)})
+			items = append(items, list...)
+		}
+	}
+	if src == "all" || src == "workshop" {
+		list, err := fetchWorkshopMCPItems(q)
+		if err != nil {
+			sources = append(sources, discoverSourceStatus{ID: "workshop", Name: "OHLAO 创意工坊", OK: false, Error: sanitizeOfficialQuotaError(err.Error())})
+		} else {
+			sources = append(sources, discoverSourceStatus{ID: "workshop", Name: "OHLAO 创意工坊", OK: true, Count: len(list)})
+			items = append(items, list...)
+		}
+	}
+	nowUnix := time.Now().Unix()
+	discoverCacheMu.Lock()
+	mcpDiscoverMem[cacheKey] = mcpDiscoverCacheEntry{Items: items, Sources: sources, CachedAt: nowUnix}
+	discoverCacheMu.Unlock()
+
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"ok":       true,
+		"items":    items,
+		"sources":  sources,
+		"cachedAt": nowUnix,
+	})
+}
+
+func fetchGitHubSkillDirSource(apiURL, sourceID, sourceName, rawPrefix, repoPrefix string) ([]skillDiscoverItem, error) {
+	body, err := httpGetJSONWithTimeout(apiURL)
+	if err != nil {
+		return nil, err
+	}
+	var entries []struct {
+		Name    string `json:"name"`
+		Type    string `json:"type"`
+		HTMLURL string `json:"html_url"`
+	}
+	if err := json.Unmarshal(body, &entries); err != nil {
+		return nil, err
+	}
+	out := make([]skillDiscoverItem, 0, len(entries))
+	for _, ent := range entries {
+		if ent.Type != "dir" {
+			continue
+		}
+		cleanName := sanitizeCustomSkillDirName(ent.Name)
+		if cleanName == "" {
+			continue
+		}
+		repoURL := strings.TrimSpace(ent.HTMLURL)
+		if repoURL == "" {
+			repoURL = repoPrefix + ent.Name
+		}
+		out = append(out, skillDiscoverItem{
+			Name:       cleanName,
+			Title:      ent.Name,
+			Source:     sourceID,
+			SourceName: sourceName,
+			InstallURL: rawPrefix + ent.Name + "/SKILL.md",
+			RepoURL:    repoURL,
+		})
+	}
+	return out, nil
+}
+
+func fetchWorkshopSkillItems() ([]skillDiscoverItem, error) {
+	rawItems, err := fetchWorkshopIndexRaw()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]skillDiscoverItem, 0)
+	for _, m := range rawItems {
+		kind, _ := m["kind"].(string)
+		kl := strings.ToLower(strings.TrimSpace(kind))
+		if kl != "skill" && kl != "plugin" {
+			continue
+		}
+		nameRaw, _ := m["name"].(string)
+		if nameRaw == "" {
+			nameRaw, _ = m["id"].(string)
+		}
+		cleanName := sanitizeCustomSkillDirName(nameRaw)
+		if cleanName == "" {
+			continue
+		}
+		installURL, _ := m["installUrl"].(string)
+		if installURL == "" {
+			installURL, _ = m["skillUrl"].(string)
+		}
+		if installURL == "" {
+			installURL, _ = m["repoUrl"].(string)
+		}
+		if strings.TrimSpace(installURL) == "" {
+			continue
+		}
+		title, _ := m["title"].(string)
+		desc, _ := m["description"].(string)
+		if desc == "" {
+			desc, _ = m["desc"].(string)
+		}
+		repoURL, _ := m["repoUrl"].(string)
+		out = append(out, skillDiscoverItem{
+			Name:       cleanName,
+			Title:      firstNonEmpty(strings.TrimSpace(title), cleanName),
+			Desc:       strings.TrimSpace(desc),
+			Source:     "workshop",
+			SourceName: "OHLAO 工坊",
+			InstallURL: strings.TrimSpace(installURL),
+			RepoURL:    strings.TrimSpace(repoURL),
+		})
+	}
+	return out, nil
+}
+
+func apiSkillsDiscover(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("content-type", "application/json; charset=utf-8")
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	src := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("source")))
+	if src == "" {
+		src = "all"
+	}
+	refresh := r.URL.Query().Get("refresh") == "1" || strings.EqualFold(r.URL.Query().Get("refresh"), "true")
+
+	var rawItems []skillDiscoverItem
+	var sources []discoverSourceStatus
+	var cachedAt int64
+
+	if !refresh {
+		discoverCacheMu.Lock()
+		ent, ok := skillDiscoverMem[src]
+		discoverCacheMu.Unlock()
+		if ok && time.Since(time.Unix(ent.CachedAt, 0)) < discoverCacheTTL {
+			rawItems = ent.Items
+			sources = ent.Sources
+			cachedAt = ent.CachedAt
+		}
+	}
+
+	if cachedAt == 0 {
+		rawItems = make([]skillDiscoverItem, 0, 48)
+		sources = make([]discoverSourceStatus, 0, 3)
+		if src == "all" || src == "workshop" {
+			list, err := fetchWorkshopSkillItems()
+			if err != nil {
+				sources = append(sources, discoverSourceStatus{ID: "workshop", Name: "OHLAO 创意工坊", OK: false, Error: sanitizeOfficialQuotaError(err.Error())})
+			} else {
+				sources = append(sources, discoverSourceStatus{ID: "workshop", Name: "OHLAO 创意工坊", OK: true, Count: len(list)})
+				rawItems = append(rawItems, list...)
+			}
+		}
+		if src == "all" || src == "anthropic" {
+			list, err := fetchGitHubSkillDirSource(
+				anthropicSkillsAPIURL,
+				"anthropic",
+				"Anthropic 官方",
+				"https://raw.githubusercontent.com/anthropics/skills/main/skills/",
+				"https://github.com/anthropics/skills/tree/main/skills/",
+			)
+			if err != nil {
+				sources = append(sources, discoverSourceStatus{ID: "anthropic", Name: "Anthropic 官方", OK: false, Error: sanitizeOfficialQuotaError(err.Error())})
+			} else {
+				sources = append(sources, discoverSourceStatus{ID: "anthropic", Name: "Anthropic 官方", OK: true, Count: len(list)})
+				rawItems = append(rawItems, list...)
+			}
+		}
+		if src == "all" || src == "openai" {
+			list, err := fetchGitHubSkillDirSource(
+				openaiSkillsAPIURL,
+				"openai",
+				"OpenAI 官方",
+				"https://raw.githubusercontent.com/openai/skills/main/skills/.curated/",
+				"https://github.com/openai/skills/tree/main/skills/.curated/",
+			)
+			if err != nil {
+				sources = append(sources, discoverSourceStatus{ID: "openai", Name: "OpenAI 官方", OK: false, Error: sanitizeOfficialQuotaError(err.Error())})
+			} else {
+				sources = append(sources, discoverSourceStatus{ID: "openai", Name: "OpenAI 官方", OK: true, Count: len(list)})
+				rawItems = append(rawItems, list...)
+			}
+		}
+		cachedAt = time.Now().Unix()
+		discoverCacheMu.Lock()
+		skillDiscoverMem[src] = skillDiscoverCacheEntry{Items: rawItems, Sources: sources, CachedAt: cachedAt}
+		discoverCacheMu.Unlock()
+	}
+
+	// 实时标记本地已安装状态并按关键词过滤
+	installedSet := builtinSkillNameSet()
+	for _, cs := range collectCustomSkillsState() {
+		installedSet[strings.ToLower(cs.Name)] = true
+	}
+	ql := strings.ToLower(q)
+	filtered := make([]skillDiscoverItem, 0, len(rawItems))
+	for _, it := range rawItems {
+		if ql != "" && !strings.Contains(strings.ToLower(it.Name+" "+it.Title+" "+it.Desc+" "+it.SourceName), ql) {
+			continue
+		}
+		cp := it
+		cp.Installed = installedSet[strings.ToLower(cp.Name)]
+		filtered = append(filtered, cp)
+	}
+
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"ok":       true,
+		"items":    filtered,
+		"sources":  sources,
+		"cachedAt": cachedAt,
+	})
+}

@@ -1,0 +1,127 @@
+import * as esbuild from 'esbuild';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const isWatch = process.argv.includes('--watch');
+const distDir = path.resolve(__dirname, '../agapp/ui/dist');
+const assetsDir = path.join(distDir, 'assets');
+
+function cleanAssetsDir() {
+  fs.mkdirSync(distDir, { recursive: true });
+  const gitkeep = path.join(distDir, '.gitkeep');
+  if (!fs.existsSync(gitkeep)) {
+    fs.writeFileSync(gitkeep, '', 'utf8');
+  }
+  if (fs.existsSync(assetsDir)) {
+    fs.rmSync(assetsDir, { recursive: true, force: true });
+  }
+  fs.mkdirSync(assetsDir, { recursive: true });
+}
+
+function writeIndexHtml(metafile) {
+  const outputs = metafile?.outputs ?? {};
+  let entryJs = '';
+  let entryCss = '';
+
+  for (const [outPath, info] of Object.entries(outputs)) {
+    const rel = path.relative(distDir, path.resolve(__dirname, outPath)).replaceAll('\\', '/');
+    if (info.entryPoint && rel.endsWith('.js')) {
+      entryJs = rel;
+      if (info.cssBundle) {
+        entryCss = path.relative(distDir, path.resolve(__dirname, info.cssBundle)).replaceAll('\\', '/');
+      }
+    }
+  }
+
+  if (!entryCss) {
+    for (const outPath of Object.keys(outputs)) {
+      const rel = path.relative(distDir, path.resolve(__dirname, outPath)).replaceAll('\\', '/');
+      if (rel.endsWith('.css')) {
+        entryCss = rel;
+        break;
+      }
+    }
+  }
+
+  if (!entryJs) {
+    throw new Error('esbuild metafile missing entry JS bundle');
+  }
+
+  const html = `<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="ag-token" content="__AG_SESSION_TOKEN__" />
+  <title>TomoDesk</title>
+  ${entryCss ? `<link rel="stylesheet" href="./${entryCss}" />` : ''}
+</head>
+<body>
+  <div id="root"></div>
+  <script type="module" src="./${entryJs}"></script>
+</body>
+</html>
+`;
+
+  fs.writeFileSync(path.join(distDir, 'index.html'), html, 'utf8');
+  return { entryJs, entryCss };
+}
+
+/** @type {esbuild.Plugin} */
+const htmlPlugin = {
+  name: 'ohlao-dist-html',
+  setup(build) {
+    build.onStart(() => {
+      cleanAssetsDir();
+    });
+    build.onEnd((result) => {
+      if (result.errors.length > 0) return;
+      const { entryJs, entryCss } = writeIndexHtml(result.metafile);
+      const stamp = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+      console.log(`[${stamp}] built agapp/ui/dist -> ${entryJs}${entryCss ? `, ${entryCss}` : ''}`);
+    });
+  },
+};
+
+/** @type {esbuild.BuildOptions} */
+const buildOptions = {
+  absWorkingDir: __dirname,
+  entryPoints: { main: 'src/main.tsx' },
+  bundle: true,
+  format: 'esm',
+  splitting: true,
+  minify: !isWatch,
+  sourcemap: isWatch,
+  target: ['chrome114', 'edge114'],
+  outdir: distDir,
+  entryNames: 'assets/[name]-[hash]',
+  chunkNames: 'assets/chunk-[hash]',
+  assetNames: 'assets/[name]-[hash]',
+  loader: {
+    '.woff2': 'file',
+    '.woff': 'file',
+    '.ttf': 'file',
+    '.svg': 'dataurl',
+    '.png': 'dataurl',
+  },
+  define: {
+    'process.env.NODE_ENV': JSON.stringify(isWatch ? 'development' : 'production'),
+  },
+  alias: {
+    '@': path.resolve(__dirname, 'src'),
+  },
+  metafile: true,
+  plugins: [htmlPlugin],
+};
+
+const t0 = performance.now();
+if (isWatch) {
+  const ctx = await esbuild.context(buildOptions);
+  await ctx.watch();
+  console.log('esbuild watching frontend/src -> agapp/ui/dist ...');
+} else {
+  await esbuild.build(buildOptions);
+  console.log(`esbuild finished in ${Math.round(performance.now() - t0)}ms`);
+}

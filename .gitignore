@@ -1,0 +1,10 @@
+# Build outputs
+agapp/dist/
+agapp/*.exe
+agapp/*.syso
+agapp/ui/dist/assets/
+agapp/ui/dist/index.html
+frontend/node_modules/
+*.log
+.DS_Store
+Thumbs.db

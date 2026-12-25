@@ -1,0 +1,123 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-09",
+  "repoSubmitUrl": "",
+  "items": [
+    {
+      "id": "matcha-paper-light",
+      "kind": "theme",
+      "name": "抹茶纸墨 · 浅",
+      "author": "Craft Community",
+      "version": "1.0.0",
+      "mode": "light",
+      "summary": "低眩光温润宣纸底搭配冷抹茶主色，长文阅读与编码零疲劳。",
+      "tags": ["浅色", "护眼", "极简"],
+      "swatches": ["#F6F4EE", "#ECE8DC", "#2F6F4E"],
+      "theme": {
+        "mode": "light",
+        "vars": {
+          "--background": "#F6F4EE",
+          "--foreground": "#1F2622",
+          "--content": "#F6F4EE",
+          "--card": "#FBF9F4",
+          "--sidebar": "#EFECE3",
+          "--border": "rgba(31, 38, 34, 0.12)",
+          "--card-border": "rgba(31, 38, 34, 0.12)",
+          "--muted": "rgba(31, 38, 34, 0.06)",
+          "--muted-foreground": "#5E6B64",
+          "--primary": "#2F6F4E",
+          "--primary-foreground": "#FFFFFF",
+          "--accent": "#2F6F4E"
+        },
+        "customCss": ""
+      }
+    },
+    {
+      "id": "nordic-slate-dark",
+      "kind": "theme",
+      "name": "北欧极夜 · 暗",
+      "author": "Craft Community",
+      "version": "1.0.0",
+      "mode": "dark",
+      "summary": "深灰冰蓝石板基底配冰川青高光，对比清晰不刺眼。",
+      "tags": ["暗色", "极客", "护眼"],
+      "swatches": ["#1B222C", "#242D3A", "#7DD3FC"],
+      "theme": {
+        "mode": "dark",
+        "vars": {
+          "--background": "#1B222C",
+          "--foreground": "#E6EEF7",
+          "--content": "#1B222C",
+          "--card": "#232C39",
+          "--sidebar": "#161C24",
+          "--border": "rgba(186, 214, 245, 0.14)",
+          "--card-border": "rgba(186, 214, 245, 0.14)",
+          "--muted": "rgba(186, 214, 245, 0.08)",
+          "--muted-foreground": "#95A8BE",
+          "--primary": "#7DD3FC",
+          "--primary-foreground": "#0C1520",
+          "--accent": "#38BDF8"
+        },
+        "customCss": ""
+      }
+    },
+    {
+      "id": "cyber-amber-dark",
+      "kind": "theme",
+      "name": "琥珀终端 · 暗",
+      "author": "Craft Community",
+      "version": "1.0.0",
+      "mode": "dark",
+      "summary": "工业炭黑配暖琥珀主色，复古 CRT 控制台质感与极速辨识度。",
+      "tags": ["暗色", "工业", "终端"],
+      "swatches": ["#12110F", "#1D1B17", "#F59E0B"],
+      "theme": {
+        "mode": "dark",
+        "vars": {
+          "--background": "#12110F",
+          "--foreground": "#F3ECE0",
+          "--content": "#12110F",
+          "--card": "#1B1915",
+          "--sidebar": "#0E0D0B",
+          "--border": "rgba(245, 158, 11, 0.22)",
+          "--card-border": "rgba(245, 158, 11, 0.20)",
+          "--muted": "rgba(245, 158, 11, 0.08)",
+          "--muted-foreground": "#A89B84",
+          "--primary": "#F59E0B",
+          "--primary-foreground": "#161108",
+          "--accent": "#FBBF24"
+        },
+        "customCss": ""
+      }
+    },
+    {
+      "id": "sakura-milk-light",
+      "kind": "theme",
+      "name": "白桃奶霜 · 浅",
+      "author": "Craft Community",
+      "version": "1.0.0",
+      "mode": "light",
+      "summary": "极轻暖白画布配克制樱桃红点缀，柔和清爽不甜腻。",
+      "tags": ["浅色", "柔和", "设计"],
+      "swatches": ["#FDF9FA", "#F8EEF1", "#D9466F"],
+      "theme": {
+        "mode": "light",
+        "vars": {
+          "--background": "#FDF9FA",
+          "--foreground": "#281D21",
+          "--content": "#FDF9FA",
+          "--card": "#FFFFFF",
+          "--sidebar": "#F8F0F3",
+          "--border": "rgba(136, 56, 82, 0.13)",
+          "--card-border": "rgba(136, 56, 82, 0.13)",
+          "--muted": "rgba(136, 56, 82, 0.06)",
+          "--muted-foreground": "#7D626C",
+          "--primary": "#D9466F",
+          "--primary-foreground": "#FFFFFF",
+          "--accent": "#E11D48"
+        },
+        "customCss": ""
+      }
+    }
+  ]
+}

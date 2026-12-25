@@ -1,0 +1,27 @@
+/* DiyStudioPage — Left collapsible 8-item nav + right focused single-item canvas */
+
+.diy-stage-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.diy-stage-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 620;
+  letter-spacing: -0.015em;
+  color: var(--ui-text);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.diy-stage-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}

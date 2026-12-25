@@ -1,0 +1,39 @@
+{
+  "name": "ohlao-assistant-ui",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "watch": "node build.mjs --watch",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@ai-design-system/effects": "file:./vendor/ai-design-system-effects-1.41.0.tgz",
+    "@ai-design-system/react": "file:./vendor/ai-design-system-react-1.41.0.tgz",
+    "@ai-design-system/stream": "file:./vendor/ai-design-system-stream-1.41.0.tgz",
+    "@ai-design-system/styles": "file:./vendor/ai-design-system-styles-1.41.0.tgz",
+    "@ai-design-system/tokens": "file:./vendor/ai-design-system-tokens-1.41.0.tgz",
+    "@radix-ui/react-slot": "1.2.4",
+    "clsx": "^2.1.1",
+    "lucide-react": "^0.564.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.7.3"
+  },
+  "pnpm": {
+    "overrides": {
+      "@ai-design-system/effects": "file:./vendor/ai-design-system-effects-1.41.0.tgz",
+      "@ai-design-system/react": "file:./vendor/ai-design-system-react-1.41.0.tgz",
+      "@ai-design-system/stream": "file:./vendor/ai-design-system-stream-1.41.0.tgz",
+      "@ai-design-system/styles": "file:./vendor/ai-design-system-styles-1.41.0.tgz",
+      "@ai-design-system/tokens": "file:./vendor/ai-design-system-tokens-1.41.0.tgz"
+    }
+  }
+}

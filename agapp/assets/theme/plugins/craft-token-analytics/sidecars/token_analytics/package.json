@@ -1,0 +1,6 @@
+{
+  "name": "craft-token-analytics-sidecar",
+  "version": "2.3.1",
+  "type": "module",
+  "description": "Read-only 8-client Context Insights, Session Cache Replay, Session Handoff & SQLite Token Analytics UI Plugin sidecar for Antigravity"
+}

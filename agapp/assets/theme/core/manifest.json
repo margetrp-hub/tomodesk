@@ -1,0 +1,34 @@
+{
+  "name": "antigravity-craft-studio",
+  "version": "2.4.0",
+  "minNodeVersion": "22.0.0",
+  "minAntigravityVersion": "2.34.0",
+  "minInsidersBuild": "20261101000000",
+  "fullMetricsNodeVersion": "22.13.0",
+  "bundledPlugins": [
+    "craft-studio-themes",
+    "craft-token-analytics"
+  ],
+  "files": {
+    "daemon.mjs": {
+      "sha256": "693264aff692239b6ccddfa2f780057f9952b99516b8f2a83bbe7af472a95f9a",
+      "bytes": 553418
+    },
+    "runtime.js": {
+      "sha256": "9f122320e5077fee6cec7a922bc2f1dd635e07e91b8f07d5244230d18aa9c86c",
+      "bytes": 1057025
+    },
+    "theme.css": {
+      "sha256": "cfc4e1510a7494ba35af2d0892c6e0ffa25587282e3fa54f42e1af41acf76a2f",
+      "bytes": 337520
+    },
+    "mascot-pack.json": {
+      "sha256": "a197069f6b46f615976a57b18d6053c2cc32523fcf590fbdb14d882ae340683a",
+      "bytes": 231311
+    },
+    "splash-pack.json": {
+      "sha256": "ca61ded3c7f3f46157b86a2a7d36061eb91c53256c3b7e05baabd3696a387e69",
+      "bytes": 581189
+    }
+  }
+}

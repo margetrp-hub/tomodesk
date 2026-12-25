@@ -1,0 +1,108 @@
+/* McpServerModal — 520px UiDialog styling on --ui-* tokens */
+
+.mcp-dialog {
+  width: min(520px, calc(100vw - 24px));
+  max-width: 520px;
+}
+
+.mcp-form {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+
+.mcp-env-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.mcp-env-row {
+  display: grid;
+  grid-template-columns: minmax(116px, 0.9fr) minmax(0, 1.35fr) 28px;
+  gap: 6px;
+  align-items: center;
+}
+
+.mcp-env-del {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ui-muted);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.mcp-env-del:hover {
+  background: var(--ui-danger-soft);
+  color: var(--ui-danger);
+}
+
+.mcp-clients-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+@media (max-width: 520px) {
+  .mcp-clients-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.mcp-client-opt {
+  height: 32px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+
+.mcp-client-opt:hover {
+  border-color: color-mix(in srgb, var(--ui-text) 28%, var(--ui-border));
+}
+
+.mcp-client-opt.selected {
+  border-color: var(--ui-accent);
+  background: color-mix(in srgb, var(--ui-accent-soft) 45%, var(--ui-surface));
+  font-weight: 600;
+}
+
+.mcp-client-opt-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mcp-client-tag {
+  font-size: 12px;
+  color: var(--ui-muted);
+  flex-shrink: 0;
+}
+
+.mcp-footer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  width: 100%;
+}

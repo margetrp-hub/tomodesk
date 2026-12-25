@@ -1,0 +1,33 @@
+{
+  "enabled": true,
+  "channel": "auto",
+  "preset": "craft-glass-light",
+  "darkPreset": "craft-black-gold",
+  "installedLocale": "zh-CN",
+  "fontProfile": "auto",
+  "splashPreset": "squad-op",
+  "tokenIconStyle": "monochrome",
+  "contextLimit": 256000,
+  "modules": {
+    "i18n": true,
+    "metrics": true,
+    "metricsOfficialBtn": true,
+    "composerQuota": true,
+    "quotaBar": false,
+    "tokenAnalytics": true,
+    "autoFonts": true,
+    "mascotPet": true,
+    "bootSplash": true,
+    "bootSplashSound": true,
+    "perfShield": true,
+    "composerWaxSeal": true,
+    "deadlockHealer": true,
+    "coldBootHealer": true,
+    "zoomShortcuts": true,
+    "cdpAutoRelaunch": true,
+    "updateCheck": false,
+    "customCss": true,
+    "customJs": true
+  },
+  "themeVars": {}
+}

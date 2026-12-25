@@ -1,0 +1,480 @@
+/* Shared styles for Wave 1 global modals (SettingsModal, CloudAccountModal, InstallAppsModal, CommandPaletteModal)
+   Rules: explicit property transitions only, font-weight <= 650, body >= 13px, secondary >= 12px, --ui-* tokens only */
+
+.cm-settings-shell {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.cm-settings-nav {
+  width: 184px;
+  flex-shrink: 0;
+  border-right: 1px solid color-mix(in srgb, var(--ui-border) 75%, transparent);
+  background: color-mix(in srgb, var(--ui-soft) 45%, var(--ui-surface));
+  padding: 12px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  overflow-y: auto;
+}
+
+.cm-settings-nav-btn {
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ui-muted);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.cm-settings-nav-btn:hover {
+  background: var(--ui-soft);
+  color: var(--ui-text);
+}
+
+.cm-settings-nav-btn.active {
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  border-color: var(--ui-border);
+  font-weight: 600;
+}
+
+.cm-settings-pane {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 20px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.cm-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cm-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 26px;
+}
+
+.cm-section-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ui-text);
+  letter-spacing: -0.01em;
+}
+
+.cm-settings-pane .cm-appearance-picker {
+  max-width: 560px;
+  box-shadow: none;
+}
+
+.cm-seg-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--ui-soft);
+  border: 1px solid var(--ui-border);
+}
+
+.cm-seg-btn {
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ui-muted);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.cm-seg-btn:hover {
+  color: var(--ui-text);
+}
+
+.cm-seg-btn.active {
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  border-color: var(--ui-border);
+  font-weight: 600;
+}
+
+.cm-row-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.cm-row-title {
+  font-size: 13.5px;
+  font-weight: 560;
+  color: var(--ui-text);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.cm-row-sub {
+  font-size: 12px;
+  color: var(--ui-muted);
+  line-height: 1.4;
+  word-break: break-word;
+}
+
+.cm-mono {
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.cm-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.cm-inline-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cm-input {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  font-family: inherit;
+  font-size: 13px;
+  outline: none;
+  transition: border-color 140ms ease;
+}
+
+.cm-input:focus {
+  border-color: var(--ui-accent);
+}
+
+.cm-select {
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  font-family: inherit;
+  font-size: 13px;
+  outline: none;
+}
+
+.cm-select:focus {
+  border-color: var(--ui-accent);
+}
+
+.cm-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.cm-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.cm-field-label {
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--ui-text);
+}
+
+.cm-err-box {
+  padding: 9px 12px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--ui-danger) 45%, var(--ui-border));
+  background: color-mix(in srgb, var(--ui-danger-soft) 55%, var(--ui-surface));
+  color: var(--ui-danger);
+  font-size: 12.5px;
+  line-height: 1.45;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.cm-ok-box {
+  padding: 9px 12px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--ui-success) 45%, var(--ui-border));
+  background: color-mix(in srgb, var(--ui-success-soft) 50%, var(--ui-surface));
+  color: var(--ui-success);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+/* Cloud Account Modal (440px centered crisp card when logged out, 680px when managing keys) */
+.ohlao-modal-card.cloud-auth {
+  width: min(440px, 94vw);
+}
+
+.ohlao-modal-card.cloud-manage {
+  width: min(720px, 94vw);
+}
+
+.cm-account-banner {
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--ui-border);
+  background: color-mix(in srgb, var(--ui-soft) 50%, var(--ui-surface));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* Install Apps Modal */
+.cm-install-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.cm-prereq-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cm-prereq-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-surface);
+  font-size: 12.5px;
+}
+
+.cm-app-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.cm-app-card {
+  padding: 12px 14px;
+  border-radius: 11px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-surface);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.cm-app-card.installed {
+  border-color: color-mix(in srgb, var(--ui-success) 45%, var(--ui-border));
+}
+
+.cm-app-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cm-app-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--ui-border) 60%, transparent);
+}
+
+.cm-job-bar {
+  height: 4px;
+  width: 100%;
+  border-radius: 999px;
+  background: var(--ui-soft);
+  overflow: hidden;
+}
+
+.cm-job-fill {
+  height: 100%;
+  background: var(--ui-accent);
+  transition: width 220ms ease;
+}
+
+.cm-mobile-grid {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+/* Command Palette Modal */
+.ohlao-modal-card.cmd-palette {
+  width: min(560px, 94vw);
+  max-height: 74vh;
+  align-self: flex-start;
+  margin-top: 9vh;
+}
+
+.cm-cmd-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border-bottom: 1px solid color-mix(in srgb, var(--ui-border) 75%, transparent);
+}
+
+.cm-cmd-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ui-text);
+  font-family: inherit;
+  font-size: 14px;
+  outline: none;
+}
+
+.cm-cmd-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cm-cmd-group {
+  font-size: 12px;
+  font-weight: 560;
+  color: var(--ui-muted);
+  padding: 8px 10px 4px;
+}
+
+.cm-cmd-item {
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ui-text);
+  font-family: inherit;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.cm-cmd-item:hover,
+.cm-cmd-item.selected {
+  background: var(--ui-soft);
+  border-color: color-mix(in srgb, var(--ui-border) 80%, transparent);
+}
+
+.cm-cmd-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.cm-cmd-hint {
+  font-size: 12px;
+  color: var(--ui-muted);
+  flex-shrink: 0;
+}
+
+.cm-kbd {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 5px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-surface);
+  color: var(--ui-muted);
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 11.5px;
+}
+
+.cm-cmd-foot {
+  padding: 8px 14px;
+  border-top: 1px solid color-mix(in srgb, var(--ui-border) 75%, transparent);
+  background: color-mix(in srgb, var(--ui-soft) 45%, var(--ui-surface));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--ui-muted);
+}
+
+@media (max-width: 760px) {
+  .cm-settings-shell {
+    flex-direction: column;
+  }
+  .cm-settings-nav {
+    width: 100%;
+    flex-direction: row;
+    border-right: 0;
+    border-bottom: 1px solid var(--ui-border);
+    padding: 8px 10px;
+    overflow-x: auto;
+  }
+  .cm-settings-nav-btn {
+    width: auto;
+    white-space: nowrap;
+  }
+  .cm-app-grid,
+  .cm-form-grid,
+  .cm-mobile-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

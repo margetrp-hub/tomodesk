@@ -1,0 +1,8 @@
+{
+  "name": "craft-token-analytics",
+  "display_name": "Craft Token Analytics",
+  "version": "2.3.1",
+  "logo": "assets/logo.svg",
+  "description": "Zero-CDP native Sidecar UI Plugin featuring full 8-client Context Insights 4-row panorama, Single-Session Token Waste & Prompt Cache Drop Replay, cross-client Session Handoff generator, Low-Cache Anomaly diagnostics, Antigravity Classic SQLite Token Analytics & Live Official Quota drawer.",
+  "license": "MIT"
+}

@@ -1,0 +1,584 @@
+/* FloatingMascot — Unified AI 天团 Mascot (100% consistent with Antigravity & Web AI Squad) */
+
+.ohlao-pet-dock {
+  position: fixed;
+  z-index: 68;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  user-select: none;
+  pointer-events: none;
+}
+
+.ohlao-pet-dock.is-dragging {
+  cursor: grabbing;
+}
+
+.ohlao-pet-expanded {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  pointer-events: auto;
+}
+
+/* Collapsed mini pill: [avatar ● 呼出 哈吉米] */
+.ohlao-pet-collapsed-pill {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 12px 4px 4px;
+  border-radius: 999px;
+  border: 1px solid var(--ui-border);
+  background: color-mix(in srgb, var(--ui-surface) 92%, transparent);
+  backdrop-filter: blur(14px) saturate(1.5);
+  box-shadow: var(--ui-shadow-md);
+  color: var(--ui-text);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1), border-color 160ms ease;
+}
+
+.ohlao-pet-collapsed-pill:hover {
+  transform: translateY(-2px) scale(1.02);
+  border-color: var(--pet-accent, var(--ui-accent));
+}
+
+.ohlao-pet-collapsed-avatar {
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+/* Organic Cloud Speech Bubble + Tilted Name Sticker */
+.ohlao-pet-cloud-wrap {
+  position: relative;
+  min-width: 214px;
+  max-width: 296px;
+  padding-top: 9px;
+  margin-bottom: 10px;
+  cursor: grab;
+  transition: opacity 200ms ease, transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: ohlaoPetCloudIn 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ohlao-pet-cloud-wrap.is-hidden {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(8px) scale(0.92);
+  margin-bottom: 0;
+  height: 0;
+  overflow: hidden;
+  padding-top: 0;
+}
+
+.ohlao-pet-name-sticker {
+  position: absolute;
+  top: 0;
+  left: 20px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  transform: rotate(-4deg);
+  background: var(--ui-surface);
+  border: 1px solid color-mix(in srgb, var(--pet-accent, var(--ui-accent)) 45%, var(--ui-border));
+  box-shadow: var(--ui-shadow-sm);
+  color: var(--ui-text);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ohlao-pet-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  background: var(--ui-success);
+}
+
+.ohlao-pet-status-dot.is-working {
+  background: var(--ui-accent);
+  animation: ohlaoPetPulse 1.1s ease-in-out infinite;
+}
+
+.ohlao-pet-sparkle {
+  position: absolute;
+  z-index: 3;
+  font-size: 12px;
+  color: var(--pet-accent, var(--ui-accent));
+  opacity: 0.78;
+  pointer-events: none;
+  animation: ohlaoPetTwinkle 3s ease-in-out infinite;
+}
+
+.ohlao-pet-sparkle.sparkle-a {
+  top: 8px;
+  right: 18px;
+}
+
+.ohlao-pet-sparkle.sparkle-b {
+  bottom: 10px;
+  left: 10px;
+  animation-delay: 1.3s;
+}
+
+.ohlao-pet-cloud-body {
+  position: relative;
+  min-height: 82px;
+  padding: 26px 28px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.ohlao-pet-cloud-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 10px 18px color-mix(in srgb, var(--ui-text) 14%, transparent));
+  pointer-events: none;
+}
+
+.ohlao-pet-cloud-path {
+  fill: var(--ui-surface);
+  stroke: color-mix(in srgb, var(--ui-border) 90%, transparent);
+  stroke-width: 1.5;
+}
+
+.ohlao-pet-cloud-text {
+  position: relative;
+  z-index: 2;
+  margin: 0;
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.48;
+  color: var(--ui-text);
+  word-break: break-word;
+}
+
+.ohlao-pet-cloud-cta {
+  position: relative;
+  z-index: 2;
+  margin-top: 6px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--pet-accent, var(--ui-accent)) 55%, var(--ui-border));
+  background: var(--ui-soft);
+  color: var(--ui-text);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ohlao-pet-cloud-cta:hover {
+  border-color: var(--pet-accent, var(--ui-accent));
+  background: var(--ui-surface);
+}
+
+.ohlao-pet-tail {
+  position: absolute;
+  border-radius: 999px;
+  background: var(--ui-surface);
+  border: 1px solid color-mix(in srgb, var(--ui-border) 85%, transparent);
+  box-shadow: var(--ui-shadow-sm);
+  pointer-events: none;
+}
+
+.ohlao-pet-tail.tail-lg {
+  width: 11px;
+  height: 11px;
+  right: 40px;
+  bottom: -5px;
+}
+
+.ohlao-pet-tail.tail-sm {
+  width: 6.5px;
+  height: 6.5px;
+  right: 36px;
+  bottom: -12px;
+}
+
+/* Circular Portrait Orb + Hover Dance + Click Bounce */
+.ohlao-pet-stage {
+  position: relative;
+  width: 96px;
+  height: 96px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.ohlao-pet-avatar-orb {
+  position: relative;
+  width: 90px;
+  height: 90px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--ui-surface);
+  border: 2px solid color-mix(in srgb, var(--pet-accent, var(--ui-accent)) 55%, var(--ui-surface));
+  box-shadow: var(--ui-shadow-md), 0 0 0 3px color-mix(in srgb, var(--pet-accent, var(--ui-accent)) 14%, transparent);
+  transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 220ms ease;
+  animation: ohlaoPetFloat 3.8s ease-in-out infinite;
+}
+
+.ohlao-pet-stage:hover .ohlao-pet-avatar-orb {
+  animation: ohlaoPetHoverDance 1.15s cubic-bezier(0.34, 1.56, 0.64, 1) infinite;
+  box-shadow: var(--ui-shadow-md), 0 0 0 4px color-mix(in srgb, var(--pet-accent, var(--ui-accent)) 28%, transparent);
+}
+
+.ohlao-pet-avatar-orb.is-bouncing {
+  animation: ohlaoPetBounce 320ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.ohlao-pet-avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  pointer-events: none;
+}
+
+.ohlao-pet-avatar-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 220ms ease;
+}
+
+.ohlao-pet-avatar-video.is-ready {
+  opacity: 1;
+}
+
+/* Click Sparkle Burst */
+.ohlao-pet-burst {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+}
+
+.ohlao-pet-burst-p {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  font-size: 13px;
+  color: var(--pet-accent, var(--ui-accent));
+  animation: ohlaoPetBurst 560ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.ohlao-pet-burst-p.p1 { --bx: -38px; --by: -42px; }
+.ohlao-pet-burst-p.p2 { --bx: 38px; --by: -36px; animation-delay: 40ms; }
+.ohlao-pet-burst-p.p3 { --bx: -42px; --by: 16px; animation-delay: 70ms; }
+.ohlao-pet-burst-p.p4 { --bx: 42px; --by: 18px; animation-delay: 90ms; }
+
+@keyframes ohlaoPetBurst {
+  0% { opacity: 1; transform: translate(-50%, -50%) scale(0.5); }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--bx)), calc(-50% + var(--by))) scale(1.25); }
+}
+
+/* Full-screen desktop overlay mode: pixel-exact Win32 SetWindowRgn cutout (zero white box, native click-through) */
+.ohlao-pet-dock.is-overlay-mode .ohlao-pet-cloud-wrap {
+  padding-top: 12px;
+  margin-bottom: 14px;
+  animation: none;
+}
+
+.ohlao-pet-dock.is-overlay-mode .ohlao-pet-cloud-svg,
+.ohlao-pet-dock.is-overlay-mode .ohlao-pet-sparkle {
+  display: none;
+}
+
+.ohlao-pet-dock.is-overlay-mode .ohlao-pet-cloud-body {
+  min-height: 60px;
+  padding: 18px 18px 14px;
+  border-radius: 22px;
+  background: var(--ui-surface);
+  border: 1.5px solid color-mix(in srgb, var(--pet-accent, var(--ui-accent)) 45%, var(--ui-border));
+}
+
+.ohlao-pet-dock.is-overlay-mode .ohlao-pet-name-sticker {
+  top: 0;
+  left: 16px;
+  transform: none;
+  box-shadow: none;
+  border-width: 1.5px;
+}
+
+.ohlao-pet-dock.is-overlay-mode .ohlao-pet-tail {
+  box-shadow: none;
+  border-color: color-mix(in srgb, var(--pet-accent, var(--ui-accent)) 45%, var(--ui-border));
+}
+
+.ohlao-pet-dock.is-overlay-mode .ohlao-pet-avatar-orb {
+  animation: none;
+  box-shadow: none;
+  border: 2.5px solid color-mix(in srgb, var(--pet-accent, var(--ui-accent)) 75%, var(--ui-surface));
+}
+
+.ohlao-pet-dock.is-overlay-mode .ohlao-pet-stage:hover .ohlao-pet-avatar-orb {
+  animation: none;
+  box-shadow: none;
+}
+
+.ohlao-pet-dock.is-overlay-mode .ohlao-pet-hover-pill,
+.ohlao-pet-dock.is-overlay-mode .ohlao-pet-collapsed-pill,
+.ohlao-pet-dock.is-overlay-mode .ohlao-pet-picker {
+  background: var(--ui-surface);
+  backdrop-filter: none;
+  box-shadow: none;
+  border-width: 1.5px;
+  opacity: 1;
+  transform: translateX(-50%);
+}
+
+.ohlao-pet-dock.is-overlay-mode .ohlao-pet-collapsed-pill,
+.ohlao-pet-dock.is-overlay-mode .ohlao-pet-picker {
+  transform: none;
+}
+
+/* Bottom floating dock pill: ✦ AI 天团 | 💬 | — */
+.ohlao-pet-hover-pill {
+  position: absolute;
+  left: 50%;
+  bottom: -8px;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 5px;
+  border-radius: 999px;
+  border: 1px solid var(--ui-border);
+  background: color-mix(in srgb, var(--ui-surface) 94%, transparent);
+  backdrop-filter: blur(12px);
+  box-shadow: var(--ui-shadow-sm);
+  transform: translateX(-50%) translateY(4px);
+  opacity: 0.92;
+  transition: opacity 160ms ease, transform 160ms ease;
+}
+
+.ohlao-pet-stage:hover .ohlao-pet-hover-pill,
+.ohlao-pet-dock.is-picker-open .ohlao-pet-hover-pill {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+.ohlao-pet-pill-btn,
+.ohlao-pet-pill-icon {
+  border: 0;
+  background: transparent;
+  color: var(--ui-text);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  border-radius: 999px;
+  padding: 4px 7px;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.ohlao-pet-pill-btn:hover,
+.ohlao-pet-pill-icon:hover {
+  background: color-mix(in srgb, var(--ui-accent) 12%, transparent);
+  color: var(--ui-accent);
+}
+
+.ohlao-pet-pill-sep {
+  width: 1px;
+  height: 11px;
+  background: var(--ui-border);
+}
+
+/* Inline 4-col AI 天团 Character Picker Popover */
+.ohlao-pet-picker {
+  position: absolute;
+  z-index: 12;
+  width: 288px;
+  border-radius: 16px;
+  border: 1px solid var(--ui-border);
+  background: color-mix(in srgb, var(--ui-surface) 96%, transparent);
+  backdrop-filter: blur(20px) saturate(1.5);
+  box-shadow: var(--ui-shadow-lg);
+  color: var(--ui-text);
+  overflow: hidden;
+  right: 106px;
+  bottom: 0;
+}
+
+.ohlao-pet-picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px 8px;
+  border-bottom: 1px solid var(--ui-border);
+}
+
+.ohlao-pet-picker-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ohlao-pet-picker-sub {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--ui-muted);
+}
+
+.ohlao-pet-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  padding: 10px;
+}
+
+.ohlao-pet-member-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 7px 4px;
+  border-radius: 11px;
+  border: 1px solid transparent;
+  background: var(--ui-soft);
+  color: var(--ui-text);
+  font-family: inherit;
+  cursor: pointer;
+  transition: transform 140ms ease, border-color 140ms ease, background-color 140ms ease;
+}
+
+.ohlao-pet-member-card:hover {
+  transform: translateY(-1px);
+  border-color: var(--ui-border);
+}
+
+.ohlao-pet-member-card.is-active {
+  border-color: var(--ui-accent);
+  background: color-mix(in srgb, var(--ui-accent) 10%, var(--ui-surface));
+}
+
+.ohlao-pet-member-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  object-fit: cover;
+  border: 1.5px solid var(--ui-border);
+}
+
+.ohlao-pet-member-name {
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ohlao-pet-picker-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  border-top: 1px solid var(--ui-border);
+  background: var(--ui-soft);
+}
+
+/* Size Modes: compact / standard / large */
+.ohlao-pet-dock.is-size-compact .ohlao-pet-stage {
+  width: 76px;
+  height: 76px;
+}
+
+.ohlao-pet-dock.is-size-compact .ohlao-pet-avatar-orb {
+  width: 70px;
+  height: 70px;
+}
+
+.ohlao-pet-dock.is-size-compact .ohlao-pet-cloud-wrap {
+  min-width: 186px;
+  max-width: 244px;
+}
+
+.ohlao-pet-dock.is-size-compact .ohlao-pet-picker {
+  right: 86px;
+}
+
+.ohlao-pet-dock.is-size-large .ohlao-pet-stage {
+  width: 116px;
+  height: 116px;
+}
+
+.ohlao-pet-dock.is-size-large .ohlao-pet-avatar-orb {
+  width: 108px;
+  height: 108px;
+}
+
+.ohlao-pet-dock.is-size-large .ohlao-pet-cloud-wrap {
+  min-width: 228px;
+  max-width: 316px;
+}
+
+.ohlao-pet-dock.is-size-large .ohlao-pet-picker {
+  right: 126px;
+}
+
+@keyframes ohlaoPetFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+
+@keyframes ohlaoPetHoverDance {
+  0%, 100% { transform: translateY(-2px) rotate(-2.5deg) scale(1.04); }
+  50% { transform: translateY(-6px) rotate(3deg) scale(1.07); }
+}
+
+@keyframes ohlaoPetBounce {
+  0% { transform: scale(1); }
+  30% { transform: scale(1.13, 0.85) translateY(4px); }
+  65% { transform: scale(0.93, 1.09) translateY(-5px); }
+  100% { transform: scale(1.02) translateY(-1px); }
+}
+
+@keyframes ohlaoPetPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+
+@keyframes ohlaoPetTwinkle {
+  0%, 100% { opacity: 0.45; transform: scale(0.92); }
+  50% { opacity: 0.95; transform: scale(1.12); }
+}
+
+@keyframes ohlaoPetCloudIn {
+  from { opacity: 0; transform: translateY(6px) scale(0.95); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ohlao-pet-avatar-orb,
+  .ohlao-pet-sparkle,
+  .ohlao-pet-cloud-wrap {
+    animation: none;
+  }
+}
