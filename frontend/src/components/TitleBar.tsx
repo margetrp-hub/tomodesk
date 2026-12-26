@@ -1,10 +1,14 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ArrowUpCircle,
+  BarChart3,
+  Blocks,
+  Brain,
   Copy,
+  Layers,
   Minus,
-  Search,
   Settings,
+  Sparkles,
   Square,
   X,
 } from 'lucide-react';
@@ -18,31 +22,82 @@ import {
   type ResizeEdge,
 } from '@/lib/api';
 import { useApp } from '@/store/AppContext';
+import type { TopTabId } from '@/types/ohlao';
+
+interface NavTabDef {
+  id: TopTabId;
+  label: string;
+  shortLabel: string;
+  shortcut: string;
+  Icon: React.ComponentType<{ size?: number; strokeWidth?: number }>;
+}
+
+const NAV_TABS: NavTabDef[] = [
+  { id: 'main', label: '我的工具', shortLabel: '工具', shortcut: 'Ctrl+1', Icon: Layers },
+  { id: 'usage', label: '额度与用量', shortLabel: '额度', shortcut: 'Ctrl+2', Icon: BarChart3 },
+  { id: 'memory', label: '记忆与图谱', shortLabel: '记忆', shortcut: 'Ctrl+4', Icon: Brain },
+  { id: 'enhance', label: '桌宠与外观', shortLabel: '桌宠', shortcut: 'Ctrl+5', Icon: Sparkles },
+  { id: 'plugins', label: '插件与工坊', shortLabel: '工坊', shortcut: 'Ctrl+3', Icon: Blocks },
+];
 
 const RESIZE_EDGES: ResizeEdge[] = ['n', 's', 'w', 'e', 'nw', 'ne', 'sw', 'se'];
 
 export function TitleBar() {
   const {
     state,
+    activeTab,
+    setActiveTab,
+    openDiyItem,
     settingsModal,
     openSettingsModal,
-    setCommandPaletteOpen,
     updateInfo,
     setUpdatePromptOpen,
   } = useApp();
 
   const [maximized, setMaximized] = useState(false);
 
+  const tablistRef = useRef<HTMLDivElement | null>(null);
+  const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const [indicator, setIndicator] = useState<{ left: number; width: number; ready: boolean }>({
+    left: 0,
+    width: 0,
+    ready: false,
+  });
+
+  const syncIndicator = () => {
+    const btn = tabRefs.current[activeTab];
+    if (!btn) return;
+    setIndicator({ left: btn.offsetLeft, width: btn.offsetWidth, ready: true });
+  };
+
+  useLayoutEffect(() => {
+    syncIndicator();
+  }, [activeTab]);
+
+  useEffect(() => {
+    const onResize = () => syncIndicator();
+    window.addEventListener('resize', onResize);
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined' && tablistRef.current) {
+      ro = new ResizeObserver(() => syncIndicator());
+      ro.observe(tablistRef.current);
+    }
+    return () => {
+      window.removeEventListener('resize', onResize);
+      ro?.disconnect();
+    };
+  }, [activeTab]);
+
   const handleMouseDown = (e: React.MouseEvent<HTMLElement>) => {
     if (e.detail >= 2) return;
     const target = e.target as HTMLElement | null;
-    if (target?.closest('button, .ohlao-cmd-trigger, .ohlao-winbtns')) return;
+    if (target?.closest('button, .ohlao-nav-tabs, .ohlao-winbtns')) return;
     windowDrag();
   };
 
   const handleDoubleClick = async (e: React.MouseEvent<HTMLElement>) => {
     const target = e.target as HTMLElement | null;
-    if (target?.closest('button, .ohlao-cmd-trigger, .ohlao-winbtns')) return;
+    if (target?.closest('button, .ohlao-nav-tabs, .ohlao-winbtns')) return;
     const res = await windowMaximize();
     if (typeof res.maximized === 'boolean') setMaximized(res.maximized);
   };
@@ -99,16 +154,46 @@ export function TitleBar() {
           </div>
         </div>
 
-        <button
-          type="button"
-          className="ohlao-cmd-trigger"
-          title="全局命令面板 (Ctrl+K)"
-          onClick={() => setCommandPaletteOpen(true)}
+        <nav
+          ref={tablistRef}
+          className="ohlao-nav-tabs"
+          role="tablist"
+          aria-label="主工作区切换"
         >
-          <Search size={14} strokeWidth={1.9} />
-          <span className="ohlao-cmd-placeholder">搜索 AI 工具专区、KEY、MCP、记忆或主题…</span>
-          <kbd className="ohlao-kbd">Ctrl+K</kbd>
-        </button>
+          <span
+            className={`ohlao-nav-ind${indicator.ready ? ' visible' : ''}`}
+            style={{ width: indicator.width, transform: `translateX(${indicator.left}px)` }}
+            aria-hidden="true"
+          />
+          {NAV_TABS.map(({ id, label, shortLabel, shortcut, Icon }) => {
+            const active = activeTab === id;
+            return (
+              <button
+                key={id}
+                ref={(el) => {
+                  tabRefs.current[id] = el;
+                }}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                data-nav={id}
+                className={`ohlao-nav-tab${active ? ' active' : ''}`}
+                title={`${label} (${shortcut})`}
+                onClick={() => {
+                  if (id === 'enhance') {
+                    openDiyItem('pet');
+                  } else {
+                    setActiveTab(id);
+                  }
+                }}
+              >
+                <Icon size={14} strokeWidth={1.9} />
+                <span className="ohlao-tab-full">{label}</span>
+                <span className="ohlao-tab-short" aria-hidden="true">{shortLabel}</span>
+              </button>
+            );
+          })}
+        </nav>
 
         <div className="ohlao-winbtns">
           {hasNewVer && (

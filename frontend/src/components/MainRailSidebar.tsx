@@ -1,8 +1,5 @@
 import React, { useMemo, useState } from 'react';
 import {
-  BarChart3,
-  Blocks,
-  Brain,
   ChevronDown,
   ChevronRight,
   GripVertical,
@@ -11,34 +8,17 @@ import {
   Plus,
   RefreshCw,
   RotateCcw,
-  Sparkles,
 } from 'lucide-react';
 import { PlatformLogo } from '@/components/PlatformLogo';
 import { sortPlatformsByTier } from '@/lib/platformOrder';
 import { useApp } from '@/store/AppContext';
-import type { PlatformInfo, TopTabId } from '@/types/ohlao';
+import type { PlatformInfo } from '@/types/ohlao';
 import './MainRailSidebar.css';
-
-interface GlobalHubDef {
-  id: Exclude<TopTabId, 'main'>;
-  label: string;
-  sub: string;
-  shortcut: string;
-  Icon: React.ComponentType<{ size?: number; strokeWidth?: number }>;
-}
-
-const GLOBAL_HUBS: GlobalHubDef[] = [
-  { id: 'usage', label: '额度与用量', sub: '四端额度与缓存诊断', shortcut: 'Ctrl+2', Icon: BarChart3 },
-  { id: 'memory', label: '跨端记忆与图谱', sub: '规则群发与知识网络', shortcut: 'Ctrl+4', Icon: Brain },
-  { id: 'enhance', label: '全桌面桌宠 & 外观', sub: '全屏桌宠与全局皮肤', shortcut: 'Ctrl+5', Icon: Sparkles },
-  { id: 'plugins', label: '插件库 & 开放工坊', sub: '跨端 MCP 与 Skills', shortcut: 'Ctrl+3', Icon: Blocks },
-];
 
 export function MainRailSidebar() {
   const {
     state,
     activeTab,
-    setActiveTab,
     selectedPlatform,
     openClientZone,
     platformOrder,
@@ -48,7 +28,6 @@ export function MainRailSidebar() {
     toggleSidebarCollapsed,
     refreshState,
     setInstallAppsOpen,
-    openDiyItem,
     pushToast,
   } = useApp();
 
@@ -89,12 +68,10 @@ export function MainRailSidebar() {
     setDropTarget(null);
     if (!srcId || srcId === targetId) return;
 
-    // Build ordered ID list of primary zone (plus srcId if dragged up from uninstalled)
     const baseIds = sorted.primary.map((p) => p.id);
     const filtered = baseIds.filter((id) => id !== srcId);
     let insertIdx = filtered.indexOf(targetId);
     if (insertIdx < 0) {
-      // Dropped onto an uninstalled item — place at end of primary
       filtered.push(srcId);
     } else {
       if (pos === 'after') insertIdx += 1;
@@ -174,9 +151,8 @@ export function MainRailSidebar() {
   return (
     <aside
       className={`ohlao-sidebar rail-shell${sidebarCollapsed ? ' is-collapsed' : ''}`}
-      aria-label="主导航侧栏"
+      aria-label="我的 AI 工具导航"
     >
-      {/* Top Header: My AI Tools */}
       <div className="ohlao-side-head">
         {!sidebarCollapsed && (
           <div className="ohlao-side-title-wrap">
@@ -231,11 +207,10 @@ export function MainRailSidebar() {
         </div>
       </div>
 
-      {/* Section 1: Draggable AI Tool Zones (Dragged >> Installed >> Uninstalled) */}
+      {/* Full-height draggable AI Tool Zones (Dragged >> Installed >> Uninstalled) */}
       <div className="ohlao-side-list rail-tools-scroll" role="listbox" aria-label="AI 工具专区列表">
         {sorted.primary.map((p) => renderToolRow(p, false))}
 
-        {/* Folded Uninstalled Tools Section */}
         {sorted.uninstalled.length > 0 && !sidebarCollapsed && (
           <div className="rail-uninstalled-box">
             <button
@@ -254,57 +229,18 @@ export function MainRailSidebar() {
             )}
           </div>
         )}
-
-        {!sidebarCollapsed && (
-          <button
-            type="button"
-            className="rail-install-more-btn"
-            onClick={() => setInstallAppsOpen(true)}
-          >
-            <Plus size={13} strokeWidth={2} />
-            <span>一键安装更多工具</span>
-          </button>
-        )}
       </div>
 
-      {/* Section 2: Global Cross-Client Hub */}
-      <div className="rail-hub-section" aria-label="全局跨端中枢">
-        {!sidebarCollapsed ? (
-          <div className="ohlao-side-group-label rail-hub-label">全局跨端中枢</div>
-        ) : (
-          <div className="ohlao-side-group-sep" aria-hidden="true" />
-        )}
-        <div className="rail-hub-list">
-          {GLOBAL_HUBS.map(({ id, label, sub, shortcut, Icon }) => {
-            const active = activeTab === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                data-nav={id}
-                className={`ohlao-side-item rail-hub-item${active ? ' active' : ''}`}
-                title={`${label} (${shortcut})`}
-                onClick={() => {
-                  if (id === 'enhance') {
-                    openDiyItem('pet');
-                  } else {
-                    setActiveTab(id);
-                  }
-                }}
-              >
-                <span className="ohlao-side-ico rail-hub-ico">
-                  <Icon size={14} strokeWidth={1.9} />
-                </span>
-                {!sidebarCollapsed && (
-                  <span className="ohlao-side-meta">
-                    <span className="ohlao-side-name">{label}</span>
-                    <span className="ohlao-side-sub">{sub}</span>
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
+      <div className="ohlao-side-foot">
+        <button
+          type="button"
+          className="rail-install-more-btn"
+          title="一键安装更多 AI 工具"
+          onClick={() => setInstallAppsOpen(true)}
+        >
+          <Plus size={13} strokeWidth={2} />
+          {!sidebarCollapsed && <span>安装更多工具</span>}
+        </button>
       </div>
     </aside>
   );

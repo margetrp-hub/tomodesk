@@ -4,7 +4,7 @@ package main
 
 const (
 	editionID                 = "oss"
-	defaultVersion            = "1.1.1"
+	defaultVersion            = "1.1.2"
 	appName                   = "TomoDesk"
 	windowTitle               = "TomoDesk"
 	displayBrandName          = "TomoDesk · 伴桌"
