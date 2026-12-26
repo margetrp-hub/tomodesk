@@ -40,7 +40,7 @@ import type {
   PluginSectionId,
   SkillDiscoverItem,
   SkillDiscoverResponse,
-} from '@/types/ohlao';
+} from '@/shared/types';
 import './PluginsPage.css';
 
 type McpMarketSource = 'presets' | 'official' | 'workshop';

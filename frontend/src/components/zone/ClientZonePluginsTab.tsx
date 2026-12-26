@@ -16,7 +16,7 @@ import type {
   McpServerItem,
   McpStateResponse,
   PlatformInfo,
-} from '@/types/ohlao';
+} from '@/shared/types';
 
 const GUARD_DESC: Record<'claude' | 'codex' | 'gemini', string> = {
   claude: 'PreToolUse Hook · 退出码 2 硬拦截高危命令与密钥泄露',

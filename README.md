@@ -67,16 +67,17 @@ Or download portable binaries & `SHA256SUMS.txt` directly from [GitHub Releases]
 Requires **Node.js 22+** and **Go 1.24+**:
 
 ```bash
-# 1. Install and bundle the React 19 frontend into agapp/ui/dist
+# 1. Install and bundle the React 19 frontend into web/dist
 npm --prefix frontend install
+npm --prefix frontend run check:layers
 npm --prefix frontend run build
 
-# 2. Run Go race tests
-cd agapp
-go test -race -count=1 ./...
+# 2. Run Go architecture guard & race tests
+go vet ./...
+go test -race -count=1 . ./pkg/... ./editions/... ./internal/platform/... ./internal/core/... ./internal/features/... ./internal/transport/...
 
-# 3. Build TomoDesk desktop app & tomo CLI
-go build -trimpath -ldflags "-s -w" -o dist/tomo .
+# 3. Build TomoDesk single-file binary (GUI + CLI)
+go build -trimpath -ldflags "-s -w" -o dist/tomo ./cmd/tomodesk
 ```
 
 ---

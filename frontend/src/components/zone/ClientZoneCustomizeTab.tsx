@@ -25,7 +25,7 @@ import {
 } from '@/components/diy/diyStore';
 import type { ClientCapabilities } from '@/lib/platformOrder';
 import { useApp } from '@/store/AppContext';
-import type { PlatformInfo } from '@/types/ohlao';
+import type { PlatformInfo } from '@/shared/types';
 
 function PixelCoverMedia({
   src,

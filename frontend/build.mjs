@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const isWatch = process.argv.includes('--watch');
-const distDir = path.resolve(__dirname, '../agapp/ui/dist');
+const distDir = path.resolve(__dirname, '../web/dist');
 const assetsDir = path.join(distDir, 'assets');
 
 function cleanAssetsDir() {
@@ -80,7 +80,7 @@ const htmlPlugin = {
       if (result.errors.length > 0) return;
       const { entryJs, entryCss } = writeIndexHtml(result.metafile);
       const stamp = new Date().toLocaleTimeString('zh-CN', { hour12: false });
-      console.log(`[${stamp}] built agapp/ui/dist -> ${entryJs}${entryCss ? `, ${entryCss}` : ''}`);
+      console.log(`[${stamp}] built web/dist -> ${entryJs}${entryCss ? `, ${entryCss}` : ''}`);
     });
   },
 };

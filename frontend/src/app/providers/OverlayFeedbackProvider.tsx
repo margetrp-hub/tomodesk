@@ -1,0 +1,299 @@
+import React, { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
+import type { LogLine, McpServerItem } from '@/shared/types';
+
+export interface ToastItem {
+  id: number;
+  text: string;
+  durationMs: number;
+  undoLabel?: string;
+  onUndo?: () => void | Promise<void>;
+  tone?: 'default' | 'ok' | 'warn' | 'err';
+}
+
+export interface CcsKeyModalState {
+  open: boolean;
+  mode: 'add' | 'edit';
+  keyId?: string;
+  platformId?: string;
+  returnToCloudModal?: boolean;
+}
+
+export interface OfficialModalState {
+  open: boolean;
+  platformId: string;
+}
+
+export interface CloudAccountModalState {
+  open: boolean;
+  tab: 'local' | 'cloud';
+}
+
+export interface SettingsModalState {
+  open: boolean;
+  tab: 'general' | 'env' | 'ext';
+}
+
+export interface SessionReplayModalState {
+  open: boolean;
+  sessionId?: string;
+  client?: string;
+}
+
+export interface McpModalState {
+  open: boolean;
+  mode: 'add' | 'edit';
+  server?: McpServerItem | null;
+}
+
+export interface OverlayFeedbackContextValue {
+  logs: LogLine[];
+  logDrawerOpen: boolean;
+  setLogDrawerOpen: (open: boolean) => void;
+  appendLog: (text: string, level?: LogLine['level']) => void;
+  clearLogs: () => void;
+
+  toasts: ToastItem[];
+  pushToast: (opts: Omit<ToastItem, 'id' | 'durationMs'> & { durationMs?: number }) => number;
+  dismissToast: (id: number) => void;
+  triggerLatestUndo: () => boolean;
+
+  mcpModal: McpModalState;
+  openMcpModal: (opts?: { mode?: 'add' | 'edit'; server?: McpServerItem | null }) => void;
+  closeMcpModal: () => void;
+
+  ccsKeyModal: CcsKeyModalState;
+  openCcsKeyModal: (opts?: Partial<Omit<CcsKeyModalState, 'open'>>) => void;
+  closeCcsKeyModal: () => void;
+
+  officialModal: OfficialModalState;
+  openOfficialModal: (platformId?: string) => void;
+  closeOfficialModal: () => void;
+
+  cloudAccountModal: CloudAccountModalState;
+  openCloudAccountModal: (tab?: 'local' | 'cloud') => void;
+  closeCloudAccountModal: () => void;
+
+  installAppsOpen: boolean;
+  setInstallAppsOpen: (open: boolean) => void;
+
+  settingsModal: SettingsModalState;
+  openSettingsModal: (tab?: 'general' | 'env' | 'ext') => void;
+  closeSettingsModal: () => void;
+
+  commandPaletteOpen: boolean;
+  setCommandPaletteOpen: (open: boolean | ((v: boolean) => boolean)) => void;
+
+  sessionReplayModal: SessionReplayModalState;
+  openSessionReplayModal: (sessionId: string, client?: string) => void;
+  closeSessionReplayModal: () => void;
+
+  workshopPublishOpen: boolean;
+  setWorkshopPublishOpen: (open: boolean) => void;
+
+  updatePromptOpen: boolean;
+  setUpdatePromptOpen: (open: boolean) => void;
+
+  closeAllPrimaryModals: () => void;
+  closeTopmostModal: () => boolean;
+}
+
+function nowTimeStr(): string {
+  return new Date().toLocaleTimeString('zh-CN', { hour12: false });
+}
+
+const OverlayFeedbackContext = createContext<OverlayFeedbackContextValue | null>(null);
+
+export function OverlayFeedbackProvider({ children }: { children: React.ReactNode }) {
+  const [logs, setLogs] = useState<LogLine[]>([]);
+  const [logDrawerOpen, setLogDrawerOpen] = useState(false);
+  const logSeqRef = useRef(1);
+
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const toastSeqRef = useRef(1);
+  const undoMapRef = useRef<Map<number, () => void | Promise<void>>>(new Map());
+
+  const [mcpModal, setMcpModal] = useState<McpModalState>({ open: false, mode: 'add', server: null });
+  const [ccsKeyModal, setCcsKeyModal] = useState<CcsKeyModalState>({ open: false, mode: 'add' });
+  const [officialModal, setOfficialModal] = useState<OfficialModalState>({ open: false, platformId: 'codex' });
+  const [cloudAccountModal, setCloudAccountModal] = useState<CloudAccountModalState>({ open: false, tab: 'cloud' });
+  const [installAppsOpen, setInstallAppsOpen] = useState(false);
+  const [settingsModal, setSettingsModal] = useState<SettingsModalState>({ open: false, tab: 'general' });
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [sessionReplayModal, setSessionReplayModal] = useState<SessionReplayModalState>({ open: false });
+  const [workshopPublishOpen, setWorkshopPublishOpen] = useState(false);
+  const [updatePromptOpen, setUpdatePromptOpen] = useState(false);
+
+  const appendLog = useCallback((text: string, level: LogLine['level'] = 'dim') => {
+    const clean = text.trim();
+    if (!clean) return;
+    setLogs((prev) => {
+      const next = [...prev, { id: logSeqRef.current++, ts: nowTimeStr(), text: clean, level }];
+      return next.length > 200 ? next.slice(next.length - 200) : next;
+    });
+  }, []);
+
+  const clearLogs = useCallback(() => setLogs([]), []);
+
+  const dismissToast = useCallback((id: number) => {
+    undoMapRef.current.delete(id);
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const pushToast = useCallback(
+    (opts: Omit<ToastItem, 'id' | 'durationMs'> & { durationMs?: number }): number => {
+      const id = toastSeqRef.current++;
+      const durationMs = opts.durationMs ?? (opts.onUndo ? 5000 : 3200);
+      if (opts.onUndo) {
+        undoMapRef.current.set(id, opts.onUndo);
+      }
+      setToasts((prev) => [...prev.slice(-3), { ...opts, id, durationMs }]);
+      return id;
+    },
+    [],
+  );
+
+  const triggerLatestUndo = useCallback((): boolean => {
+    const entries = Array.from(undoMapRef.current.entries());
+    if (!entries.length) return false;
+    const [latestId, fn] = entries[entries.length - 1];
+    dismissToast(latestId);
+    void fn();
+    return true;
+  }, [dismissToast]);
+
+  const closeAllPrimaryModals = useCallback(() => {
+    setCcsKeyModal((prev) => (prev.open ? { ...prev, open: false } : prev));
+    setOfficialModal((prev) => (prev.open ? { ...prev, open: false } : prev));
+    setMcpModal((prev) => (prev.open ? { ...prev, open: false } : prev));
+    setCloudAccountModal((prev) => (prev.open ? { ...prev, open: false } : prev));
+    setInstallAppsOpen(false);
+    setSettingsModal((prev) => (prev.open ? { ...prev, open: false } : prev));
+    setCommandPaletteOpen(false);
+    setSessionReplayModal((prev) => (prev.open ? { ...prev, open: false } : prev));
+    setWorkshopPublishOpen(false);
+  }, []);
+
+  const openMcpModal = useCallback(
+    (opts?: { mode?: 'add' | 'edit'; server?: McpServerItem | null }) => {
+      closeAllPrimaryModals();
+      setMcpModal({ open: true, mode: opts?.mode ?? 'add', server: opts?.server ?? null });
+    },
+    [closeAllPrimaryModals],
+  );
+  const closeMcpModal = useCallback(() => setMcpModal((prev) => ({ ...prev, open: false })), []);
+
+  const openCcsKeyModal = useCallback(
+    (opts?: Partial<Omit<CcsKeyModalState, 'open'>>) => {
+      closeAllPrimaryModals();
+      setCcsKeyModal({
+        open: true,
+        mode: opts?.mode ?? 'add',
+        keyId: opts?.keyId,
+        platformId: opts?.platformId,
+        returnToCloudModal: opts?.returnToCloudModal,
+      });
+    },
+    [closeAllPrimaryModals],
+  );
+  const closeCcsKeyModal = useCallback(() => {
+    setCcsKeyModal((prev) => {
+      if (prev.returnToCloudModal) {
+        setCloudAccountModal({ open: true, tab: 'local' });
+      }
+      return { ...prev, open: false, returnToCloudModal: false };
+    });
+  }, []);
+
+  const openOfficialModal = useCallback(
+    (platformId?: string) => {
+      closeAllPrimaryModals();
+      setOfficialModal({ open: true, platformId: platformId || 'codex' });
+    },
+    [closeAllPrimaryModals],
+  );
+  const closeOfficialModal = useCallback(() => setOfficialModal((prev) => ({ ...prev, open: false })), []);
+
+  const openCloudAccountModal = useCallback(
+    (tab: 'local' | 'cloud' = 'cloud') => {
+      closeAllPrimaryModals();
+      setCloudAccountModal({ open: true, tab });
+    },
+    [closeAllPrimaryModals],
+  );
+  const closeCloudAccountModal = useCallback(() => setCloudAccountModal((prev) => ({ ...prev, open: false })), []);
+
+  const openSettingsModal = useCallback(
+    (tab: 'general' | 'env' | 'ext' = 'general') => {
+      closeAllPrimaryModals();
+      setSettingsModal({ open: true, tab });
+    },
+    [closeAllPrimaryModals],
+  );
+  const closeSettingsModal = useCallback(() => setSettingsModal((prev) => ({ ...prev, open: false })), []);
+
+  const openSessionReplayModal = useCallback(
+    (sessionId: string, client?: string) => {
+      closeAllPrimaryModals();
+      setSessionReplayModal({ open: true, sessionId, client });
+    },
+    [closeAllPrimaryModals],
+  );
+  const closeSessionReplayModal = useCallback(() => setSessionReplayModal((prev) => ({ ...prev, open: false })), []);
+
+  const closeTopmostModal = useCallback((): boolean => {
+    if (commandPaletteOpen) { setCommandPaletteOpen(false); return true; }
+    if (updatePromptOpen) { setUpdatePromptOpen(false); return true; }
+    if (mcpModal.open) { closeMcpModal(); return true; }
+    if (ccsKeyModal.open) { closeCcsKeyModal(); return true; }
+    if (officialModal.open) { closeOfficialModal(); return true; }
+    if (sessionReplayModal.open) { closeSessionReplayModal(); return true; }
+    if (workshopPublishOpen) { setWorkshopPublishOpen(false); return true; }
+    if (cloudAccountModal.open) { closeCloudAccountModal(); return true; }
+    if (installAppsOpen) { setInstallAppsOpen(false); return true; }
+    if (settingsModal.open) { closeSettingsModal(); return true; }
+    return false;
+  }, [
+    commandPaletteOpen, updatePromptOpen, mcpModal.open, ccsKeyModal.open,
+    officialModal.open, sessionReplayModal.open, workshopPublishOpen,
+    cloudAccountModal.open, installAppsOpen, settingsModal.open,
+    closeMcpModal, closeCcsKeyModal, closeOfficialModal,
+    closeSessionReplayModal, closeCloudAccountModal, closeSettingsModal,
+  ]);
+
+  const value = useMemo<OverlayFeedbackContextValue>(
+    () => ({
+      logs, logDrawerOpen, setLogDrawerOpen, appendLog, clearLogs,
+      toasts, pushToast, dismissToast, triggerLatestUndo,
+      mcpModal, openMcpModal, closeMcpModal,
+      ccsKeyModal, openCcsKeyModal, closeCcsKeyModal,
+      officialModal, openOfficialModal, closeOfficialModal,
+      cloudAccountModal, openCloudAccountModal, closeCloudAccountModal,
+      installAppsOpen, setInstallAppsOpen,
+      settingsModal, openSettingsModal, closeSettingsModal,
+      commandPaletteOpen, setCommandPaletteOpen,
+      sessionReplayModal, openSessionReplayModal, closeSessionReplayModal,
+      workshopPublishOpen, setWorkshopPublishOpen,
+      updatePromptOpen, setUpdatePromptOpen,
+      closeAllPrimaryModals, closeTopmostModal,
+    }),
+    [
+      logs, logDrawerOpen, appendLog, clearLogs,
+      toasts, pushToast, dismissToast, triggerLatestUndo,
+      mcpModal, openMcpModal, closeMcpModal,
+      ccsKeyModal, openCcsKeyModal, closeCcsKeyModal,
+      officialModal, openOfficialModal, closeOfficialModal,
+      cloudAccountModal, openCloudAccountModal, closeCloudAccountModal,
+      installAppsOpen, settingsModal, openSettingsModal, closeSettingsModal,
+      commandPaletteOpen, sessionReplayModal, openSessionReplayModal, closeSessionReplayModal,
+      workshopPublishOpen, updatePromptOpen, closeAllPrimaryModals, closeTopmostModal,
+    ],
+  );
+
+  return <OverlayFeedbackContext.Provider value={value}>{children}</OverlayFeedbackContext.Provider>;
+}
+
+export function useOverlayFeedback(): OverlayFeedbackContextValue {
+  const ctx = useContext(OverlayFeedbackContext);
+  if (!ctx) throw new Error('useOverlayFeedback must be used inside OverlayFeedbackProvider');
+  return ctx;
+}

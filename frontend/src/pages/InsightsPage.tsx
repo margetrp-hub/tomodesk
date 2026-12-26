@@ -23,7 +23,7 @@ import { UiBadge, UiButton, UiEmptyState, UiSkeleton } from '@ai-design-system/r
 import { PlatformLogo } from '@/components/PlatformLogo';
 import { apiGet, apiPost } from '@/lib/api';
 import { useApp } from '@/store/AppContext';
-import type { BillingResponse, InsightsDailyPoint, InsightsPayload, InsightsSession } from '@/types/ohlao';
+import type { BillingResponse, InsightsDailyPoint, InsightsPayload, InsightsSession } from '@/shared/types';
 import './InsightsPage.css';
 
 interface InsightsSessionRow extends InsightsSession {

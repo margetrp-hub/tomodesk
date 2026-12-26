@@ -1,12 +1,13 @@
 {
-  "name": "ohlao-assistant-ui",
-  "version": "1.0.0",
+  "name": "tomodesk-ui",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
     "watch": "node build.mjs --watch",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "check:layers": "node scripts/check-layers.mjs"
   },
   "dependencies": {
     "@ai-design-system/effects": "file:./vendor/ai-design-system-effects-1.41.0.tgz",

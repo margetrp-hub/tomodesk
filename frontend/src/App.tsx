@@ -8,7 +8,7 @@ import {
 } from '@ai-design-system/react/core';
 import { observeScrollPause } from '@ai-design-system/effects';
 import { AppProvider, useApp } from '@/store/AppContext';
-import type { AppearancePrefs, TopTabId } from '@/types/ohlao';
+import type { AppearancePrefs, TopTabId } from '@/shared/types';
 import { TitleBar } from '@/components/TitleBar';
 import { MainRailSidebar } from '@/components/MainRailSidebar';
 import { StatusBar } from '@/components/StatusBar';

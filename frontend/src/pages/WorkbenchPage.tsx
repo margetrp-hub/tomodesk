@@ -23,7 +23,7 @@ import { ClientZoneCustomizeTab } from '@/components/zone/ClientZoneCustomizeTab
 import { apiGet, apiPost, cleanHost, openExternalUrl } from '@/lib/api';
 import { getAvailableZoneTabs, getClientCapabilities, sortPlatformsByTier } from '@/lib/platformOrder';
 import { useApp } from '@/store/AppContext';
-import type { BillingResponse, ClientZoneTabId, KeyEntry, PlatformInfo } from '@/types/ohlao';
+import type { BillingResponse, ClientZoneTabId, KeyEntry, PlatformInfo } from '@/shared/types';
 import '@/components/zone/ClientZone.css';
 import './WorkbenchPage.css';
 

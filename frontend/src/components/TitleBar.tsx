@@ -22,7 +22,7 @@ import {
   type ResizeEdge,
 } from '@/lib/api';
 import { useApp } from '@/store/AppContext';
-import type { TopTabId } from '@/types/ohlao';
+import type { TopTabId } from '@/shared/types';
 
 interface NavTabDef {
   id: TopTabId;

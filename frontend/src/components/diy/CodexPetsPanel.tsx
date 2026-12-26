@@ -11,7 +11,7 @@ import {
 import { UiBadge, UiButton, UiEmptyState } from '@ai-design-system/react/core';
 import { apiGet, apiPost, authedUrl } from '@/lib/api';
 import { useApp } from '@/store/AppContext';
-import type { CodexPetItem, CodexPetsResponse } from '@/types/ohlao';
+import type { CodexPetItem, CodexPetsResponse } from '@/shared/types';
 
 const CODEX_ANIM_ROWS = [
   { row: 0, frames: 6, label: '待机' },

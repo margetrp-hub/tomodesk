@@ -3,7 +3,7 @@ import { Eye, EyeOff, X } from 'lucide-react';
 import { UiButton } from '@ai-design-system/react/core';
 import { apiPost, cleanHost } from '@/lib/api';
 import { useApp } from '@/store/AppContext';
-import type { ClaudeSlots, KeyEntry } from '@/types/ohlao';
+import type { ClaudeSlots, KeyEntry } from '@/shared/types';
 import './CredentialModals.css';
 
 const MODEL_SUPPORTED = new Set([

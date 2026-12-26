@@ -16,7 +16,7 @@ import type {
   NativeMemoryListResponse,
   NativeMemoryReadResponse,
   PlatformInfo,
-} from '@/types/ohlao';
+} from '@/shared/types';
 
 interface HooksStateResp {
   ok?: boolean;

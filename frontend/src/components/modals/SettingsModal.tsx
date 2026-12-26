@@ -38,7 +38,7 @@ import type {
   AccountState,
   CockpitOverview,
   CockpitSnapshot,
-} from '@/types/ohlao';
+} from '@/shared/types';
 import './ModalsCommon.css';
 
 type SettingsSectionId = 'appearance' | 'providers' | 'maintenance';

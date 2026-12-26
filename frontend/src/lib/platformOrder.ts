@@ -1,4 +1,4 @@
-import type { ClientZoneTabId, PlatformInfo } from '@/types/ohlao';
+import type { ClientZoneTabId, PlatformInfo } from '@/shared/types';
 
 export interface SortedPlatformsResult {
   primary: PlatformInfo[];

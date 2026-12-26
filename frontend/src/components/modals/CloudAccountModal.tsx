@@ -14,7 +14,7 @@ import {
 import { UiBadge, UiButton, UiCheckbox, UiEmptyState } from '@ai-design-system/react/core';
 import { apiGet, apiPost, cleanHost, openExternalUrl } from '@/lib/api';
 import { useApp } from '@/store/AppContext';
-import type { AccountCloudKey, AccountGroup, AccountState } from '@/types/ohlao';
+import type { AccountCloudKey, AccountGroup, AccountState } from '@/shared/types';
 import './ModalsCommon.css';
 
 interface LoginResp {

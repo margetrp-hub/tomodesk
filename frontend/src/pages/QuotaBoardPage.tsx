@@ -4,7 +4,7 @@ import { UiButton, UiEmptyState } from '@ai-design-system/react/core';
 import { PlatformLogo } from '@/components/PlatformLogo';
 import { apiPost } from '@/lib/api';
 import { useApp } from '@/store/AppContext';
-import type { OfficialAccount, OfficialLiveStatus } from '@/types/ohlao';
+import type { OfficialAccount, OfficialLiveStatus } from '@/shared/types';
 import './QuotaBoardPage.css';
 
 type FilterPlat = 'all' | 'antigravity' | 'codex' | 'claude' | 'gemini';

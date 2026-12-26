@@ -12,7 +12,7 @@ import {
 import { PlatformLogo } from '@/components/PlatformLogo';
 import { sortPlatformsByTier } from '@/lib/platformOrder';
 import { useApp } from '@/store/AppContext';
-import type { PlatformInfo } from '@/types/ohlao';
+import type { PlatformInfo } from '@/shared/types';
 import './MainRailSidebar.css';
 
 export function MainRailSidebar() {

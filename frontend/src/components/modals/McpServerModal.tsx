@@ -3,7 +3,7 @@ import { Check, Eye, EyeOff, Plus, Trash2 } from 'lucide-react';
 import { UiButton, UiDialog } from '@ai-design-system/react/core';
 import { apiGet, apiPost } from '@/lib/api';
 import { useApp } from '@/store/AppContext';
-import type { McpClientMeta, McpStateResponse } from '@/types/ohlao';
+import type { McpClientMeta, McpStateResponse } from '@/shared/types';
 import './CredentialModals.css';
 import './McpServerModal.css';
 

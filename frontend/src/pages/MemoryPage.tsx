@@ -39,7 +39,7 @@ import type {
   NativeMemoryFileItem,
   NativeMemoryListResponse,
   NativeMemoryReadResponse,
-} from '@/types/ohlao';
+} from '@/shared/types';
 import './MemoryPage.css';
 
 interface RehydrateHooksState {

@@ -21,7 +21,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: '1.24'
-          cache-dependency-path: agapp/go.sum
+          cache-dependency-path: go.sum
 
       - name: Build Frontend
         run: |
@@ -30,17 +30,17 @@ jobs:
           npm --prefix frontend run build
 
       - name: Build All Platform Single-File Binaries & Packages
-        working-directory: agapp
         env:
           TAG_NAME: ${{ github.ref_name }}
         run: |
           VER="${TAG_NAME#v}"
+          LD_VER="-X github.com/margetrp-hub/tomodesk/editions/oss.Version=${VER}"
           mkdir -p dist
-          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -H=windowsgui -X main.version=${VER}" -o "dist/TomoDesk-v${VER}-windows-amd64.exe" .
-          CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags "-s -w -X main.version=${VER}" -o "dist/tomodesk-v${VER}-darwin-arm64" .
-          CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.version=${VER}" -o "dist/tomodesk-v${VER}-darwin-amd64" .
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.version=${VER}" -o "dist/tomo-v${VER}-linux-amd64" .
-          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "-s -w -X main.version=${VER}" -o "dist/tomo-v${VER}-linux-arm64" .
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -H=windowsgui ${LD_VER}" -o "dist/TomoDesk-v${VER}-windows-amd64.exe" ./cmd/tomodesk
+          CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags "-s -w ${LD_VER}" -o "dist/tomodesk-v${VER}-darwin-arm64" ./cmd/tomodesk
+          CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -trimpath -ldflags "-s -w ${LD_VER}" -o "dist/tomodesk-v${VER}-darwin-amd64" ./cmd/tomodesk
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w ${LD_VER}" -o "dist/tomo-v${VER}-linux-amd64" ./cmd/tomodesk
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "-s -w ${LD_VER}" -o "dist/tomo-v${VER}-linux-arm64" ./cmd/tomodesk
 
           cp "dist/TomoDesk-v${VER}-windows-amd64.exe" dist/TomoDesk.exe
           (cd dist && zip -9 "TomoDesk-v${VER}-win-x64.zip" TomoDesk.exe)
@@ -54,4 +54,4 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
-          files: agapp/dist/*
+          files: dist/*

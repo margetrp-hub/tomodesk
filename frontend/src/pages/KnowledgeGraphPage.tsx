@@ -27,7 +27,7 @@ import type {
   KnowledgeGraphNodeDetailResponse,
   KnowledgeGraphResponse,
   KnowledgeVaultInfo,
-} from '@/types/ohlao';
+} from '@/shared/types';
 import './KnowledgeGraphPage.css';
 
 type GroupFilter = 'all' | 'shared' | 'native' | 'rules' | 'vault';

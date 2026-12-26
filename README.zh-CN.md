@@ -65,16 +65,17 @@ curl -fsSL https://tomo.nisoogo.cv/install.sh | sh
 环境要求：**Node.js 22+** 与 **Go 1.24+**
 
 ```bash
-# 1. 构建 React 19 前端至 agapp/ui/dist
+# 1. 构建 React 19 前端至 web/dist
 npm --prefix frontend install
+npm --prefix frontend run check:layers
 npm --prefix frontend run build
 
-# 2. 运行 Go 并发安全测试
-cd agapp
-go test -race -count=1 ./...
+# 2. 运行架构边界守卫与 Go 并发安全测试
+go vet ./...
+go test -race -count=1 . ./pkg/... ./editions/... ./internal/platform/... ./internal/core/... ./internal/features/... ./internal/transport/...
 
-# 3. 编译 TomoDesk 与 tomo CLI
-go build -trimpath -ldflags "-s -w" -o dist/tomo .
+# 3. 编译单文件 TomoDesk / tomo
+go build -trimpath -ldflags "-s -w" -o dist/tomo ./cmd/tomodesk
 ```
 
 ---
