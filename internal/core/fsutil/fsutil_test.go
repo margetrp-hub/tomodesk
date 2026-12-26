@@ -1,24 +1,25 @@
 package fsutil
 
 import (
-	"os"
 	"path/filepath"
 	"testing"
 )
 
-func TestAtomicWriteFileAndExists(t *testing.T) {
-	dst := filepath.Join(t.TempDir(), "nested", "state.json")
-	if Exists(dst) {
-		t.Fatalf("expected file not to exist yet")
+func TestJSONMapAndBackupHelpers(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "sub", "cfg.json")
+	if BackupPath(p) != p+".bak-ohlao" {
+		t.Fatalf("unexpected backup path: %s", BackupPath(p))
 	}
-	if err := AtomicWriteFile(dst, []byte(`{"ok":true}`), 0o600); err != nil {
-		t.Fatalf("AtomicWriteFile failed: %v", err)
+	m := map[string]any{"url": "https://a.example?x=1&y=2"}
+	EnsureSubMap(m, "nested")["k"] = "v"
+	if err := WriteJSONMap(p, m); err != nil {
+		t.Fatal(err)
 	}
-	if !Exists(dst) {
-		t.Fatalf("expected file to exist after AtomicWriteFile")
+	if !Exists(p) {
+		t.Fatal("expected written file to exist")
 	}
-	raw, err := os.ReadFile(dst)
-	if err != nil || string(raw) != `{"ok":true}` {
-		t.Fatalf("unexpected content: %q err=%v", string(raw), err)
+	got, err := ReadJSONMap(p)
+	if err != nil || got["url"] != "https://a.example?x=1&y=2" {
+		t.Fatalf("unexpected ReadJSONMap: %v %v", got, err)
 	}
 }

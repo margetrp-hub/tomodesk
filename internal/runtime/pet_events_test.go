@@ -15,32 +15,34 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/margetrp-hub/tomodesk/internal/features/pet"
 )
 
 func withMockWAVPlayer(t *testing.T, gap time.Duration) *int32 {
 	t.Helper()
 	var count int32
-	soundStateMu.Lock()
-	origPlayer := ohlaoWAVPlayer
-	origThrottle := soundThrottle
-	origLast := lastSoundAt
-	soundThrottle = gap
-	lastSoundAt = time.Time{}
-	ohlaoWAVPlayer = func(wav []byte) bool {
+	pet.SoundStateMu.Lock()
+	origPlayer := pet.OhlaoWAVPlayer
+	origThrottle := pet.SoundThrottle
+	origLast := pet.LastSoundAt
+	pet.SoundThrottle = gap
+	pet.LastSoundAt = time.Time{}
+	pet.OhlaoWAVPlayer = func(wav []byte) bool {
 		if len(wav) >= 44 && string(wav[0:4]) == "RIFF" && string(wav[8:12]) == "WAVE" {
 			atomic.AddInt32(&count, 1)
 			return true
 		}
 		return false
 	}
-	soundStateMu.Unlock()
+	pet.SoundStateMu.Unlock()
 
 	t.Cleanup(func() {
-		soundStateMu.Lock()
-		ohlaoWAVPlayer = origPlayer
-		soundThrottle = origThrottle
-		lastSoundAt = origLast
-		soundStateMu.Unlock()
+		pet.SoundStateMu.Lock()
+		pet.OhlaoWAVPlayer = origPlayer
+		pet.SoundThrottle = origThrottle
+		pet.LastSoundAt = origLast
+		pet.SoundStateMu.Unlock()
 	})
 	return &count
 }
@@ -48,11 +50,11 @@ func withMockWAVPlayer(t *testing.T, gap time.Duration) *int32 {
 func TestBannerCLIStylesHeroesNoColorAndNonTTY(t *testing.T) {
 	_ = setupRehydrateTestEnv(t)
 
-	origTTY := bannerStdoutIsTTY
-	defer func() { bannerStdoutIsTTY = origTTY }()
+	origTTY := pet.BannerStdoutIsTTY
+	defer func() { pet.BannerStdoutIsTTY = origTTY }()
 
 	// 1. TTY 彩色模式：遍历 4 种可见横幅风格 + 6 位天团角色 + 主题配色
-	bannerStdoutIsTTY = func() bool { return true }
+	pet.BannerStdoutIsTTY = func() bool { return true }
 	t.Setenv("NO_COLOR", "")
 	t.Setenv("TERM", "xterm-256color")
 
@@ -88,7 +90,7 @@ func TestBannerCLIStylesHeroesNoColorAndNonTTY(t *testing.T) {
 	}
 
 	// 2. 非 TTY 自动降级：零 ANSI 转义符，纯 ASCII 边框
-	bannerStdoutIsTTY = func() bool { return false }
+	pet.BannerStdoutIsTTY = func() bool { return false }
 	nonTTYOut := formatOHLAOBanner(localBannerSoundDIYPrefs{
 		PackID:         "catppuccin-mocha",
 		CLIBannerStyle: "arcade",
@@ -103,7 +105,7 @@ func TestBannerCLIStylesHeroesNoColorAndNonTTY(t *testing.T) {
 	}
 
 	// 3. NO_COLOR 环境变量强制降级（即使处于 TTY）
-	bannerStdoutIsTTY = func() bool { return true }
+	pet.BannerStdoutIsTTY = func() bool { return true }
 	t.Setenv("NO_COLOR", "1")
 	if shouldUseBannerColor(false) {
 		t.Fatalf("expected shouldUseBannerColor=false when NO_COLOR=1")
@@ -181,9 +183,9 @@ func TestNotifyCLIAndOHLAOSoundEngine(t *testing.T) {
 	}
 
 	// 重置节流窗口后验证 OHLAO_SOUND_MUTE=1 全局静音
-	soundStateMu.Lock()
-	lastSoundAt = time.Time{}
-	soundStateMu.Unlock()
+	pet.SoundStateMu.Lock()
+	pet.LastSoundAt = time.Time{}
+	pet.SoundStateMu.Unlock()
 	t.Setenv("OHLAO_SOUND_MUTE", "1")
 	if PlayOHLAOSound("chime", "task_done") {
 		t.Fatalf("expected PlayOHLAOSound=false when OHLAO_SOUND_MUTE=1")
@@ -345,17 +347,17 @@ func TestPetEventsBusSSERollingCapAndSecretRedaction(t *testing.T) {
 	// 确认客户端断开后订阅表已归零无泄漏
 	deadline := time.Now().Add(500 * time.Millisecond)
 	for time.Now().Before(deadline) {
-		petEventsMu.Lock()
-		n := len(petSubs)
-		petEventsMu.Unlock()
+		pet.PetEventsMu.Lock()
+		n := len(pet.PetSubs)
+		pet.PetEventsMu.Unlock()
 		if n == 0 {
 			break
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	petEventsMu.Lock()
-	remSubs := len(petSubs)
-	petEventsMu.Unlock()
+	pet.PetEventsMu.Lock()
+	remSubs := len(pet.PetSubs)
+	pet.PetEventsMu.Unlock()
 	if remSubs != 0 {
 		t.Fatalf("expected 0 SSE subscribers after disconnect, got %d", remSubs)
 	}

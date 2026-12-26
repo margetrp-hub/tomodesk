@@ -1351,7 +1351,7 @@ func cliBootstrapInstall(args []string) int {
 	configured := false
 	cfgNote := outcome.GuideNote
 	if !outcome.GuidedOnly && item.Group != "mobile" && autoCfg && strings.TrimSpace(currentKey()) != "" {
-		targetID := firstNonEmpty(item.configTargetID, item.AppID)
+		targetID := firstNonEmpty(item.ConfigTargetID(), item.AppID)
 		if _, hasMeta := findPlatformMeta(targetID); hasMeta {
 			if !asJSON {
 				fmt.Printf("[ 95%%] 正在写入 %s 的 OHLAO 接口配置…\n", item.Name)

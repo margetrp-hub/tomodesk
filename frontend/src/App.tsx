@@ -9,28 +9,32 @@ import {
 import { observeScrollPause } from '@ai-design-system/effects';
 import { AppProvider, useApp } from '@/store/AppContext';
 import type { AppearancePrefs, TopTabId } from '@/shared/types';
-import { TitleBar } from '@/components/TitleBar';
-import { MainRailSidebar } from '@/components/MainRailSidebar';
-import { StatusBar } from '@/components/StatusBar';
-import { ToastHost } from '@/components/ToastHost';
-import { FloatingMascot } from '@/components/FloatingMascot';
-import { WorkbenchPage } from '@/pages/WorkbenchPage';
-import { UsageQuotaPage } from '@/pages/UsageQuotaPage';
-import { PluginsPage } from '@/pages/PluginsPage';
-import { MemoryPage } from '@/pages/MemoryPage';
-import { AppearancePage } from '@/pages/AppearancePage';
-import { CcsKeyModal } from '@/components/modals/CcsKeyModal';
-import { CostAuditModal } from '@/components/modals/CostAuditModal';
-import { OfficialAccountModal } from '@/components/modals/OfficialAccountModal';
-import { McpServerModal } from '@/components/modals/McpServerModal';
-import { CloudAccountModal } from '@/components/modals/CloudAccountModal';
-import { InstallAppsModal } from '@/components/modals/InstallAppsModal';
-import { SettingsModal } from '@/components/modals/SettingsModal';
-import { CommandPaletteModal } from '@/components/modals/CommandPaletteModal';
-import { SessionReplayModal } from '@/components/modals/SessionReplayModal';
-import { WorkshopPublishModal } from '@/components/modals/WorkshopPublishModal';
-import { UpdatePromptModal } from '@/components/modals/UpdatePromptModal';
-import { DeeplinkModal } from '@/components/modals/DeeplinkModal';
+import {
+  CommandPaletteModal,
+  DeeplinkModal,
+  MainRailSidebar,
+  SettingsModal,
+  StatusBar,
+  TitleBar,
+  ToastHost,
+  UpdatePromptModal,
+} from '@/features/shell';
+import {
+  CcsKeyModal,
+  CloudAccountModal,
+  InstallAppsModal,
+  OfficialAccountModal,
+  WorkbenchPage,
+} from '@/features/workbench';
+import { CostAuditModal } from '@/features/costaudit';
+import { SessionReplayModal, UsageQuotaPage } from '@/features/usage';
+import { McpServerModal, PluginsPage } from '@/features/plugins';
+import { MemoryPage } from '@/features/memory';
+import {
+  AppearancePage,
+  FloatingMascot,
+  WorkshopPublishModal,
+} from '@/features/appearance';
 
 const COMPACT_NAV_ITEMS: ReadonlyArray<BottomNavItem> = [
   { id: 'main', label: '工作台', icon: 'home' },

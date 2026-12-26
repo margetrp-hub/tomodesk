@@ -1,0 +1,861 @@
+package deeplink
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	neturl "net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/margetrp-hub/tomodesk/internal/core/appctx"
+	"github.com/margetrp-hub/tomodesk/internal/core/fsutil"
+	"github.com/margetrp-hub/tomodesk/internal/core/security"
+	"github.com/margetrp-hub/tomodesk/internal/core/settings"
+	"github.com/margetrp-hub/tomodesk/internal/core/textutil"
+)
+
+// ConnectPayload describes a validated pending ohlao://connect?... import request (never auto-persisted without confirmation).
+type ConnectPayload struct {
+	RawURI     string   `json:"rawUri,omitempty"`
+	Key        string   `json:"-"`
+	KeyMask    string   `json:"keyMask"`
+	Label      string   `json:"label"`
+	Endpoint   string   `json:"endpoint"`
+	Host       string   `json:"host"`
+	Apps       []string `json:"apps"`
+	Model      string   `json:"model,omitempty"`
+	Profile    string   `json:"profile,omitempty"`
+	Trusted    bool     `json:"trusted"`
+	TrustNote  string   `json:"trustNote"`
+	ReceivedAt int64    `json:"receivedAt"`
+}
+
+// RuntimeInstance stores active desktop process port and session token for single-instance deeplink forwarding.
+type RuntimeInstance struct {
+	PID       int    `json:"pid"`
+	Addr      string `json:"addr"`
+	Token     string `json:"token"`
+	StartedAt int64  `json:"startedAt"`
+}
+
+// AGThemeInstallPayload describes a validated pending ohlao://install-agtheme?... request.
+type AGThemeInstallPayload struct {
+	Action      string `json:"action"`
+	RawURI      string `json:"rawUri,omitempty"`
+	DownloadURL string `json:"downloadUrl,omitempty"`
+	RepoURL     string `json:"repoUrl,omitempty"`
+	SHA256      string `json:"sha256,omitempty"`
+	PluginID    string `json:"pluginId,omitempty"`
+	Name        string `json:"name,omitempty"`
+	ReceivedAt  int64  `json:"receivedAt"`
+}
+
+// Deps supplies narrow feature callbacks needed by deeplink validation and confirmation without upward imports.
+type Deps struct {
+	TrustedOfficialSuffixes         []string
+	AllPlatformIDs                  func() []string
+	PlatformDisplayName             func(pid string) (string, bool)
+	SetPlatformMode                 func(pid, mode string)
+	PlatformProto                   func(pid string) string
+	FetchGatewayModels              func(ep, apiKey string) []string
+	FindMagpieCLI                   func() string
+	ApplyMagpiePlatform             func(ep, reg, apiKey, mode string, includeKey bool) error
+	ApplyNonAGPlatform              func(pid, ep, apiKey, label, proto string, models []string) error
+	SanitizeAGPluginID              func(raw string) string
+	IsAllowedAGThemeRemoteURL       func(raw string) bool
+	ResolveGitHubThemeRepoArchives  func(raw string) ([]string, string, bool, error)
+	DecodeBase64ProfileData         func(raw string) ([]byte, error)
+	ValidateProfileDocument         func(raw []byte) error
+	ValidateWhitelistedProfileURL   func(raw string) (*neturl.URL, error)
+	FocusMainWindow                 func()
+	AllowRunningInstanceForeground  func(pid int)
+	FocusWindowByPID                func(pid int) bool
+	RegisterProtocol                func() error
+	IsProtocolRegistered            func() bool
+}
+
+// Service manages ohlao:// deeplink parsing, pending confirmation state, single-instance forwarding, and HTTP endpoints.
+type Service struct {
+	host *appctx.Host
+	deps Deps
+
+	pendingConnectMu      sync.Mutex
+	pendingConnect        *ConnectPayload
+	pendingProfileImpMu   sync.Mutex
+	pendingProfileURI     string
+	pendingAGThemeMu      sync.Mutex
+	pendingAGThemeInstall *AGThemeInstallPayload
+}
+
+func NewService(host *appctx.Host, deps Deps) *Service {
+	if len(deps.TrustedOfficialSuffixes) == 0 {
+		deps.TrustedOfficialSuffixes = []string{"ohlaoai.com"}
+	}
+	return &Service{host: host, deps: deps}
+}
+
+func (s *Service) IsTrustedGatewayEndpoint(raw string) (bool, string) {
+	u, err := neturl.Parse(strings.TrimSpace(raw))
+	if err != nil || !strings.EqualFold(u.Scheme, "https") || strings.TrimSpace(u.Host) == "" {
+		return false, "非合法 HTTPS 节点地址"
+	}
+	host := strings.ToLower(strings.TrimSpace(u.Hostname()))
+	for _, sfx := range s.deps.TrustedOfficialSuffixes {
+		if host == sfx || strings.HasSuffix(host, "."+sfx) {
+			return true, "OHLAO 官方可信域名"
+		}
+	}
+	if s.host != nil && s.host.SettingsSnapshot != nil {
+		snap := s.host.SettingsSnapshot()
+		for _, item := range append(append([]string{}, snap.Endpoints...), snap.RegisterURLs...) {
+			if pu, perr := neturl.Parse(strings.TrimSpace(item)); perr == nil && strings.EqualFold(pu.Hostname(), host) {
+				return true, "已登记的受信任节点"
+			}
+		}
+	}
+	return false, fmt.Sprintf("未知第三方域名（%s），请务必确认来源可靠后再导入", host)
+}
+
+func (s *Service) ParseConnectURI(raw string) (*ConnectPayload, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || strings.ContainsAny(raw, "\r\n\x00") {
+		return nil, fmt.Errorf("无效的连接链接")
+	}
+	u, err := neturl.Parse(raw)
+	if err != nil {
+		return nil, fmt.Errorf("无法解析连接链接: %w", err)
+	}
+	if !strings.EqualFold(u.Scheme, "ohlao") {
+		return nil, fmt.Errorf("不支持的协议头: %s", u.Scheme)
+	}
+	action := strings.ToLower(strings.Trim(strings.TrimSpace(u.Host)+"/"+strings.Trim(u.Path, "/"), "/"))
+	switch action {
+	case "", "connect", "v1/connect", "import", "v1/import":
+	default:
+		return nil, fmt.Errorf("不支持的深链动作: %s", action)
+	}
+
+	q := u.Query()
+	apiKey := strings.TrimSpace(textutil.FirstNonEmpty(q.Get("key"), q.Get("apiKey"), q.Get("token")))
+	if apiKey == "" {
+		return nil, fmt.Errorf("连接链接缺少 API Key 参数")
+	}
+	if strings.ContainsAny(apiKey, " \t\r\n") || len(apiKey) < 8 || len(apiKey) > 512 {
+		return nil, fmt.Errorf("API Key 格式异常")
+	}
+
+	epRaw := strings.TrimSpace(textutil.FirstNonEmpty(q.Get("endpoint"), q.Get("base"), q.Get("url")))
+	if epRaw == "" && s.host != nil && s.host.ActiveEndpoint != nil {
+		epRaw = s.host.ActiveEndpoint()
+	}
+	if epRaw != "" && !strings.Contains(epRaw, "://") {
+		epRaw = "https://" + epRaw
+	}
+	epURL, err := neturl.Parse(epRaw)
+	if err != nil || !strings.EqualFold(epURL.Scheme, "https") || strings.TrimSpace(epURL.Host) == "" {
+		return nil, fmt.Errorf("节点地址必须为合法 HTTPS URL")
+	}
+	normEP := textutil.NormalizeGatewayURL(epURL.String())
+	trusted, trustNote := s.IsTrustedGatewayEndpoint(normEP)
+
+	label := strings.TrimSpace(textutil.FirstNonEmpty(q.Get("label"), q.Get("name"), q.Get("group")))
+	if len(label) > 64 {
+		label = label[:64]
+	}
+	if label == "" {
+		label = "一键导入 KEY"
+	}
+
+	apps := s.ParseConnectApps(strings.TrimSpace(textutil.FirstNonEmpty(q.Get("apps"), q.Get("app"))))
+	model := strings.TrimSpace(q.Get("model"))
+	if len(model) > 128 {
+		model = model[:128]
+	}
+	prof := strings.ToLower(strings.TrimSpace(q.Get("profile")))
+
+	return &ConnectPayload{
+		RawURI:     textutil.RedactSecrets(raw),
+		Key:        apiKey,
+		KeyMask:    textutil.MaskKey(apiKey),
+		Label:      label,
+		Endpoint:   normEP,
+		Host:       strings.ToLower(epURL.Hostname()),
+		Apps:       apps,
+		Model:      model,
+		Profile:    prof,
+		Trusted:    trusted,
+		TrustNote:  trustNote,
+		ReceivedAt: time.Now().Unix(),
+	}, nil
+}
+
+func (s *Service) ParseConnectApps(raw string) []string {
+	if raw == "" {
+		return nil
+	}
+	if strings.EqualFold(raw, "all") {
+		if s.deps.AllPlatformIDs != nil {
+			return s.deps.AllPlatformIDs()
+		}
+		return nil
+	}
+	seen := map[string]bool{}
+	var out []string
+	for _, part := range strings.Split(raw, ",") {
+		p := strings.ToLower(strings.TrimSpace(part))
+		switch p {
+		case "claudecode", "claude-code":
+			p = "claude"
+		case "geminicli", "gemini-cli":
+			p = "gemini"
+		case "ag":
+			p = "antigravity"
+		}
+		ok := true
+		if s.deps.PlatformDisplayName != nil {
+			_, ok = s.deps.PlatformDisplayName(p)
+		}
+		if ok && !seen[p] {
+			seen[p] = true
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func (s *Service) SetPendingConnect(p *ConnectPayload) {
+	s.pendingConnectMu.Lock()
+	s.pendingConnect = p
+	s.pendingConnectMu.Unlock()
+	if p != nil && s.host != nil && s.host.BroadcastRawEvent != nil {
+		b, _ := json.Marshal(map[string]any{"deeplink": p})
+		s.host.BroadcastRawEvent(string(b))
+	}
+}
+
+func (s *Service) GetPendingConnect() *ConnectPayload {
+	s.pendingConnectMu.Lock()
+	defer s.pendingConnectMu.Unlock()
+	if s.pendingConnect == nil {
+		return nil
+	}
+	cp := *s.pendingConnect
+	cp.Apps = append([]string(nil), s.pendingConnect.Apps...)
+	return &cp
+}
+
+func (s *Service) ClearPendingConnect() {
+	s.pendingConnectMu.Lock()
+	s.pendingConnect = nil
+	s.pendingConnectMu.Unlock()
+}
+
+func IsInstallAGThemeURI(raw string) bool {
+	u, err := neturl.Parse(strings.TrimSpace(raw))
+	if err != nil || !strings.EqualFold(u.Scheme, "ohlao") {
+		return false
+	}
+	action := strings.ToLower(strings.Trim(strings.TrimSpace(u.Host)+"/"+strings.Trim(u.Path, "/"), "/"))
+	return action == "install-agtheme" || action == "v1/install-agtheme"
+}
+
+func (s *Service) ParseInstallAGThemeURI(raw string) (*AGThemeInstallPayload, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || strings.ContainsAny(raw, "\r\n\x00") {
+		return nil, fmt.Errorf("无效的主题安装深链")
+	}
+	u, err := neturl.Parse(raw)
+	if err != nil {
+		return nil, fmt.Errorf("无法解析主题安装深链: %w", err)
+	}
+	if !strings.EqualFold(u.Scheme, "ohlao") {
+		return nil, fmt.Errorf("不支持的协议头: %s", u.Scheme)
+	}
+	action := strings.ToLower(strings.Trim(strings.TrimSpace(u.Host)+"/"+strings.Trim(u.Path, "/"), "/"))
+	if action != "install-agtheme" && action != "v1/install-agtheme" {
+		return nil, fmt.Errorf("不支持的深链动作: %s", action)
+	}
+
+	q := u.Query()
+	dlURL := strings.TrimSpace(textutil.FirstNonEmpty(q.Get("url"), q.Get("downloadUrl"), q.Get("packageUrl")))
+	repoURL := strings.TrimSpace(textutil.FirstNonEmpty(q.Get("repoUrl"), q.Get("repo")))
+	sha := strings.ToLower(strings.TrimSpace(q.Get("sha256")))
+	pluginID := textutil.FirstNonEmpty(q.Get("pluginId"), q.Get("id"))
+	if s.deps.SanitizeAGPluginID != nil {
+		pluginID = s.deps.SanitizeAGPluginID(pluginID)
+	}
+	name := strings.TrimSpace(textutil.FirstNonEmpty(q.Get("name"), q.Get("title")))
+	if len(name) > 80 {
+		name = name[:80]
+	}
+
+	if sha != "" && !security.IsValidSHA256Hex(sha) {
+		return nil, fmt.Errorf("sha256 参数必须为 64 位十六进制摘要")
+	}
+	if dlURL == "" && repoURL == "" {
+		return nil, fmt.Errorf("ohlao://install-agtheme 缺少 url 或 repoUrl 参数")
+	}
+
+	allowed := func(target string) bool {
+		if s.deps.IsAllowedAGThemeRemoteURL != nil {
+			return s.deps.IsAllowedAGThemeRemoteURL(target)
+		}
+		_, err := security.ValidatePublicHTTPSURL(target)
+		return err == nil
+	}
+
+	if repoURL != "" && s.deps.ResolveGitHubThemeRepoArchives != nil {
+		ghURLs, ghRepo, isGH, ghErr := s.deps.ResolveGitHubThemeRepoArchives(repoURL)
+		if ghErr != nil {
+			return nil, ghErr
+		}
+		if isGH {
+			for _, gu := range ghURLs {
+				if !allowed(gu) {
+					return nil, fmt.Errorf("仓库下载地址不在安全白名单内: %s", gu)
+				}
+			}
+			if pluginID == "" {
+				pluginID = ghRepo
+			}
+		} else if !allowed(repoURL) {
+			return nil, fmt.Errorf("主题地址不在安全白名单内: %s", repoURL)
+		}
+	} else if repoURL != "" && !allowed(repoURL) {
+		return nil, fmt.Errorf("主题地址不在安全白名单内: %s", repoURL)
+	}
+
+	if dlURL != "" {
+		if s.deps.ResolveGitHubThemeRepoArchives != nil {
+			ghURLs, ghRepo, isGH, ghErr := s.deps.ResolveGitHubThemeRepoArchives(dlURL)
+			if ghErr != nil {
+				return nil, ghErr
+			}
+			if isGH {
+				for _, gu := range ghURLs {
+					if !allowed(gu) {
+						return nil, fmt.Errorf("仓库下载地址不在安全白名单内: %s", gu)
+					}
+				}
+				if repoURL == "" {
+					repoURL = dlURL
+					dlURL = ""
+				}
+				if pluginID == "" {
+					pluginID = ghRepo
+				}
+			} else if !allowed(dlURL) {
+				return nil, fmt.Errorf("主题下载地址不在安全白名单内: %s", dlURL)
+			}
+		} else if !allowed(dlURL) {
+			return nil, fmt.Errorf("主题下载地址不在安全白名单内: %s", dlURL)
+		}
+	}
+
+	if name == "" {
+		name = textutil.FirstNonEmpty(pluginID, "社区主题包")
+	}
+
+	return &AGThemeInstallPayload{
+		Action:      "install-agtheme",
+		RawURI:      raw,
+		DownloadURL: dlURL,
+		RepoURL:     repoURL,
+		SHA256:      sha,
+		PluginID:    pluginID,
+		Name:        name,
+		ReceivedAt:  time.Now().Unix(),
+	}, nil
+}
+
+func (s *Service) SetPendingAGThemeInstall(p *AGThemeInstallPayload) {
+	s.pendingAGThemeMu.Lock()
+	s.pendingAGThemeInstall = p
+	s.pendingAGThemeMu.Unlock()
+	if p != nil && s.host != nil && s.host.BroadcastRawEvent != nil {
+		b, _ := json.Marshal(map[string]any{"deeplinkAgTheme": p})
+		s.host.BroadcastRawEvent(string(b))
+	}
+}
+
+func (s *Service) GetPendingAGThemeInstall() *AGThemeInstallPayload {
+	s.pendingAGThemeMu.Lock()
+	defer s.pendingAGThemeMu.Unlock()
+	if s.pendingAGThemeInstall == nil {
+		return nil
+	}
+	cp := *s.pendingAGThemeInstall
+	return &cp
+}
+
+func (s *Service) ClearPendingAGThemeInstall() {
+	s.pendingAGThemeMu.Lock()
+	s.pendingAGThemeInstall = nil
+	s.pendingAGThemeMu.Unlock()
+}
+
+func IsImportProfileURI(raw string) bool {
+	u, err := neturl.Parse(strings.TrimSpace(raw))
+	if err != nil || !strings.EqualFold(u.Scheme, "ohlao") {
+		return false
+	}
+	action := strings.ToLower(strings.Trim(strings.TrimSpace(u.Host)+"/"+strings.Trim(u.Path, "/"), "/"))
+	return action == "import-profile" || action == "v1/import-profile"
+}
+
+func (s *Service) ParseImportProfileURI(raw string) (string, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || strings.ContainsAny(raw, "\r\n\x00") {
+		return "", fmt.Errorf("无效的配置快照深链")
+	}
+	u, err := neturl.Parse(raw)
+	if err != nil {
+		return "", fmt.Errorf("无法解析配置快照深链: %w", err)
+	}
+	if !strings.EqualFold(u.Scheme, "ohlao") {
+		return "", fmt.Errorf("不支持的协议头: %s", u.Scheme)
+	}
+	action := strings.ToLower(strings.Trim(strings.TrimSpace(u.Host)+"/"+strings.Trim(u.Path, "/"), "/"))
+	if action != "import-profile" && action != "v1/import-profile" {
+		return "", fmt.Errorf("不支持的配置快照动作: %s", action)
+	}
+
+	q := u.Query()
+	if dataParam := strings.TrimSpace(q.Get("data")); dataParam != "" {
+		if s.deps.DecodeBase64ProfileData != nil {
+			decoded, derr := s.deps.DecodeBase64ProfileData(dataParam)
+			if derr != nil {
+				return "", derr
+			}
+			if s.deps.ValidateProfileDocument != nil {
+				if perr := s.deps.ValidateProfileDocument(decoded); perr != nil {
+					return "", perr
+				}
+			}
+		}
+		return "ohlao://import-profile?data=" + dataParam, nil
+	}
+	if urlParam := strings.TrimSpace(q.Get("url")); urlParam != "" {
+		if s.deps.ValidateWhitelistedProfileURL != nil {
+			validURL, uerr := s.deps.ValidateWhitelistedProfileURL(urlParam)
+			if uerr != nil {
+				return "", uerr
+			}
+			return "ohlao://import-profile?url=" + neturl.QueryEscape(validURL.String()), nil
+		}
+		validURL, uerr := security.ValidatePublicHTTPSURL(urlParam)
+		if uerr != nil {
+			return "", uerr
+		}
+		return "ohlao://import-profile?url=" + neturl.QueryEscape(validURL.String()), nil
+	}
+	return "", fmt.Errorf("ohlao://import-profile 缺少 url 或 data 参数")
+}
+
+func (s *Service) SetPendingProfileImportURI(cleanURI string) {
+	s.pendingProfileImpMu.Lock()
+	s.pendingProfileURI = strings.TrimSpace(cleanURI)
+	s.pendingProfileImpMu.Unlock()
+	if strings.TrimSpace(cleanURI) != "" && s.host != nil && s.host.BroadcastRawEvent != nil {
+		b, _ := json.Marshal(map[string]any{
+			"deeplinkProfile": map[string]any{
+				"uri":        cleanURI,
+				"receivedAt": time.Now().Unix(),
+			},
+		})
+		s.host.BroadcastRawEvent(string(b))
+	}
+}
+
+func (s *Service) GetPendingProfileImportURI() string {
+	s.pendingProfileImpMu.Lock()
+	defer s.pendingProfileImpMu.Unlock()
+	return s.pendingProfileURI
+}
+
+func (s *Service) ClearPendingProfileImportURI() {
+	s.pendingProfileImpMu.Lock()
+	s.pendingProfileURI = ""
+	s.pendingProfileImpMu.Unlock()
+}
+
+func (s *Service) RuntimeInstancePath() string {
+	return filepath.Join(s.host.AppDataDir(), s.host.AppName(), "runtime.json")
+}
+
+func (s *Service) WriteRuntimeInstance(addr string) {
+	inst := RuntimeInstance{
+		PID:       os.Getpid(),
+		Addr:      addr,
+		Token:     s.host.SessionToken(),
+		StartedAt: time.Now().Unix(),
+	}
+	b, err := json.Marshal(inst)
+	if err != nil {
+		return
+	}
+	_ = fsutil.AtomicWriteFile(s.RuntimeInstancePath(), b, 0o600)
+}
+
+func (s *Service) CleanupRuntimeInstance() {
+	raw, err := os.ReadFile(s.RuntimeInstancePath())
+	if err != nil {
+		return
+	}
+	var inst RuntimeInstance
+	if json.Unmarshal(raw, &inst) == nil && inst.PID == os.Getpid() {
+		_ = os.Remove(s.RuntimeInstancePath())
+	}
+}
+
+func (s *Service) ForwardToRunningInstance(rawURI string) bool {
+	raw, err := os.ReadFile(s.RuntimeInstancePath())
+	if err != nil {
+		return false
+	}
+	var inst RuntimeInstance
+	if json.Unmarshal(raw, &inst) != nil || strings.TrimSpace(inst.Addr) == "" || strings.TrimSpace(inst.Token) == "" {
+		return false
+	}
+	if inst.PID == os.Getpid() {
+		return false
+	}
+	if s.deps.AllowRunningInstanceForeground != nil {
+		s.deps.AllowRunningInstanceForeground(inst.PID)
+	}
+	body, _ := json.Marshal(map[string]string{"uri": rawURI})
+	req, err := http.NewRequest(http.MethodPost, "http://"+inst.Addr+"/api/deeplink/receive", bytes.NewReader(body))
+	if err != nil {
+		return false
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-AG-Token", inst.Token)
+	client := &http.Client{Timeout: 2 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return false
+	}
+	defer resp.Body.Close()
+	return resp.StatusCode == http.StatusOK
+}
+
+func (s *Service) FocusRunningInstance() bool {
+	raw, err := os.ReadFile(s.RuntimeInstancePath())
+	if err != nil {
+		return false
+	}
+	var inst RuntimeInstance
+	if json.Unmarshal(raw, &inst) != nil || strings.TrimSpace(inst.Addr) == "" || strings.TrimSpace(inst.Token) == "" {
+		return false
+	}
+	if inst.PID == os.Getpid() {
+		return false
+	}
+	if s.deps.AllowRunningInstanceForeground != nil {
+		s.deps.AllowRunningInstanceForeground(inst.PID)
+	}
+	client := &http.Client{Timeout: 1500 * time.Millisecond}
+	req, err := http.NewRequest(http.MethodPost, "http://"+inst.Addr+"/api/window/focus", nil)
+	if err != nil {
+		return false
+	}
+	req.Header.Set("X-AG-Token", inst.Token)
+	resp, err := client.Do(req)
+	if err != nil {
+		return false
+	}
+	resp.Body.Close()
+	if resp.StatusCode == http.StatusOK {
+		return true
+	}
+	if resp.StatusCode == http.StatusNotFound && s.deps.FocusWindowByPID != nil {
+		_ = s.deps.FocusWindowByPID(inst.PID)
+		return true
+	}
+	return false
+}
+
+func (s *Service) ApplyConfirmedConnect(p *ConnectPayload, targetApps []string, setAsPrimary bool, useEndpoint bool) (keyID string, applied []string, errs []string) {
+	if p == nil || strings.TrimSpace(p.Key) == "" {
+		return "", nil, []string{"无待导入的连接请求"}
+	}
+	existingID := ""
+	s.host.UpdateSettings(func(c *settings.Settings) {
+		for i := range c.Keys {
+			if strings.TrimSpace(c.Keys[i].Key) == p.Key {
+				existingID = c.Keys[i].ID
+				if strings.TrimSpace(p.Label) != "" && strings.TrimSpace(c.Keys[i].Label) == "" {
+					c.Keys[i].Label = p.Label
+				}
+				break
+			}
+		}
+		if existingID == "" {
+			existingID = fmt.Sprintf("k%d", time.Now().UnixNano())
+			c.Keys = append(c.Keys, settings.KeyEntry{
+				ID:    existingID,
+				Key:   p.Key,
+				Label: p.Label,
+			})
+		}
+		if setAsPrimary || c.CurrentID == "" {
+			c.CurrentID = existingID
+			c.Key = ""
+		}
+		if useEndpoint && strings.TrimSpace(p.Endpoint) != "" {
+			found := false
+			for _, ep := range c.Endpoints {
+				if textutil.NormalizeGatewayURL(ep) == p.Endpoint {
+					found = true
+					break
+				}
+			}
+			if !found {
+				c.Endpoints = append(c.Endpoints, p.Endpoint)
+			}
+			c.PinnedEndpoint = p.Endpoint
+			c.BestEndpoint = p.Endpoint
+		}
+	})
+	s.host.SaveSettings()
+
+	ep := s.host.ActiveEndpoint()
+	reg := s.host.ActiveRegister()
+	for _, pid := range targetApps {
+		pid = strings.ToLower(strings.TrimSpace(pid))
+		displayName := pid
+		if s.deps.PlatformDisplayName != nil {
+			var ok bool
+			displayName, ok = s.deps.PlatformDisplayName(pid)
+			if !ok {
+				continue
+			}
+		}
+		s.host.UpdateSettings(func(c *settings.Settings) {
+			if c.PlatformKeys == nil {
+				c.PlatformKeys = map[string]string{}
+			}
+			c.PlatformKeys[pid] = existingID
+			if p.Model != "" {
+				if c.PlatformModels == nil {
+					c.PlatformModels = map[string]string{}
+				}
+				c.PlatformModels[pid] = p.Model
+			}
+		})
+		if s.deps.SetPlatformMode != nil {
+			s.deps.SetPlatformMode(pid, "gateway")
+		}
+
+		if pid == "antigravity" {
+			dir := s.host.ResolveAGDir()
+			if dir == "" {
+				errs = append(errs, "Antigravity 未检测到安装目录，已仅保存 KEY 绑定")
+				continue
+			}
+			if _, err := s.host.ApplyShim(dir); err != nil {
+				errs = append(errs, "Antigravity 垫片写入失败: "+err.Error())
+				continue
+			}
+			if _, err := s.host.WriteGatewayConfig(dir, ep, p.Key); err != nil {
+				errs = append(errs, "Antigravity 通道写入失败: "+err.Error())
+				continue
+			}
+			_ = s.host.ProtectAutoUpdate(dir)
+			applied = append(applied, displayName)
+			continue
+		}
+
+		if pid == "magpie" && s.deps.ApplyMagpiePlatform != nil {
+			mode := "uri"
+			if s.deps.FindMagpieCLI != nil && s.deps.FindMagpieCLI() != "" {
+				mode = "cli"
+			}
+			if err := s.deps.ApplyMagpiePlatform(ep, reg, p.Key, mode, true); err != nil {
+				errs = append(errs, "Magpie 导入失败: "+err.Error())
+				continue
+			}
+			applied = append(applied, displayName)
+			continue
+		}
+
+		var models []string
+		if (pid == "opencode" || pid == "pi") && s.deps.FetchGatewayModels != nil {
+			models = s.deps.FetchGatewayModels(ep, p.Key)
+		}
+		proto := ""
+		if s.deps.PlatformProto != nil {
+			proto = s.deps.PlatformProto(pid)
+		}
+		if s.deps.ApplyNonAGPlatform != nil {
+			if err := s.deps.ApplyNonAGPlatform(pid, ep, p.Key, p.Label, proto, models); err != nil {
+				errs = append(errs, fmt.Sprintf("%s 配置失败: %s", displayName, err.Error()))
+				continue
+			}
+			applied = append(applied, displayName)
+		}
+	}
+	s.host.SaveSettings()
+	return existingID, applied, errs
+}
+
+func (s *Service) HandlePending(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("content-type", "application/json")
+	reg := false
+	if s.deps.IsProtocolRegistered != nil {
+		reg = s.deps.IsProtocolRegistered()
+	}
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"pending":            s.GetPendingConnect(),
+		"pendingProfile":     s.GetPendingProfileImportURI(),
+		"pendingAgTheme":     s.GetPendingAGThemeInstall(),
+		"protocolRegistered": reg,
+	})
+}
+
+func (s *Service) HandleReceive(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		URI string `json:"uri"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		http.Error(w, "invalid payload", http.StatusBadRequest)
+		return
+	}
+	if IsImportProfileURI(body.URI) {
+		cleanURI, err := s.ParseImportProfileURI(body.URI)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		s.SetPendingProfileImportURI(cleanURI)
+		if s.deps.FocusMainWindow != nil {
+			s.deps.FocusMainWindow()
+		}
+		w.Header().Set("content-type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "pendingProfile": cleanURI})
+		return
+	}
+	if IsInstallAGThemeURI(body.URI) {
+		agReq, err := s.ParseInstallAGThemeURI(body.URI)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		s.SetPendingAGThemeInstall(agReq)
+		if s.deps.FocusMainWindow != nil {
+			s.deps.FocusMainWindow()
+		}
+		w.Header().Set("content-type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "pendingAgTheme": agReq})
+		return
+	}
+	p, err := s.ParseConnectURI(body.URI)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	s.SetPendingConnect(p)
+	if s.deps.FocusMainWindow != nil {
+		s.deps.FocusMainWindow()
+	}
+	w.Header().Set("content-type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "pending": p})
+}
+
+func (s *Service) HandleConfirm(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Apps         []string `json:"apps"`
+		SetAsPrimary *bool    `json:"setAsPrimary"`
+		UseEndpoint  *bool    `json:"useEndpoint"`
+		AllowUntrust bool     `json:"allowUntrusted"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&body)
+	p := s.GetPendingConnect()
+	if p == nil {
+		http.Error(w, "no pending connect request", http.StatusNotFound)
+		return
+	}
+	if !p.Trusted && !body.AllowUntrust {
+		http.Error(w, "非官方白名单域名需要显式勾选确认", http.StatusForbidden)
+		return
+	}
+	setPrimary := true
+	if body.SetAsPrimary != nil {
+		setPrimary = *body.SetAsPrimary
+	}
+	useEP := p.Trusted
+	if body.UseEndpoint != nil {
+		useEP = *body.UseEndpoint
+	}
+	apps := body.Apps
+	if len(apps) == 0 {
+		apps = p.Apps
+	}
+	keyID, applied, errs := s.ApplyConfirmedConnect(p, apps, setPrimary, useEP)
+	s.ClearPendingConnect()
+	if s.host != nil && s.host.EmitLog != nil {
+		if len(applied) > 0 {
+			s.host.EmitLog(fmt.Sprintf("已通过 ohlao://connect 导入 %s 并同步 %s", p.Label, strings.Join(applied, " / ")), "ok")
+		} else {
+			s.host.EmitLog(fmt.Sprintf("已通过 ohlao://connect 将 %s 存入加密凭证池", p.Label), "ok")
+		}
+		for _, e := range errs {
+			s.host.EmitLog(e, "err")
+		}
+	}
+	w.Header().Set("content-type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"ok":      len(errs) == 0,
+		"keyId":   keyID,
+		"applied": applied,
+		"errors":  errs,
+	})
+}
+
+func (s *Service) HandleDismiss(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Kind string `json:"kind"`
+	}
+	if r.Body != nil {
+		_ = json.NewDecoder(r.Body).Decode(&body)
+	}
+	switch strings.ToLower(strings.TrimSpace(body.Kind)) {
+	case "connect":
+		s.ClearPendingConnect()
+	case "profile":
+		s.ClearPendingProfileImportURI()
+	case "agtheme", "install-agtheme":
+		s.ClearPendingAGThemeInstall()
+	default:
+		s.ClearPendingConnect()
+		s.ClearPendingProfileImportURI()
+		s.ClearPendingAGThemeInstall()
+	}
+	w.Header().Set("content-type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{"ok": true})
+}
+
+func (s *Service) HandleProtocolRegister(w http.ResponseWriter, r *http.Request) {
+	var err error
+	if s.deps.RegisterProtocol != nil {
+		err = s.deps.RegisterProtocol()
+	}
+	reg := false
+	if s.deps.IsProtocolRegistered != nil {
+		reg = s.deps.IsProtocolRegistered()
+	}
+	w.Header().Set("content-type", "application/json")
+	if err != nil {
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": err.Error(), "registered": reg})
+		return
+	}
+	if s.host != nil && s.host.EmitLog != nil {
+		s.host.EmitLog("已注册 ohlao:// 快捷连接协议，现在可从官网一键直连助手", "ok")
+	}
+	_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "registered": reg})
+}

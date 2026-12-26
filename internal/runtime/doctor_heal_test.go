@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/margetrp-hub/tomodesk/internal/features/cockpit"
 )
 
 func TestDoctorHealAllFiveCategoriesPreviewApplyAndUndo(t *testing.T) {
@@ -20,8 +22,8 @@ func TestDoctorHealAllFiveCategoriesPreviewApplyAndUndo(t *testing.T) {
 	var envMu sync.Mutex
 	fakeUserEnv := map[string]string{}
 	doctorHealMu.Lock()
-	origEnvOverride := doctorEnvOverride
-	doctorEnvOverride = &doctorUserEnvProvider{
+	origEnvOverride := cockpit.DoctorEnvOverride
+	cockpit.DoctorEnvOverride = &doctorUserEnvProvider{
 		Get: func(name string) (string, bool) {
 			envMu.Lock()
 			defer envMu.Unlock()
@@ -52,7 +54,7 @@ func TestDoctorHealAllFiveCategoriesPreviewApplyAndUndo(t *testing.T) {
 	doctorHealMu.Unlock()
 	defer func() {
 		doctorHealMu.Lock()
-		doctorEnvOverride = origEnvOverride
+		cockpit.DoctorEnvOverride = origEnvOverride
 		doctorHealMu.Unlock()
 	}()
 
@@ -297,12 +299,12 @@ func TestDoctorHealClaudeStopHookAndWindowsHKCUIsolation(t *testing.T) {
 	)
 
 	doctorHealMu.Lock()
-	prevOv := doctorEnvOverride
-	doctorEnvOverride = &winScopedProv
+	prevOv := cockpit.DoctorEnvOverride
+	cockpit.DoctorEnvOverride = &winScopedProv
 	doctorHealMu.Unlock()
 	defer func() {
 		doctorHealMu.Lock()
-		doctorEnvOverride = prevOv
+		cockpit.DoctorEnvOverride = prevOv
 		doctorHealMu.Unlock()
 	}()
 

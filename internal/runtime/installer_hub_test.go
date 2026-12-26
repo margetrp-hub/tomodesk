@@ -21,10 +21,13 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/margetrp-hub/tomodesk/internal/features/installer"
 )
 
 func setupBootstrapTestEnv(t *testing.T) string {
 	t.Helper()
+	ensureInstallerConfigured()
 	tmp := setupCockpitTestEnv(t)
 	t.Setenv("AG_NO_KILL", "1")
 	t.Setenv("AG_INSTALL_DIR", filepath.Join(tmp, "no-ag"))
@@ -34,64 +37,64 @@ func setupBootstrapTestEnv(t *testing.T) string {
 	t.Setenv("OHLAO_DL_CACHE_DIR", filepath.Join(tmp, "ohlao-dl-cache"))
 	t.Setenv("LOCALAPPDATA", filepath.Join(tmp, "AppData", "Local"))
 
-	origOS := bootstrapTargetOS
-	origArch := bootstrapTargetArch
-	origTransport := bootstrapHTTPTransport
-	origLoopback := bootstrapAllowLoopbackHTTPInTest
-	origNodeSrcs := bootstrapNodeDistSourcesOverride
-	origNpmRegs := bootstrapNpmRegistriesOverride
-	origGHBase := bootstrapGitHubAPIBaseOverride
-	origCmdRunner := bootstrapCmdRunnerOverride
-	origPersistPath := bootstrapPersistUserPathOverride
-	origOpenURL := bootstrapOpenURLOverride
-	origShortcut := bootstrapShortcutOverride
-	origLaunch := bootstrapLaunchRunnerOverride
-	origLookPath := bootstrapLookPathOverride
+	origOS := installer.BootstrapTargetOS
+	origArch := installer.BootstrapTargetArch
+	origTransport := installer.BootstrapHTTPTransport
+	origLoopback := installer.BootstrapAllowLoopbackHTTPInTest
+	origNodeSrcs := installer.BootstrapNodeDistSourcesOverride
+	origNpmRegs := installer.BootstrapNpmRegistriesOverride
+	origGHBase := installer.BootstrapGitHubAPIBaseOverride
+	origCmdRunner := installer.BootstrapCmdRunnerOverride
+	origPersistPath := installer.BootstrapPersistUserPathOverride
+	origOpenURL := installer.BootstrapOpenURLOverride
+	origShortcut := installer.BootstrapShortcutOverride
+	origLaunch := installer.BootstrapLaunchRunnerOverride
+	origLookPath := installer.BootstrapLookPathOverride
 
-	bootstrapHookMu.Lock()
-	origCfgHook := bootstrapConfigurePlatformHook
-	origCfgCustom := bootstrapConfigureHookCustom
-	origDetHook := bootstrapDetectExecutableHook
-	origDetCustom := bootstrapDetectHookCustom
-	bootstrapConfigurePlatformHook = nil
-	bootstrapConfigureHookCustom = false
-	bootstrapDetectExecutableHook = nil
-	bootstrapDetectHookCustom = false
-	bootstrapHookMu.Unlock()
+	installer.BootstrapHookMu.Lock()
+	origCfgHook := installer.BootstrapConfigurePlatformHook
+	origCfgCustom := installer.BootstrapConfigureHookCustom
+	origDetHook := installer.BootstrapDetectExecutableHook
+	origDetCustom := installer.BootstrapDetectHookCustom
+	installer.BootstrapConfigurePlatformHook = nil
+	installer.BootstrapConfigureHookCustom = false
+	installer.BootstrapDetectExecutableHook = nil
+	installer.BootstrapDetectHookCustom = false
+	installer.BootstrapHookMu.Unlock()
 
-	bootstrapJobsMu.Lock()
-	bootstrapJobsMap = map[string]*bootstrapInstallJob{}
-	bootstrapJobsOrd = nil
-	bootstrapJobsMu.Unlock()
+	installer.BootstrapJobsMu.Lock()
+	installer.BootstrapJobsMap = map[string]*bootstrapInstallJob{}
+	installer.BootstrapJobsOrd = nil
+	installer.BootstrapJobsMu.Unlock()
 
-	nisooMobileCacheMu.Lock()
-	nisooMobileAPKURL = ""
-	nisooMobileAPKName = ""
-	nisooMobileCachedAt = time.Time{}
-	nisooMobileCacheMu.Unlock()
+	installer.NisooMobileCacheMu.Lock()
+	installer.NisooMobileAPKURL = ""
+	installer.NisooMobileAPKName = ""
+	installer.NisooMobileCachedAt = time.Time{}
+	installer.NisooMobileCacheMu.Unlock()
 
 	t.Cleanup(func() {
-		bootstrapTargetOS = origOS
-		bootstrapTargetArch = origArch
-		bootstrapHTTPTransport = origTransport
-		bootstrapAllowLoopbackHTTPInTest = origLoopback
-		bootstrapNodeDistSourcesOverride = origNodeSrcs
+		installer.BootstrapTargetOS = origOS
+		installer.BootstrapTargetArch = origArch
+		installer.BootstrapHTTPTransport = origTransport
+		installer.BootstrapAllowLoopbackHTTPInTest = origLoopback
+		installer.BootstrapNodeDistSourcesOverride = origNodeSrcs
 		bootstrapNpmRegsOverrideRestore := origNpmRegs
-		bootstrapNpmRegistriesOverride = bootstrapNpmRegsOverrideRestore
-		bootstrapGitHubAPIBaseOverride = origGHBase
-		bootstrapCmdRunnerOverride = origCmdRunner
-		bootstrapPersistUserPathOverride = origPersistPath
-		bootstrapOpenURLOverride = origOpenURL
-		bootstrapShortcutOverride = origShortcut
-		bootstrapLaunchRunnerOverride = origLaunch
-		bootstrapLookPathOverride = origLookPath
+		installer.BootstrapNpmRegistriesOverride = bootstrapNpmRegsOverrideRestore
+		installer.BootstrapGitHubAPIBaseOverride = origGHBase
+		installer.BootstrapCmdRunnerOverride = origCmdRunner
+		installer.BootstrapPersistUserPathOverride = origPersistPath
+		installer.BootstrapOpenURLOverride = origOpenURL
+		installer.BootstrapShortcutOverride = origShortcut
+		installer.BootstrapLaunchRunnerOverride = origLaunch
+		installer.BootstrapLookPathOverride = origLookPath
 
-		bootstrapHookMu.Lock()
-		bootstrapConfigurePlatformHook = origCfgHook
-		bootstrapConfigureHookCustom = origCfgCustom
-		bootstrapDetectExecutableHook = origDetHook
-		bootstrapDetectHookCustom = origDetCustom
-		bootstrapHookMu.Unlock()
+		installer.BootstrapHookMu.Lock()
+		installer.BootstrapConfigurePlatformHook = origCfgHook
+		installer.BootstrapConfigureHookCustom = origCfgCustom
+		installer.BootstrapDetectExecutableHook = origDetHook
+		installer.BootstrapDetectHookCustom = origDetCustom
+		installer.BootstrapHookMu.Unlock()
 	})
 
 	return tmp
@@ -175,25 +178,25 @@ func buildMockNodeDarwinTarGz(t *testing.T, ver string, injectEvilSymlink bool) 
 
 func TestBootstrapPortableNode22SHA256VerifyMirrorFallbackAndTarGz(t *testing.T) {
 	tmp := setupBootstrapTestEnv(t)
-	bootstrapTargetOS = "windows"
-	bootstrapTargetArch = "amd64"
-	bootstrapAllowLoopbackHTTPInTest = true
+	installer.BootstrapTargetOS = "windows"
+	installer.BootstrapTargetArch = "amd64"
+	installer.BootstrapAllowLoopbackHTTPInTest = true
 
-	bootstrapLookPathOverride = func(file string) (string, error) {
+	installer.BootstrapLookPathOverride = func(file string) (string, error) {
 		return "", errors.New("not found on clean machine")
 	}
 	t.Setenv("ProgramFiles", filepath.Join(tmp, "EmptyProgramFiles"))
 
 	var persistedDirs []string
 	var persistMu sync.Mutex
-	bootstrapPersistUserPathOverride = func(dirs []string) error {
+	installer.BootstrapPersistUserPathOverride = func(dirs []string) error {
 		persistMu.Lock()
 		defer persistMu.Unlock()
 		persistedDirs = append([]string{}, dirs...)
 		return nil
 	}
 
-	bootstrapCmdRunnerOverride = func(ctx context.Context, name string, args []string, _ []string) (string, error) {
+	installer.BootstrapCmdRunnerOverride = func(ctx context.Context, name string, args []string, _ []string) (string, error) {
 		low := strings.ToLower(filepath.Base(name))
 		if low == "node.exe" && exists(name) {
 			return "v22.14.0\n", nil
@@ -235,7 +238,7 @@ func TestBootstrapPortableNode22SHA256VerifyMirrorFallbackAndTarGz(t *testing.T)
 	defer goodMirror.Close()
 	goodSrvURL = goodMirror.URL
 
-	bootstrapNodeDistSourcesOverride = []string{deadMirror.URL, goodSrvURL}
+	installer.BootstrapNodeDistSourcesOverride = []string{deadMirror.URL, goodSrvURL}
 
 	reqBad := httptest.NewRequest(http.MethodPost, "/api/bootstrap/prereq", strings.NewReader(`{"id":"nodejs"}`))
 	rrBad := httptest.NewRecorder()
@@ -303,11 +306,11 @@ func TestBootstrapPortableNode22SHA256VerifyMirrorFallbackAndTarGz(t *testing.T)
 
 func TestInstallerNisooSHA256MobileAPKGuidedThirdPartyAndNpm(t *testing.T) {
 	tmp := setupBootstrapTestEnv(t)
-	bootstrapTargetOS = "windows"
-	bootstrapTargetArch = "amd64"
-	bootstrapAllowLoopbackHTTPInTest = true
+	installer.BootstrapTargetOS = "windows"
+	installer.BootstrapTargetArch = "amd64"
+	installer.BootstrapAllowLoopbackHTTPInTest = true
 
-	bootstrapLookPathOverride = func(file string) (string, error) {
+	installer.BootstrapLookPathOverride = func(file string) (string, error) {
 		return "", errors.New("not found")
 	}
 	t.Setenv("ProgramFiles", filepath.Join(tmp, "EmptyPF"))
@@ -329,13 +332,13 @@ func TestInstallerNisooSHA256MobileAPKGuidedThirdPartyAndNpm(t *testing.T) {
 	}, nil)
 
 	var shortcutCreated string
-	bootstrapShortcutOverride = func(targetExe, shortcutTitle string) error {
+	installer.BootstrapShortcutOverride = func(targetExe, shortcutTitle string) error {
 		shortcutCreated = shortcutTitle + "->" + targetExe
 		return nil
 	}
 
 	var openedBrowserURL string
-	bootstrapOpenURLOverride = func(rawURL string) error {
+	installer.BootstrapOpenURLOverride = func(rawURL string) error {
 		openedBrowserURL = rawURL
 		return nil
 	}
@@ -442,9 +445,9 @@ func TestInstallerNisooSHA256MobileAPKGuidedThirdPartyAndNpm(t *testing.T) {
 	}))
 	defer srv.Close()
 	mockSrvURL = srv.URL
-	bootstrapGitHubAPIBaseOverride = mockSrvURL
-	bootstrapNodeDistSourcesOverride = []string{mockSrvURL + "/node"}
-	bootstrapNpmRegistriesOverride = []string{mockSrvURL + "/npm-slow", mockSrvURL + "/npm-fast"}
+	installer.BootstrapGitHubAPIBaseOverride = mockSrvURL
+	installer.BootstrapNodeDistSourcesOverride = []string{mockSrvURL + "/node"}
+	installer.BootstrapNpmRegistriesOverride = []string{mockSrvURL + "/npm-slow", mockSrvURL + "/npm-fast"}
 
 	waitForJobDone := func(jobID string) bootstrapInstallJob {
 		deadline := time.Now().Add(8 * time.Second)
@@ -554,7 +557,7 @@ func TestInstallerNisooSHA256MobileAPKGuidedThirdPartyAndNpm(t *testing.T) {
 	}
 
 	// NPM 智能体安装
-	bootstrapCmdRunnerOverride = func(ctx context.Context, name string, args []string, _ []string) (string, error) {
+	installer.BootstrapCmdRunnerOverride = func(ctx context.Context, name string, args []string, _ []string) (string, error) {
 		base := strings.ToLower(filepath.Base(name))
 		if base == "node.exe" && exists(name) {
 			return "v22.14.0\n", nil
@@ -587,17 +590,17 @@ func TestInstallerNisooSHA256MobileAPKGuidedThirdPartyAndNpm(t *testing.T) {
 
 func TestBootstrapDesktopCLIIsolationSpecialWorkDirAndRedirectGuard(t *testing.T) {
 	tmp := setupBootstrapTestEnv(t)
-	bootstrapTargetOS = "windows"
-	bootstrapTargetArch = "amd64"
-	bootstrapAllowLoopbackHTTPInTest = true
-	bootstrapLookPathOverride = func(file string) (string, error) {
+	installer.BootstrapTargetOS = "windows"
+	installer.BootstrapTargetArch = "amd64"
+	installer.BootstrapAllowLoopbackHTTPInTest = true
+	installer.BootstrapLookPathOverride = func(file string) (string, error) {
 		return "", errors.New("not found")
 	}
 	t.Setenv("ProgramFiles", filepath.Join(tmp, "EmptyPF"))
 
 	emptySrv := httptest.NewServer(http.NotFoundHandler())
 	defer emptySrv.Close()
-	bootstrapGitHubAPIBaseOverride = emptySrv.URL
+	installer.BootstrapGitHubAPIBaseOverride = emptySrv.URL
 
 	// 挂载与生产一致的 DetectPlatformExecutable 钩子，验证 [P1-BE-V24-1] 绝不双向串台！
 	RegisterBootstrapPlatformHooks(ConfigureSinglePlatformDefault, DetectPlatformExecutable)
@@ -644,7 +647,7 @@ func TestBootstrapDesktopCLIIsolationSpecialWorkDirAndRedirectGuard(t *testing.T
 	_ = os.WriteFile(nodeExe, []byte("MZ"), 0o755)
 	_ = os.WriteFile(entryJS, []byte("console.log('ok')"), 0o644)
 	_ = os.WriteFile(claudeCmd, []byte("@echo off\r\n\"%_prog%\" \"%dp0%\\node_modules\\@anthropic-ai\\claude-code\\cli.js\" %*\r\n"), 0o755)
-	bootstrapCmdRunnerOverride = func(ctx context.Context, name string, args []string, _ []string) (string, error) {
+	installer.BootstrapCmdRunnerOverride = func(ctx context.Context, name string, args []string, _ []string) (string, error) {
 		if strings.EqualFold(filepath.Base(name), "node.exe") {
 			return "v22.14.0\n", nil
 		}
@@ -661,7 +664,7 @@ func TestBootstrapDesktopCLIIsolationSpecialWorkDirAndRedirectGuard(t *testing.T
 		t.Fatal(err)
 	}
 	var gotWorkDir string
-	bootstrapLaunchRunnerOverride = func(app bootstrapAppCatalogItem, exePath, workDir string) (string, error) {
+	installer.BootstrapLaunchRunnerOverride = func(app bootstrapAppCatalogItem, exePath, workDir string) (string, error) {
 		gotWorkDir = workDir
 		return "terminal", nil
 	}
@@ -723,9 +726,9 @@ func TestBootstrapDesktopCLIIsolationSpecialWorkDirAndRedirectGuard(t *testing.T
 
 func TestBootstrapTidyUNCJunctionGuardKeyRollbackAndCLIFailExit(t *testing.T) {
 	tmp := setupBootstrapTestEnv(t)
-	bootstrapTargetOS = "windows"
-	bootstrapTargetArch = "amd64"
-	bootstrapLookPathOverride = func(file string) (string, error) {
+	installer.BootstrapTargetOS = "windows"
+	installer.BootstrapTargetArch = "amd64"
+	installer.BootstrapLookPathOverride = func(file string) (string, error) {
 		return "", errors.New("not found")
 	}
 
@@ -908,9 +911,9 @@ func TestBootstrapTidyUNCJunctionGuardKeyRollbackAndCLIFailExit(t *testing.T) {
 
 func TestBootstrapV270All23CatalogItemsDomainsRooCodeAndUvTools(t *testing.T) {
 	tmp := setupBootstrapTestEnv(t)
-	bootstrapTargetOS = "windows"
-	bootstrapTargetArch = "amd64"
-	bootstrapLookPathOverride = func(file string) (string, error) {
+	installer.BootstrapTargetOS = "windows"
+	installer.BootstrapTargetArch = "amd64"
+	installer.BootstrapLookPathOverride = func(file string) (string, error) {
 		return "", errors.New("not found")
 	}
 	t.Setenv("ProgramFiles", filepath.Join(tmp, "EmptyPF"))
@@ -918,7 +921,7 @@ func TestBootstrapV270All23CatalogItemsDomainsRooCodeAndUvTools(t *testing.T) {
 
 	emptySrv := httptest.NewServer(http.NotFoundHandler())
 	defer emptySrv.Close()
-	bootstrapGitHubAPIBaseOverride = emptySrv.URL
+	installer.BootstrapGitHubAPIBaseOverride = emptySrv.URL
 
 	// 1. 校验 init() 注册的全部新增官方 HTTPS 域名同时在 validateOpenTarget 与 validateBootstrapHTTPSURL 放行
 	newDomains := []string{
@@ -1017,7 +1020,7 @@ func TestBootstrapV270All23CatalogItemsDomainsRooCodeAndUvTools(t *testing.T) {
 	}, nil)
 
 	var lastOpenedURL string
-	bootstrapOpenURLOverride = func(rawURL string) error {
+	installer.BootstrapOpenURLOverride = func(rawURL string) error {
 		lastOpenedURL = rawURL
 		return nil
 	}
@@ -1060,16 +1063,16 @@ func TestBootstrapV270All23CatalogItemsDomainsRooCodeAndUvTools(t *testing.T) {
 		_ = os.WriteFile(p, []byte("MZ"), 0o755)
 	}
 
-	bootstrapAllowLoopbackHTTPInTest = true
+	installer.BootstrapAllowLoopbackHTTPInTest = true
 	pingSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte(`{}`))
 	}))
 	defer pingSrv.Close()
-	bootstrapNpmRegistriesOverride = []string{pingSrv.URL}
+	installer.BootstrapNpmRegistriesOverride = []string{pingSrv.URL}
 
 	var ranCommands []string
-	bootstrapCmdRunnerOverride = func(ctx context.Context, name string, args []string, _ []string) (string, error) {
+	installer.BootstrapCmdRunnerOverride = func(ctx context.Context, name string, args []string, _ []string) (string, error) {
 		base := strings.ToLower(filepath.Base(name))
 		ranCommands = append(ranCommands, base+" "+strings.Join(args, " "))
 		switch base {

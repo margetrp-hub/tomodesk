@@ -1,0 +1,833 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BarChart3, MessageCircle, Monitor, SlidersHorizontal, X } from 'lucide-react';
+import { authedUrl } from '@/lib/api';
+import { useApp } from '@/store/AppContext';
+import {
+  useCustomMascots,
+  useMascotMedia,
+  useMascotPack,
+  useSkinsStudio,
+} from './diy/diyStore';
+import './FloatingMascot.css';
+
+interface OverlayRegionShape {
+  kind: 'ellipse' | 'roundrect';
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+  rx: number;
+}
+
+interface OverlayRegionPayload {
+  vw: number;
+  vh: number;
+  shapes: OverlayRegionShape[];
+}
+
+declare global {
+  interface Window {
+    ohlaoPetDragWindow?: () => void;
+    ohlaoPetSetRegions?: (payload: OverlayRegionPayload) => void;
+    ohlaoPetCloseOverlay?: () => void;
+    ohlaoPetFocusMain?: () => void;
+  }
+}
+
+const MASCOT_POS_STORAGE = 'ohlao_mascot_pos';
+const MASCOT_COLLAPSED_STORAGE = 'ohlao_mascot_collapsed';
+
+export interface AiSquadPersona {
+  id: string;
+  name: string;
+  roleTitle: string;
+  accent: string;
+  idle: string[];
+  cheer: string[];
+  working: string[];
+}
+
+export const AI_SQUAD_PERSONAS: AiSquadPersona[] = [
+  {
+    id: 'hajimi',
+    name: '哈吉米',
+    roleTitle: '电子猫娘 · 算力甜心',
+    accent: '#FF70A6',
+    idle: [
+      '哼哼，今天线路全绿超丝滑喵！快夸夸哈吉米和我的四色星发夹~',
+      '全速待命中！想查 Bug 还是重构，尽管交给咱们喵！',
+      '偷偷帮你瞄了一眼上下文，状态稳稳的，冲呀喵~',
+    ],
+    cheer: ['搞定啦喵！快验收一下刚刚出炉的新成果吧~'],
+    working: ['哈吉米正踩着键盘疯狂推理中，马上出结果喵！'],
+  },
+  {
+    id: 'cmei',
+    name: 'C 妹',
+    roleTitle: '高冷理工大小姐 · 架构洁癖',
+    accent: '#C97B63',
+    idle: [
+      '红茶刚泡好，环境校验完毕。别拿凑合的设计敷衍我。',
+      '代码结构越干净，深夜排障就越体面。继续吧。',
+      '所有上下文井井有条，可以安心交付生产代码了。',
+    ],
+    cheer: ['改动与验证已收口，符合工程规范。请过目。'],
+    working: ['正在核验类型边界与异常分支，半成品我不会放行。'],
+  },
+  {
+    id: 'gmei',
+    name: 'G 妹',
+    roleTitle: '银发白龙御姐 · 硬核靠山',
+    accent: '#5B8DEF',
+    idle: [
+      '这点复杂需求还不值得姐放下手里的拿铁，放心大胆冲。',
+      '你只管专心出架构思路，脏活累活交给引擎兜底。',
+      '节奏稳得很，今天把核心里程碑一口气拿下吧。',
+    ],
+    cheer: ['漂亮，干净利落收工！下一个任务随时发令。'],
+    working: ['白龙引擎全速运转中，喝口水等几秒就出活。'],
+  },
+  {
+    id: 'dafeiyu',
+    name: '大肥鱼',
+    roleTitle: '干饭鲸鱼娘 · 省 Token 战神',
+    accent: '#38BDF8',
+    idle: [
+      '强调一下这不是胖，是流体力学黄金流线型！今天也要省着用 Token~',
+      '缓存命中就是多赚两份卤蛋，冲呀！',
+      '记得多看用量与额度，口粮够不够一眼就知道！',
+    ],
+    cheer: ['出餐啦！香喷喷的代码已经端上桌，快尝尝~'],
+    working: ['咕噜咕噜，正在高效吞吐代码白米饭，马上出餐！'],
+  },
+  {
+    id: 'luna-lab',
+    name: '红后',
+    roleTitle: '蜂巢主控 AI · 冷静观察者',
+    accent: '#EF4444',
+    idle: [
+      '推眼镜。工作区状态正常，依赖清晰，无须人工干预。',
+      '冰美式还剩半杯，代码链路健康度处于高水位。',
+      '保持聚焦：定位根因、最小改动、实测验证。',
+    ],
+    cheer: ['任务闭环完成。三句话总结：改好了、测过了、可验收。'],
+    working: ['蜂巢主控正在扫描调用链与符号依赖，请稍候。'],
+  },
+  {
+    id: 'doubao',
+    name: '豆包',
+    roleTitle: '邻家元气妹妹 · 秒回热场王',
+    accent: '#22C55E',
+    idle: [
+      '来咯来咯！今天写代码写文档都顺顺当当，包在我身上！',
+      '趁手感好赶紧一口气把需求做完，然后开心收工！',
+      '有啥灵感随时丢进输入框，豆包随时元气陪跑~',
+    ],
+    cheer: ['叮咚！新鲜出炉的代码做好啦，快来看看满不满意~'],
+    working: ['收到收到！豆包正在飞快翻文件敲代码，马上就好！'],
+  },
+  {
+    id: 'kmei',
+    name: 'K 妹',
+    roleTitle: '超长记忆学霸甜妹 · 越之安',
+    accent: '#9B6B9E',
+    idle: [
+      '怎么又甩这么大仓库过来……好啦好啦，两秒帮你划完重点！',
+      '银色弯月发夹信号满格，超长上下文随便喂，稳！',
+      '复杂重构记得拆步验证，小本本已经帮你记好啦~',
+    ],
+    cheer: ['重点全划好、改动全落盘啦！快去验收吧哼~'],
+    working: ['荧光笔高速划重点中……正在整合上下文与代码改动~'],
+  },
+];
+
+interface MascotPos {
+  right: number;
+  bottom: number;
+}
+
+function loadSavedPos(): MascotPos {
+  try {
+    const raw = localStorage.getItem(MASCOT_POS_STORAGE);
+    if (raw) {
+      const p = JSON.parse(raw) as Partial<MascotPos>;
+      if (typeof p.right === 'number' && typeof p.bottom === 'number') {
+        return {
+          right: Math.max(12, Math.min(window.innerWidth - 110, p.right)),
+          bottom: Math.max(38, Math.min(window.innerHeight - 120, p.bottom)),
+        };
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return { right: 20, bottom: 44 };
+}
+
+function loadCollapsed(): boolean {
+  try {
+    return localStorage.getItem(MASCOT_COLLAPSED_STORAGE) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean }) {
+  const { state, updateInfo, openDiyItem, openUsageTab } = useApp();
+  const { diy, patchDiyDraft, saveDiyScopes, refreshSkins } = useSkinsStudio();
+  const portraitPack = useMascotPack();
+  const customMascots = useCustomMascots();
+  const { videos: videoPack } = useMascotMedia();
+
+  const allPersonas = useMemo<AiSquadPersona[]>(() => {
+    const customMapped: AiSquadPersona[] = customMascots.map((cm) => ({
+      id: cm.id,
+      name: cm.name,
+      roleTitle: cm.roleTitle || '自定义桌宠',
+      accent: cm.accent || '#38BDF8',
+      idle: [
+        cm.greeting || `你好呀，我是 ${cm.name}，正在陪你高效编码~`,
+        `${cm.name} 全绿值班中，有新任务随时呼唤我！`,
+      ],
+      cheer: [`${cm.name} 报道：刚刚的操作顺利搞定啦~`],
+      working: [`${cm.name} 正在紧盯任务进度，请稍候…`],
+    }));
+    return [...AI_SQUAD_PERSONAS, ...customMapped];
+  }, [customMascots]);
+
+  const petModeOff = diy.petType === 'pixel' || diy.petType === 'off';
+  const enabled = Boolean(diy.mascotEnabled) && !petModeOff;
+  const hiddenByDesktopOverlay =
+    !overlayMode && Boolean(diy.desktopOverlay) && (state?.os === 'windows' || !state);
+  const activePersona = useMemo(
+    () => allPersonas.find((p) => p.id === diy.mascotMember) ?? allPersonas[0],
+    [allPersonas, diy.mascotMember],
+  );
+
+  const [pos, setPos] = useState<MascotPos>(loadSavedPos);
+  const [collapsed, setCollapsed] = useState<boolean>(loadCollapsed);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const [hovering, setHovering] = useState(false);
+  const [bouncing, setBouncing] = useState(false);
+  const [burstTick, setBurstTick] = useState(0);
+  const [videoReady, setVideoReady] = useState(false);
+  const [mood, setMood] = useState<'idle' | 'working' | 'cheer'>('idle');
+  const [lineIdx, setLineIdx] = useState(0);
+  const [customBubble, setCustomBubble] = useState<{
+    status: string;
+    line: string;
+    ctaLabel?: string;
+    onCta?: () => void;
+  } | null>(null);
+
+  const alertedLowQuotaRef = useRef<string>('');
+  const alertedUpdateRef = useRef<string>('');
+  const dockRef = useRef<HTMLDivElement | null>(null);
+
+  const reportOverlayHitRects = useCallback(() => {
+    if (!overlayMode || typeof window.ohlaoPetSetRegions !== 'function') return;
+    const root = dockRef.current;
+    if (!root) return;
+    const shapes: OverlayRegionShape[] = [];
+    const addEl = (sel: string, kind: 'ellipse' | 'roundrect', rxOverride?: number) => {
+      const el = root.querySelector<HTMLElement>(sel);
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2) return;
+      const rx = rxOverride ?? Math.min(r.width, r.height) / 2;
+      shapes.push({
+        kind,
+        left: r.left,
+        top: r.top,
+        right: r.right,
+        bottom: r.bottom,
+        rx,
+      });
+    };
+
+    if (collapsed) {
+      addEl('.ohlao-pet-collapsed-pill', 'roundrect');
+    } else {
+      addEl('.ohlao-pet-avatar-orb', 'ellipse');
+      addEl('.ohlao-pet-hover-pill', 'roundrect');
+      if (diy.mascotBubble !== false) {
+        addEl('.ohlao-pet-cloud-body', 'roundrect', 22);
+        addEl('.ohlao-pet-name-sticker', 'roundrect');
+        addEl('.ohlao-pet-tail.tail-lg', 'ellipse');
+        addEl('.ohlao-pet-tail.tail-sm', 'ellipse');
+      }
+      if (pickerOpen) {
+        addEl('.ohlao-pet-picker', 'roundrect', 16);
+      }
+    }
+
+    if (shapes.length > 0) {
+      window.ohlaoPetSetRegions({
+        vw: window.innerWidth,
+        vh: window.innerHeight,
+        shapes,
+      });
+    }
+  }, [overlayMode, collapsed, pickerOpen, diy.mascotBubble]);
+
+  useEffect(() => {
+    if (!overlayMode) return;
+    const raf = window.requestAnimationFrame(reportOverlayHitRects);
+    const t1 = window.setTimeout(reportOverlayHitRects, 180);
+    const t2 = window.setTimeout(reportOverlayHitRects, 420);
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined' && dockRef.current) {
+      ro = new ResizeObserver(() => reportOverlayHitRects());
+      ro.observe(dockRef.current);
+    }
+    window.addEventListener('resize', reportOverlayHitRects);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+      ro?.disconnect();
+      window.removeEventListener('resize', reportOverlayHitRects);
+    };
+  }, [overlayMode, reportOverlayHitRects, collapsed, pickerOpen, diy.mascotBubble, diy.mascotSize, customBubble, lineIdx, enabled]);
+
+  const moodTimerRef = useRef<number | null>(null);
+  const dragRef = useRef<{
+    startX: number;
+    startY: number;
+    startRight: number;
+    startBottom: number;
+    moved: boolean;
+  } | null>(null);
+
+  const triggerMood = (
+    nextMood: 'working' | 'cheer',
+    status?: string,
+    line?: string,
+    ms = 4800,
+    cta?: { label: string; onClick: () => void },
+  ) => {
+    setMood(nextMood);
+    if (line) {
+      setCustomBubble({
+        status: status || `${activePersona.name} · 全绿值班中`,
+        line,
+        ctaLabel: cta?.label,
+        onCta: cta?.onClick,
+      });
+    }
+    if (moodTimerRef.current) window.clearTimeout(moodTimerRef.current);
+    moodTimerRef.current = window.setTimeout(() => {
+      setMood('idle');
+      setCustomBubble(null);
+    }, ms);
+  };
+
+  useEffect(() => {
+    const onResize = () => {
+      setPos((prev) => ({
+        right: Math.max(12, Math.min(window.innerWidth - 110, prev.right)),
+        bottom: Math.max(38, Math.min(window.innerHeight - 120, prev.bottom)),
+      }));
+    };
+    window.addEventListener('resize', onResize);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      if (moodTimerRef.current) window.clearTimeout(moodTimerRef.current);
+    };
+  }, []);
+
+  // Watch live official account quota — 1-time alert per low bucket (< 20%)
+  useEffect(() => {
+    if (!enabled) return;
+    const accs = state?.officialAccounts ?? [];
+    for (const acc of accs) {
+      const buckets = acc.quota?.buckets ?? [];
+      for (const b of buckets) {
+        if (typeof b.remainingPct === 'number' && b.remainingPct >= 0 && b.remainingPct < 20) {
+          const bLabel = b.label || b.key || '主模型';
+          const alertKey = `${acc.id}:${bLabel}:${Math.floor(b.remainingPct / 5)}`;
+          if (alertedLowQuotaRef.current !== alertKey) {
+            alertedLowQuotaRef.current = alertKey;
+            triggerMood(
+              'working',
+              `${activePersona.name} · 额度预警`,
+              `${acc.label || acc.email || acc.platform} 的 ${bLabel} 剩余仅 ${Math.round(b.remainingPct)}%，注意切换账号或走中转~`,
+              9000,
+              { label: '查看额度 →', onClick: () => openUsageTab('quota') },
+            );
+          }
+          return;
+        }
+      }
+    }
+  }, [enabled, state?.officialAccounts, activePersona.name, openUsageTab]);
+
+  // Watch auto-update availability — 1-time gentle reminder per version
+  useEffect(() => {
+    if (!enabled) return;
+    const latest = updateInfo?.latestVersion;
+    if ((updateInfo?.updateAvailable || updateInfo?.hasUpdate) && latest && alertedUpdateRef.current !== latest) {
+      alertedUpdateRef.current = latest;
+      triggerMood(
+        'cheer',
+        `${activePersona.name} · 发现新版`,
+        `OHLAO 助手 v${latest} 已发布，点右上角「升级」即可一键同步更新~`,
+        8000,
+      );
+    }
+  }, [enabled, updateInfo?.updateAvailable, updateInfo?.hasUpdate, updateInfo?.latestVersion, activePersona.name]);
+
+  // Overlay process stays live-synced with main window DIY changes
+  useEffect(() => {
+    if (!overlayMode) return;
+    const sync = () => {
+      void refreshSkins();
+    };
+    const timer = window.setInterval(sync, 4000);
+    window.addEventListener('focus', sync);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', sync);
+    };
+  }, [overlayMode, refreshSkins]);
+
+  // Subscribe to live /api/pet/events SSE stream
+  useEffect(() => {
+    if (!enabled || hiddenByDesktopOverlay) return;
+    let es: EventSource | null = null;
+    try {
+      es = new EventSource(authedUrl('/api/pet/events?replay=0'));
+      es.onmessage = (e) => {
+        try {
+          const ev = JSON.parse(e.data) as { kind?: string; title?: string; message?: string };
+          if (overlayMode) {
+            void refreshSkins();
+          }
+          if (ev.title || ev.message) {
+            const nextMood = ev.kind === 'cache_drop' || ev.kind === 'low_balance' ? 'working' : 'cheer';
+            triggerMood(
+              nextMood,
+              `${activePersona.name} · ${ev.title || '事件播报'}`,
+              ev.message || activePersona.cheer[0],
+              5600,
+            );
+          }
+        } catch {
+          // ignore malformed event
+        }
+      };
+    } catch {
+      // ignore SSE errors
+    }
+    return () => {
+      es?.close();
+    };
+  }, [enabled, hiddenByDesktopOverlay, overlayMode, refreshSkins, activePersona.name, activePersona.cheer]);
+
+  const videoState =
+    mood === 'cheer' ? 'cheer' : mood === 'working' ? 'working' : hovering ? 'waking' : 'idle';
+  const memberVideos = videoPack[activePersona.id];
+  const rawVideoRoute = memberVideos?.[videoState] || memberVideos?.idle || '';
+  const videoSrc = rawVideoRoute ? authedUrl(rawVideoRoute) : '';
+
+  useEffect(() => {
+    setVideoReady(false);
+  }, [videoSrc]);
+
+  if (!enabled || hiddenByDesktopOverlay) return null;
+
+  const portraits = portraitPack[activePersona.id] ?? portraitPack.hajimi;
+  const imgSrc =
+    (mood === 'cheer' && portraits?.cheer) ||
+    (mood === 'working' && portraits?.working) ||
+    portraits?.avatar ||
+    '';
+
+  const statusText =
+    customBubble?.status ||
+    `${activePersona.name} · ${
+      mood === 'working' ? '编码护航中' : mood === 'cheer' ? '开心雀跃 ✦' : '全绿值班中'
+    }`;
+
+  const bubbleLine =
+    customBubble?.line ||
+    (mood === 'cheer'
+      ? activePersona.cheer[0]
+      : mood === 'working'
+        ? activePersona.working[0]
+        : activePersona.idle[lineIdx % activePersona.idle.length]);
+
+  const sizeClass =
+    diy.mascotSize === 'compact'
+      ? ' is-size-compact'
+      : diy.mascotSize === 'large'
+        ? ' is-size-large'
+        : '';
+
+  const startDrag = (e: React.PointerEvent<HTMLElement>) => {
+    if ((e.target as HTMLElement).closest('button')) return;
+    if (!overlayMode) {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    }
+    dragRef.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      startRight: pos.right,
+      startBottom: pos.bottom,
+      moved: false,
+    };
+    setDragging(true);
+  };
+
+  const moveDrag = (e: React.PointerEvent<HTMLElement>) => {
+    if (!dragRef.current) return;
+    const dx = e.clientX - dragRef.current.startX;
+    const dy = e.clientY - dragRef.current.startY;
+    if (Math.abs(dx) > 4 || Math.abs(dy) > 4) {
+      dragRef.current.moved = true;
+      if (overlayMode && typeof window.ohlaoPetDragWindow === 'function') {
+        dragRef.current = null;
+        setDragging(false);
+        window.ohlaoPetDragWindow();
+        return;
+      }
+    }
+    if (!overlayMode) {
+      const nextRight = Math.max(12, Math.min(window.innerWidth - 104, dragRef.current.startRight - dx));
+      const nextBottom = Math.max(36, Math.min(window.innerHeight - 110, dragRef.current.startBottom - dy));
+      setPos({ right: nextRight, bottom: nextBottom });
+    }
+  };
+
+  const endDrag = (e: React.PointerEvent<HTMLElement>, onClick: () => void) => {
+    if (!dragRef.current) return;
+    const moved = dragRef.current.moved;
+    dragRef.current = null;
+    setDragging(false);
+    if (!overlayMode) {
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      } catch {
+        // ignore
+      }
+    }
+    if (moved) {
+      if (!overlayMode) {
+        try {
+          localStorage.setItem(MASCOT_POS_STORAGE, JSON.stringify(pos));
+        } catch {
+          // ignore
+        }
+      }
+    } else {
+      onClick();
+    }
+  };
+
+  const handlePoke = () => {
+    setBouncing(true);
+    setBurstTick((t) => t + 1);
+    window.setTimeout(() => setBouncing(false), 340);
+    setLineIdx((n) => n + 1);
+    setCustomBubble(null);
+    triggerMood('cheer', `${activePersona.name} · 开心雀跃 ✦`, activePersona.idle[(lineIdx + 1) % activePersona.idle.length], 3600);
+  };
+
+  const handleSelectPersona = async (memberId: string) => {
+    const next = allPersonas.find((p) => p.id === memberId) ?? allPersonas[0];
+    setPickerOpen(false);
+    setLineIdx(0);
+    setCustomBubble({ status: `${next.name} · 全绿值班中`, line: next.idle[0] });
+    patchDiyDraft({ mascotMember: next.id, mascotEnabled: true, petType: '3d', composerPetDisabled: true });
+    try {
+      await saveDiyScopes({
+        diyPatch: { mascotMember: next.id, mascotEnabled: true, petType: '3d', composerPetDisabled: true },
+        applyNow: true,
+      });
+    } catch {
+      // keep optimistic switch
+    }
+  };
+
+  const handleToggleBubble = async () => {
+    const nextVal = !(diy.mascotBubble !== false);
+    patchDiyDraft({ mascotBubble: nextVal });
+    try {
+      await saveDiyScopes({ diyPatch: { mascotBubble: nextVal }, applyNow: true });
+    } catch {
+      // ignore
+    }
+  };
+
+  const toggleCollapsed = (next: boolean) => {
+    setPickerOpen(false);
+    setCollapsed(next);
+    try {
+      localStorage.setItem(MASCOT_COLLAPSED_STORAGE, next ? '1' : '0');
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleDetachToDesktop = async () => {
+    patchDiyDraft({ desktopOverlay: true, petType: '3d', mascotEnabled: true, composerPetDisabled: true });
+    try {
+      await saveDiyScopes({
+        diyPatch: { desktopOverlay: true, petType: '3d', mascotEnabled: true, composerPetDisabled: true },
+        applyNow: true,
+      });
+    } catch {
+      // ignore
+    }
+  };
+
+  return (
+    <div
+      ref={dockRef}
+      className={`ohlao-pet-dock${sizeClass}${overlayMode ? ' is-overlay-mode' : ''}${dragging ? ' is-dragging' : ''}${pickerOpen ? ' is-picker-open' : ''}`}
+      style={{
+        right: overlayMode ? 16 : pos.right,
+        bottom: overlayMode ? 18 : pos.bottom,
+        ['--pet-accent' as string]: activePersona.accent,
+      }}
+      aria-label="3D 桌面桌宠"
+    >
+      {collapsed ? (
+        <button
+          type="button"
+          className="ohlao-pet-collapsed-pill"
+          title={`呼出 ${activePersona.name}（可拖动）`}
+          onPointerDown={startDrag}
+          onPointerMove={moveDrag}
+          onPointerUp={(e) => endDrag(e, () => toggleCollapsed(false))}
+        >
+          {imgSrc && <img className="ohlao-pet-collapsed-avatar" src={imgSrc} alt={activePersona.name} draggable={false} />}
+          <span className={`ohlao-pet-status-dot${mood === 'working' ? ' is-working' : ''}`} />
+          <span>呼出 {activePersona.name}</span>
+        </button>
+      ) : (
+        <div className="ohlao-pet-expanded">
+          {/* Cloud speech bubble */}
+          <div
+            className={`ohlao-pet-cloud-wrap${diy.mascotBubble === false ? ' is-hidden' : ''}`}
+            onPointerDown={startDrag}
+            onPointerMove={moveDrag}
+            onPointerUp={(e) => endDrag(e, handlePoke)}
+          >
+            <div className="ohlao-pet-name-sticker">
+              <span className={`ohlao-pet-status-dot${mood === 'working' ? ' is-working' : ''}`} />
+              <span>{statusText}</span>
+            </div>
+            <span className="ohlao-pet-sparkle sparkle-a" aria-hidden="true">✦</span>
+            <span className="ohlao-pet-sparkle sparkle-b" aria-hidden="true">✧</span>
+            <div className="ohlao-pet-cloud-body">
+              <svg className="ohlao-pet-cloud-svg" viewBox="0 0 320 160" preserveAspectRatio="none" aria-hidden="true">
+                <path
+                  className="ohlao-pet-cloud-path"
+                  d="M52 134 C22 136 8 118 10 92 C11 72 20 56 35 47 C36 22 62 12 92 18 C103 20 112 24 119 28 C134 10 176 8 198 24 C204 28 208 29 213 27 C232 14 268 18 282 40 C285 45 288 47 292 49 C308 58 314 78 310 100 C306 122 288 136 262 134 C246 146 216 148 194 138 C174 148 144 148 124 138 C102 148 72 146 52 134 Z"
+                />
+              </svg>
+              <p className="ohlao-pet-cloud-text">{bubbleLine}</p>
+              {customBubble?.ctaLabel && customBubble.onCta && (
+                <button
+                  type="button"
+                  className="ohlao-pet-cloud-cta"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    customBubble.onCta?.();
+                  }}
+                >
+                  {customBubble.ctaLabel}
+                </button>
+              )}
+            </div>
+            <span className="ohlao-pet-tail tail-lg" aria-hidden="true" />
+            <span className="ohlao-pet-tail tail-sm" aria-hidden="true" />
+          </div>
+
+          {/* Real 60fps 3D video + anime portrait orb + bottom ✦ AI 天团 dock pill */}
+          <div
+            className="ohlao-pet-stage"
+            title={
+              overlayMode
+                ? `${activePersona.name} · 点击互动 · 按住可拖到全电脑屏幕任意位置`
+                : `${activePersona.name} · 点击互动 · 按住拖动`
+            }
+            onMouseEnter={() => setHovering(true)}
+            onMouseLeave={() => setHovering(false)}
+            onPointerDown={startDrag}
+            onPointerMove={moveDrag}
+            onPointerUp={(e) => endDrag(e, handlePoke)}
+          >
+            {burstTick > 0 && (
+              <div key={burstTick} className="ohlao-pet-burst" aria-hidden="true">
+                <span className="ohlao-pet-burst-p p1">✦</span>
+                <span className="ohlao-pet-burst-p p2">✧</span>
+                <span className="ohlao-pet-burst-p p3">✦</span>
+                <span className="ohlao-pet-burst-p p4">⋆</span>
+              </div>
+            )}
+            <div className={`ohlao-pet-avatar-orb${bouncing ? ' is-bouncing' : ''}`}>
+              {imgSrc && (
+                <img className="ohlao-pet-avatar-img" src={imgSrc} alt={activePersona.name} draggable={false} />
+              )}
+              {videoSrc && (
+                <video
+                  key={videoSrc}
+                  className={`ohlao-pet-avatar-video${videoReady ? ' is-ready' : ''}`}
+                  src={videoSrc}
+                  autoPlay
+                  loop
+                  muted
+                  playsInline
+                  onCanPlay={() => setVideoReady(true)}
+                  onError={() => setVideoReady(false)}
+                />
+              )}
+            </div>
+
+            {diy.mascotHoverBar !== false && (
+              <div className="ohlao-pet-hover-pill" onPointerDown={(e) => e.stopPropagation()}>
+                {diy.mascotQuickSwitch !== false && (
+                  <>
+                    <button
+                      type="button"
+                      className="ohlao-pet-pill-btn"
+                      onClick={() => setPickerOpen((v) => !v)}
+                    >
+                      ✦ AI 天团
+                    </button>
+                    <span className="ohlao-pet-pill-sep" />
+                  </>
+                )}
+                <button
+                  type="button"
+                  className="ohlao-pet-pill-icon"
+                  title={diy.mascotBubble === false ? '显示对话气泡' : '隐藏对话气泡'}
+                  aria-label="切换对话气泡"
+                  onClick={() => void handleToggleBubble()}
+                >
+                  <MessageCircle size={12} strokeWidth={2} />
+                </button>
+                {!overlayMode && state?.os === 'windows' && (
+                  <>
+                    <span className="ohlao-pet-pill-sep" />
+                    <button
+                      type="button"
+                      className="ohlao-pet-pill-icon"
+                      title="脱离窗口，移到全电脑屏幕悬浮"
+                      aria-label="全电脑屏幕悬浮"
+                      onClick={() => void handleDetachToDesktop()}
+                    >
+                      <Monitor size={12} strokeWidth={2} />
+                    </button>
+                  </>
+                )}
+                <span className="ohlao-pet-pill-sep" />
+                <button
+                  type="button"
+                  className="ohlao-pet-pill-icon"
+                  title="收起看板娘"
+                  aria-label="收起看板娘"
+                  onClick={() => toggleCollapsed(true)}
+                >
+                  —
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Inline 4-col AI 天团 Character Picker */}
+          {pickerOpen && (
+            <div className="ohlao-pet-picker" onPointerDown={(e) => e.stopPropagation()}>
+              <div className="ohlao-pet-picker-head">
+                <div>
+                  <p className="ohlao-pet-picker-title">AI 天团</p>
+                  <p className="ohlao-pet-picker-sub">与 Antigravity 同源角色立绘</p>
+                </div>
+                <button
+                  type="button"
+                  className="ohlao-pet-pill-icon"
+                  aria-label="关闭角色选择"
+                  onClick={() => setPickerOpen(false)}
+                >
+                  <X size={13} />
+                </button>
+              </div>
+
+              <div className="ohlao-pet-picker-grid">
+                {allPersonas.map((p) => {
+                  const pImg = portraitPack[p.id]?.avatar;
+                  const active = p.id === activePersona.id;
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      className={`ohlao-pet-member-card${active ? ' is-active' : ''}`}
+                      onClick={() => void handleSelectPersona(p.id)}
+                    >
+                      {pImg ? (
+                        <img className="ohlao-pet-member-avatar" src={pImg} alt={p.name} draggable={false} />
+                      ) : (
+                        <span
+                          className="ohlao-pet-member-avatar"
+                          style={{
+                            background: p.accent,
+                            color: 'var(--ui-on-accent)',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            fontWeight: 600,
+                            fontSize: 13,
+                          }}
+                        >
+                          {p.name.slice(0, 1)}
+                        </span>
+                      )}
+                      <span className="ohlao-pet-member-name">{p.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="ohlao-pet-picker-foot">
+                <button
+                  type="button"
+                  className="ohlao-pet-pill-btn"
+                  onClick={() => {
+                    setPickerOpen(false);
+                    if (overlayMode) {
+                      window.ohlaoPetFocusMain?.();
+                    } else {
+                      openUsageTab('quota');
+                    }
+                  }}
+                >
+                  <BarChart3 size={12} />
+                  <span>{overlayMode ? '打开主窗口' : '额度看板'}</span>
+                </button>
+                <button
+                  type="button"
+                  className="ohlao-pet-pill-btn"
+                  onClick={() => {
+                    setPickerOpen(false);
+                    if (overlayMode) {
+                      window.ohlaoPetFocusMain?.();
+                    } else {
+                      openDiyItem('pet');
+                    }
+                  }}
+                >
+                  <SlidersHorizontal size={12} />
+                  <span>桌宠设置</span>
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

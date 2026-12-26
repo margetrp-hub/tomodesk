@@ -16,6 +16,8 @@ import (
 	"time"
 	"unicode/utf16"
 	"unsafe"
+
+	"github.com/margetrp-hub/tomodesk/internal/platform/sysutil"
 )
 
 var (
@@ -608,30 +610,17 @@ func platformDeleteUserEnv(name string) error {
 
 // hiddenCmd 启动无黑框控制台子进程（设置 HideWindow + CREATE_NO_WINDOW）。
 func hiddenCmd(name string, args ...string) *exec.Cmd {
-	c := exec.Command(name, args...)
-	c.SysProcAttr = &syscall.SysProcAttr{
-		HideWindow:    true,
-		CreationFlags: createNoWindow,
-	}
-	return c
+	return sysutil.HiddenCmd(name, args...)
 }
 
 // noConsoleCmd 仅禁止分配控制台窗口，不隐藏子进程自身弹出的 GUI 对话框。
 func noConsoleCmd(name string, args ...string) *exec.Cmd {
-	c := exec.Command(name, args...)
-	c.SysProcAttr = &syscall.SysProcAttr{
-		CreationFlags: createNoWindow,
-	}
-	return c
+	return sysutil.NoConsoleCmd(name, args...)
 }
 
 // newConsoleCmd 以独立可见控制台窗口启动交互式命令行进程（CREATE_NEW_CONSOLE）。
 func newConsoleCmd(name string, args ...string) *exec.Cmd {
-	c := exec.Command(name, args...)
-	c.SysProcAttr = &syscall.SysProcAttr{
-		CreationFlags: createNewConsole,
-	}
-	return c
+	return sysutil.NewConsoleCmd(name, args...)
 }
 
 func isRunning(name string) bool {
@@ -652,7 +641,7 @@ func deleteThemeScheduledTask() {
 	_ = hiddenCmd("schtasks", "/Delete", "/TN", "AntigravityThemeDaemon", "/F").Run()
 }
 
-func appData() string { return os.Getenv("APPDATA") }
+func appData() string { return sysutil.AppDataDir() }
 
 func antigravityResourcesDir(dir string) string {
 	return filepath.Join(dir, "resources")

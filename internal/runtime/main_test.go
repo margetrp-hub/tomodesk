@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/margetrp-hub/tomodesk/internal/features/installer"
 )
 
 func TestDPAPIRoundTrip(t *testing.T) {
@@ -1121,11 +1123,11 @@ func TestV240BootstrapRoutesSecurityGateAndCLI(t *testing.T) {
 	if err := os.WriteFile(fakeExe, []byte("stub"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	bootstrapHookMu.Lock()
-	prevCfgHook := bootstrapConfigurePlatformHook
-	prevCfgCustom := bootstrapConfigureHookCustom
-	prevDetHook := bootstrapDetectExecutableHook
-	bootstrapHookMu.Unlock()
+	installer.BootstrapHookMu.Lock()
+	prevCfgHook := installer.BootstrapConfigurePlatformHook
+	prevCfgCustom := installer.BootstrapConfigureHookCustom
+	prevDetHook := installer.BootstrapDetectExecutableHook
+	installer.BootstrapHookMu.Unlock()
 	RegisterBootstrapPlatformHooks(nil, func(pid string) string {
 		if pid == "nisoo" {
 			return fakeExe
@@ -1133,11 +1135,11 @@ func TestV240BootstrapRoutesSecurityGateAndCLI(t *testing.T) {
 		return DetectPlatformExecutable(pid)
 	})
 	defer func() {
-		bootstrapHookMu.Lock()
-		bootstrapConfigurePlatformHook = prevCfgHook
-		bootstrapConfigureHookCustom = prevCfgCustom
-		bootstrapDetectExecutableHook = prevDetHook
-		bootstrapHookMu.Unlock()
+		installer.BootstrapHookMu.Lock()
+		installer.BootstrapConfigurePlatformHook = prevCfgHook
+		installer.BootstrapConfigureHookCustom = prevCfgCustom
+		installer.BootstrapDetectExecutableHook = prevDetHook
+		installer.BootstrapHookMu.Unlock()
 	}()
 
 	if code := cliBootstrapLaunch([]string{"nisoo", "--json"}); code != 0 {

@@ -13,20 +13,11 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"github.com/margetrp-hub/tomodesk/internal/platform/sysutil"
 )
 
-func appData() string {
-	if custom := strings.TrimSpace(os.Getenv("AG_APPDATA")); custom != "" {
-		return custom
-	}
-	if runtime.GOOS == "darwin" {
-		return filepath.Join(homeDir(), "Library", "Application Support")
-	}
-	if xdg := strings.TrimSpace(os.Getenv("XDG_CONFIG_HOME")); xdg != "" {
-		return xdg
-	}
-	return filepath.Join(homeDir(), ".config")
-}
+func appData() string { return sysutil.AppDataDir() }
 
 func runWebview(_ string) bool                  { return false }
 func startDrag()                                {}
@@ -194,15 +185,15 @@ func createDesktopShortcutImpl() error {
 }
 
 func hiddenCmd(name string, args ...string) *exec.Cmd {
-	return exec.Command(name, args...)
+	return sysutil.HiddenCmd(name, args...)
 }
 
 func noConsoleCmd(name string, args ...string) *exec.Cmd {
-	return exec.Command(name, args...)
+	return sysutil.NoConsoleCmd(name, args...)
 }
 
 func newConsoleCmd(name string, args ...string) *exec.Cmd {
-	return exec.Command(name, args...)
+	return sysutil.NewConsoleCmd(name, args...)
 }
 
 func isRunning(name string) bool {

@@ -12,10 +12,13 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/margetrp-hub/tomodesk/internal/features/cockpit"
 )
 
 func setupCockpitTestEnv(t *testing.T) string {
 	t.Helper()
+	ensureCockpitConfigured()
 	tmp := resetTestState(t)
 	t.Setenv("CODEX_HOME", filepath.Join(tmp, ".codex"))
 	t.Setenv("DSH_HOME", filepath.Join(tmp, ".dsh"))
@@ -503,14 +506,14 @@ func TestCockpitSnapshotRestoreClearsAddedMapsConcurrent(t *testing.T) {
 func TestCockpitSnapshotDeleteUndoLosslessAndExpiry(t *testing.T) {
 	tmp := setupCockpitTestEnv(t)
 	cockpitSnapMu.Lock()
-	cockpitUndoStash = nil
-	origTTL := snapshotUndoTTL
-	snapshotUndoTTL = 45 * time.Second
+	cockpit.CockpitUndoStash = nil
+	origTTL := cockpit.SnapshotUndoTTL
+	cockpit.SnapshotUndoTTL = 45 * time.Second
 	cockpitSnapMu.Unlock()
 	defer func() {
 		cockpitSnapMu.Lock()
-		snapshotUndoTTL = origTTL
-		cockpitUndoStash = nil
+		cockpit.SnapshotUndoTTL = origTTL
+		cockpit.CockpitUndoStash = nil
 		cockpitSnapMu.Unlock()
 	}()
 
@@ -584,7 +587,7 @@ func TestCockpitSnapshotDeleteUndoLosslessAndExpiry(t *testing.T) {
 
 	// 3. 过期撤销记录自动失效拦截
 	cockpitSnapMu.Lock()
-	snapshotUndoTTL = -1 * time.Second
+	cockpit.SnapshotUndoTTL = -1 * time.Second
 	cockpitSnapMu.Unlock()
 	_, _, _, _ = deleteCockpitSnapshotWithUndo(undoOut.ID)
 
@@ -703,23 +706,23 @@ func TestHotkeyStateTogglePersistenceAndConflictDegrade(t *testing.T) {
 	}
 
 	// 3. 模拟系统热键被其他软件占用冲突：必须静默降级返回 ok=true, registered=false
-	hotkeyPrefMu.Lock()
-	origApply := hotkeyApplyBackend
-	origStat := hotkeyStatBackend
-	hotkeyApplyBackend = func(enable bool) (bool, bool, string) {
+	cockpit.HotkeyPrefMu.Lock()
+	origApply := cockpit.HotkeyApplyBackend
+	origStat := cockpit.HotkeyStatBackend
+	cockpit.HotkeyApplyBackend = func(enable bool) (bool, bool, string) {
 		if enable {
 			return true, false, "Ctrl+Shift+O 当前已被其他程序占用，已自动静默降级"
 		}
 		return true, false, "已关闭"
 	}
-	hotkeyStatBackend = func() (bool, bool) { return true, false }
-	hotkeyPrefMu.Unlock()
+	cockpit.HotkeyStatBackend = func() (bool, bool) { return true, false }
+	cockpit.HotkeyPrefMu.Unlock()
 	defer func() {
-		hotkeyPrefMu.Lock()
-		hotkeyApplyBackend = origApply
-		hotkeyStatBackend = origStat
-		hotkeyLastNote = ""
-		hotkeyPrefMu.Unlock()
+		cockpit.HotkeyPrefMu.Lock()
+		cockpit.HotkeyApplyBackend = origApply
+		cockpit.HotkeyStatBackend = origStat
+		cockpit.HotkeyLastNote = ""
+		cockpit.HotkeyPrefMu.Unlock()
 	}()
 
 	reqConflict := httptest.NewRequest(http.MethodPost, "/api/hotkey", bytes.NewBufferString(`{"enabled":true}`))

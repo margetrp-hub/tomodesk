@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/margetrp-hub/tomodesk/internal/features/cockpit"
 )
 
 type roundTripFunc func(*http.Request) (*http.Response, error)
@@ -237,8 +239,8 @@ func TestProfileImportSSRFDryRunApplyAndUndo(t *testing.T) {
   }
 }`
 
-	origTransport := profileHTTPTransport
-	profileHTTPTransport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+	origTransport := cockpit.ProfileHTTPTransport
+	cockpit.ProfileHTTPTransport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		if req.URL.Path == "/redirect-ssrf" {
 			return &http.Response{
 				StatusCode: http.StatusFound,
@@ -254,7 +256,7 @@ func TestProfileImportSSRFDryRunApplyAndUndo(t *testing.T) {
 			Request:    req,
 		}, nil
 	})
-	defer func() { profileHTTPTransport = origTransport }()
+	defer func() { cockpit.ProfileHTTPTransport = origTransport }()
 
 	reqRedir := httptest.NewRequest(http.MethodPost, "/api/profile/import", bytes.NewBufferString(`{"uri":"ohlao://import-profile?url=https://craft.ohlaoai.com/redirect-ssrf"}`))
 	recRedir := httptest.NewRecorder()
@@ -487,7 +489,7 @@ func TestProfileUndoPersistsAcrossProcessAndCleansPromptEngine(t *testing.T) {
 
 	// 模拟 CLI 第 1 进程退出、第 2 进程（ohlao profile undo <tok>）全新冷启动（清空内存切片）
 	profileImportMu.Lock()
-	profileImportStashes = nil
+	cockpit.ProfileImportStashes = nil
 	profileImportMu.Unlock()
 
 	if _, err := undoProfileImport(undoTok); err != nil {

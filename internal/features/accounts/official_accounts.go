@@ -1,0 +1,2250 @@
+package accounts
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"math"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/margetrp-hub/tomodesk/internal/core/fsutil"
+	coresettings "github.com/margetrp-hub/tomodesk/internal/core/settings"
+	"github.com/margetrp-hub/tomodesk/internal/core/textutil"
+	"github.com/margetrp-hub/tomodesk/internal/platform/sysutil"
+)
+
+const (
+	officialAccountsFileName    = "official_accounts.enc"
+	officialAccountsVersion     = 1
+	officialAGWinCredTarget     = "gemini:antigravity-unified"
+	officialAccountsMaxReqBytes = 2 << 20
+)
+
+const (
+	DefaultCodexUsageURL       = "https://chatgpt.com/backend-api/wham/usage"
+	DefaultClaudeUsageURL      = "https://api.anthropic.com/api/oauth/usage"
+	DefaultAGDailyCloudCodeURL = "https://daily-cloudcode-pa.googleapis.com"
+	DefaultAGProdCloudCodeURL  = "https://cloudcode-pa.googleapis.com"
+	DefaultGeminiCloudCodeURL  = "https://cloudcode-pa.googleapis.com"
+)
+
+type OfficialQuotaBucket struct {
+	Key          string `json:"key"`
+	Label        string `json:"label"`
+	RemainingPct int    `json:"remainingPct"`
+	ResetAt      int64  `json:"resetAt,omitempty"`
+	ResetLabel   string `json:"resetLabel,omitempty"`
+}
+
+type OfficialQuotaSnapshot struct {
+	Status    string                `json:"status"` // "ok" | "expired" | "rate_limited" | "error"
+	Summary   string                `json:"summary"`
+	Tier      string                `json:"tier,omitempty"`
+	Buckets   []OfficialQuotaBucket `json:"buckets,omitempty"`
+	FetchedAt int64                 `json:"fetchedAt"`
+	Error     string                `json:"error,omitempty"`
+}
+
+func cloneOfficialQuotaSnapshot(q *OfficialQuotaSnapshot) *OfficialQuotaSnapshot {
+	if q == nil {
+		return nil
+	}
+	cp := *q
+	if len(q.Buckets) > 0 {
+		cp.Buckets = append([]OfficialQuotaBucket(nil), q.Buckets...)
+	}
+	return &cp
+}
+
+type officialAccountVault struct {
+	Version  int                     `json:"version"`
+	Accounts []officialAccountRecord `json:"accounts"`
+}
+
+type officialAccountFile struct {
+	Version int    `json:"version"`
+	Enc     string `json:"enc"`
+}
+
+// officialAccountRecord 加密保存单个官方客户端账号的凭据快照（绝不明文落盘，绝不向前端透出 Files/WinCredBlob）。
+type officialAccountRecord struct {
+	ID          string                 `json:"id"`
+	Platform    string                 `json:"platform"` // antigravity | codex | claude | gemini
+	Email       string                 `json:"email,omitempty"`
+	Label       string                 `json:"label,omitempty"`
+	Plan        string                 `json:"plan,omitempty"`
+	AccountUID  string                 `json:"accountUid,omitempty"`
+	CapturedAt  int64                  `json:"capturedAt"`
+	LastUsedAt  int64                  `json:"lastUsedAt,omitempty"`
+	Quota       *OfficialQuotaSnapshot `json:"quota,omitempty"`
+	Files       map[string][]byte      `json:"files,omitempty"`
+	WinCredBlob []byte                 `json:"winCredBlob,omitempty"`
+}
+
+// officialAccountPublicView 脱敏后的前端视图，零敏感令牌字段。
+type OfficialAccountPublicView struct {
+	ID         string                 `json:"id"`
+	Platform   string                 `json:"platform"`
+	Email      string                 `json:"email"`
+	Label      string                 `json:"label"`
+	Plan       string                 `json:"plan,omitempty"`
+	AccountUID string                 `json:"accountUid,omitempty"`
+	CapturedAt int64                  `json:"capturedAt"`
+	LastUsedAt int64                  `json:"lastUsedAt,omitempty"`
+	Active     bool                   `json:"active"`
+	Quota      *OfficialQuotaSnapshot `json:"quota,omitempty"`
+}
+
+// officialLiveStatus 描述本机某客户端当前检测到的原生官方登录状态（纯只读探测）。
+type OfficialLiveStatus struct {
+	Platform   string `json:"platform"`
+	LoggedIn   bool   `json:"loggedIn"`
+	Email      string `json:"email,omitempty"`
+	Plan       string `json:"plan,omitempty"`
+	AccountUID string `json:"accountUid,omitempty"`
+	Captured   bool   `json:"captured"`
+	CapturedID string `json:"capturedId,omitempty"`
+}
+
+func isSupportedOfficialPlatform(p string) bool {
+	switch strings.ToLower(strings.TrimSpace(p)) {
+	case "antigravity", "codex", "claude", "gemini":
+		return true
+	default:
+		return false
+	}
+}
+
+func normalizeOfficialPlatform(p string) string {
+	return strings.ToLower(strings.TrimSpace(p))
+}
+
+func (s *Service) OfficialAccountsVaultPath() string {
+	return filepath.Join(s.appDataDir(), s.appName(), officialAccountsFileName)
+}
+
+func (s *Service) ResetOfficialAccountsMemory() {
+	s.officialAcctMu.Lock()
+	s.officialAcctVault = nil
+	s.officialAcctLoadedPath = ""
+	s.officialAcctMu.Unlock()
+}
+
+func (s *Service) loadOfficialAccountsVaultLocked() *officialAccountVault {
+	p := s.OfficialAccountsVaultPath()
+	if s.officialAcctVault != nil && s.officialAcctLoadedPath == p {
+		return s.officialAcctVault
+	}
+	v := &officialAccountVault{Version: officialAccountsVersion}
+	if raw, err := os.ReadFile(p); err == nil && len(raw) > 0 {
+		var wrap officialAccountFile
+		if json.Unmarshal(raw, &wrap) == nil && strings.TrimSpace(wrap.Enc) != "" {
+			if plain, uerr := s.unprotect(wrap.Enc); uerr == nil {
+				var parsed officialAccountVault
+				if json.Unmarshal(plain, &parsed) == nil {
+					if parsed.Version == 0 {
+						parsed.Version = officialAccountsVersion
+					}
+					v = &parsed
+				}
+			}
+		}
+	}
+	s.officialAcctVault = v
+	s.officialAcctLoadedPath = p
+	return s.officialAcctVault
+}
+
+func (s *Service) saveOfficialAccountsVaultLocked(v *officialAccountVault) error {
+	if v == nil {
+		return errors.New("empty official account vault")
+	}
+	v.Version = officialAccountsVersion
+	plain, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	enc, err := s.protect(plain)
+	if err != nil {
+		return fmt.Errorf("加密保存官方账号保险箱失败: %w", err)
+	}
+	wrapBytes, err := json.MarshalIndent(officialAccountFile{
+		Version: officialAccountsVersion,
+		Enc:     enc,
+	}, "", "  ")
+	if err != nil {
+		return err
+	}
+	p := s.OfficialAccountsVaultPath()
+	if err := fsutil.AtomicWriteFile(p, wrapBytes, 0o600); err != nil {
+		return err
+	}
+	s.officialAcctVault = v
+	s.officialAcctLoadedPath = p
+	return nil
+}
+
+func (s *Service) activeOfficialAccountID(platform string) string {
+	snap := s.settingsSnapshot()
+	if snap.ActiveOfficialAccounts == nil {
+		return ""
+	}
+	return strings.TrimSpace(snap.ActiveOfficialAccounts[normalizeOfficialPlatform(platform)])
+}
+
+func (s *Service) setActiveOfficialAccountID(platform, id string) {
+	pid := normalizeOfficialPlatform(platform)
+	s.updateSettings(func(c *coresettings.Settings) {
+		if c.ActiveOfficialAccounts == nil {
+			c.ActiveOfficialAccounts = map[string]string{}
+		}
+		if strings.TrimSpace(id) == "" {
+			delete(c.ActiveOfficialAccounts, pid)
+		} else {
+			c.ActiveOfficialAccounts[pid] = strings.TrimSpace(id)
+		}
+	})
+	s.saveSettings()
+}
+
+// ---------- JWT 无校验载荷解析（仅提取 email / sub / chatgpt_plan_type 用于展示与去重） ----------
+
+func decodeJWTPayloadClaims(token string) map[string]any {
+	parts := strings.Split(strings.TrimSpace(token), ".")
+	if len(parts) < 2 {
+		return nil
+	}
+	payload := parts[1]
+	raw, err := base64.RawURLEncoding.DecodeString(payload)
+	if err != nil {
+		raw, err = base64.URLEncoding.DecodeString(payload)
+		if err != nil {
+			return nil
+		}
+	}
+	var claims map[string]any
+	if json.Unmarshal(raw, &claims) != nil {
+		return nil
+	}
+	return claims
+}
+
+func extractCodexAuthMeta(raw []byte) (loggedIn bool, email, plan, uid string) {
+	var doc map[string]any
+	if json.Unmarshal(raw, &doc) != nil || doc == nil {
+		return false, "", "", ""
+	}
+	mode, _ := doc["auth_mode"].(string)
+	tokens, _ := doc["tokens"].(map[string]any)
+	var idTok, refTok, accID string
+	if tokens != nil {
+		idTok, _ = tokens["id_token"].(string)
+		refTok, _ = tokens["refresh_token"].(string)
+		accID, _ = tokens["account_id"].(string)
+	}
+	if !strings.EqualFold(strings.TrimSpace(mode), "chatgpt") && strings.TrimSpace(idTok) == "" && strings.TrimSpace(refTok) == "" {
+		return false, "", "", ""
+	}
+	if claims := decodeJWTPayloadClaims(idTok); claims != nil {
+		if e, _ := claims["email"].(string); strings.TrimSpace(e) != "" {
+			email = strings.TrimSpace(e)
+		}
+		if sub, _ := claims["sub"].(string); strings.TrimSpace(sub) != "" {
+			uid = strings.TrimSpace(sub)
+		}
+		if authObj, ok := claims["https://api.openai.com/auth"].(map[string]any); ok {
+			if pt, _ := authObj["chatgpt_plan_type"].(string); strings.TrimSpace(pt) != "" {
+				plan = formatOfficialPlanLabel(pt)
+			}
+			if aid, _ := authObj["chatgpt_account_id"].(string); strings.TrimSpace(aid) != "" && accID == "" {
+				accID = strings.TrimSpace(aid)
+			}
+		}
+	}
+	if uid == "" {
+		uid = strings.TrimSpace(accID)
+	}
+	if uid == "" {
+		uid = strings.ToLower(email)
+	}
+	if plan == "" {
+		plan = "ChatGPT"
+	}
+	return true, email, plan, uid
+}
+
+func formatOfficialPlanLabel(raw string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return ""
+	}
+	switch strings.ToLower(s) {
+	case "plus":
+		return "Plus"
+	case "pro":
+		return "Pro"
+	case "team":
+		return "Team"
+	case "enterprise":
+		return "Enterprise"
+	case "max":
+		return "Max"
+	case "free":
+		return "Free"
+	default:
+		return strings.ToUpper(s[:1]) + s[1:]
+	}
+}
+
+func (s *Service) claudeCredentialsPath() string {
+	return filepath.Join(s.homeDir(), ".claude", ".credentials.json")
+}
+
+func (s *Service) claudeDotJSONPath() string {
+	return filepath.Join(s.homeDir(), ".claude.json")
+}
+
+func (s *Service) geminiOAuthCredsPath() string {
+	return filepath.Join(s.homeDir(), ".gemini", "oauth_creds.json")
+}
+
+func (s *Service) geminiGoogleAccountsPath() string {
+	return filepath.Join(s.homeDir(), ".gemini", "google_accounts.json")
+}
+
+func (s *Service) antigravityAppStoragePath() string {
+	return filepath.Join(s.appDataDir(), "Antigravity", "app_storage.json")
+}
+
+func (s *Service) antigravityCLIDir() string {
+	return filepath.Join(s.homeDir(), ".gemini", "antigravity-cli")
+}
+
+func (s *Service) antigravityCredUserScopePath() string {
+	return filepath.Join(s.appDataDir(), "Antigravity", "credential-user-scope")
+}
+
+// ---------- 四端原生登录探测与捕获 ----------
+
+func (s *Service) probeOfficialLiveForPlatform(platform string) OfficialLiveStatus {
+	pid := normalizeOfficialPlatform(platform)
+	st := OfficialLiveStatus{Platform: pid}
+	switch pid {
+	case "codex":
+		raw, err := os.ReadFile(filepath.Join(s.codexHomeDir(), "auth.json"))
+		if err != nil {
+			return st
+		}
+		ok, email, plan, uid := extractCodexAuthMeta(raw)
+		if !ok {
+			return st
+		}
+		st.LoggedIn = true
+		st.Email = email
+		st.Plan = plan
+		st.AccountUID = uid
+
+	case "claude":
+		credRaw, err := os.ReadFile(s.claudeCredentialsPath())
+		if err != nil || len(credRaw) == 0 {
+			return st
+		}
+		var credDoc map[string]any
+		if json.Unmarshal(credRaw, &credDoc) != nil {
+			return st
+		}
+		oauthObj, _ := credDoc["claudeAiOauth"].(map[string]any)
+		if oauthObj == nil {
+			return st
+		}
+		accTok, _ := oauthObj["accessToken"].(string)
+		refTok, _ := oauthObj["refreshToken"].(string)
+		if strings.TrimSpace(accTok) == "" && strings.TrimSpace(refTok) == "" {
+			return st
+		}
+		st.LoggedIn = true
+		if subType, _ := oauthObj["subscriptionType"].(string); strings.TrimSpace(subType) != "" {
+			st.Plan = formatOfficialPlanLabel(subType)
+		} else {
+			st.Plan = "Claude"
+		}
+		if dotRaw, derr := os.ReadFile(s.claudeDotJSONPath()); derr == nil {
+			var dotDoc map[string]any
+			if json.Unmarshal(dotRaw, &dotDoc) == nil {
+				if oa, ok := dotDoc["oauthAccount"].(map[string]any); ok {
+					if em, _ := oa["emailAddress"].(string); strings.TrimSpace(em) != "" {
+						st.Email = strings.TrimSpace(em)
+					}
+					if uid, _ := oa["accountUuid"].(string); strings.TrimSpace(uid) != "" {
+						st.AccountUID = strings.TrimSpace(uid)
+					}
+				}
+			}
+		}
+		if st.AccountUID == "" {
+			st.AccountUID = strings.ToLower(st.Email)
+		}
+
+	case "gemini":
+		credRaw, err := os.ReadFile(s.geminiOAuthCredsPath())
+		if err != nil || len(credRaw) == 0 {
+			return st
+		}
+		var credDoc map[string]any
+		if json.Unmarshal(credRaw, &credDoc) != nil {
+			return st
+		}
+		accTok, _ := credDoc["access_token"].(string)
+		refTok, _ := credDoc["refresh_token"].(string)
+		idTok, _ := credDoc["id_token"].(string)
+		if strings.TrimSpace(accTok) == "" && strings.TrimSpace(refTok) == "" && strings.TrimSpace(idTok) == "" {
+			return st
+		}
+		st.LoggedIn = true
+		st.Plan = "Google"
+		if gRaw, gerr := os.ReadFile(s.geminiGoogleAccountsPath()); gerr == nil {
+			var gDoc map[string]any
+			if json.Unmarshal(gRaw, &gDoc) == nil {
+				if act, _ := gDoc["active"].(string); strings.TrimSpace(act) != "" {
+					st.Email = strings.TrimSpace(act)
+				}
+			}
+		}
+		if st.Email == "" && idTok != "" {
+			if claims := decodeJWTPayloadClaims(idTok); claims != nil {
+				if em, _ := claims["email"].(string); strings.TrimSpace(em) != "" {
+					st.Email = strings.TrimSpace(em)
+				}
+			}
+		}
+		st.AccountUID = strings.ToLower(st.Email)
+
+	case "antigravity":
+		var email string
+		if raw, err := os.ReadFile(s.antigravityAppStoragePath()); err == nil {
+			var doc map[string]any
+			if json.Unmarshal(raw, &doc) == nil {
+				if v, _ := doc["agy.onboarding.lastLoginUsername"].(string); strings.TrimSpace(v) != "" {
+					email = strings.TrimSpace(v)
+				}
+			}
+		}
+		if email == "" {
+			for _, name := range []string{"antigravity-oauth-token-unified", "antigravity-oauth-token"} {
+				if b, err := os.ReadFile(filepath.Join(s.antigravityCLIDir(), name)); err == nil && len(b) > 0 {
+					if em := extractAGOAuthEmail(b); em != "" {
+						email = em
+						break
+					}
+				}
+			}
+		}
+		hasFileCred := fsutil.Exists(filepath.Join(s.antigravityCLIDir(), "antigravity-oauth-token")) ||
+			fsutil.Exists(filepath.Join(s.antigravityCLIDir(), "antigravity-oauth-token-unified")) ||
+			fsutil.Exists(s.antigravityCredUserScopePath())
+		hasWinCred := false
+		if !textutil.IsRunningUnderGoTest() {
+			_, hasWinCred = readGenericWinCredential(officialAGWinCredTarget)
+		}
+		if email == "" && !hasFileCred && !hasWinCred {
+			return st
+		}
+		st.LoggedIn = true
+		st.Email = email
+		st.Plan = "Google"
+		st.AccountUID = strings.ToLower(email)
+	}
+	return st
+}
+
+func (s *Service) captureOfficialAccountSnapshot(platform, label string) (officialAccountRecord, error) {
+	pid := normalizeOfficialPlatform(platform)
+	if !isSupportedOfficialPlatform(pid) {
+		return officialAccountRecord{}, fmt.Errorf("暂不支持 %s 官方账号多号切换", platform)
+	}
+	now := time.Now().Unix()
+	rec := officialAccountRecord{
+		Platform:   pid,
+		Label:      strings.TrimSpace(label),
+		CapturedAt: now,
+		Files:      map[string][]byte{},
+	}
+	switch pid {
+	case "codex":
+		authPath := filepath.Join(s.codexHomeDir(), "auth.json")
+		raw, err := os.ReadFile(authPath)
+		if err != nil {
+			return rec, fmt.Errorf("未检测到 Codex 官方登录凭证（%s）", authPath)
+		}
+		ok, email, plan, uid := extractCodexAuthMeta(raw)
+		if !ok {
+			return rec, errors.New("当前 Codex auth.json 不是官方 ChatGPT OAuth 登录凭证")
+		}
+		rec.Email = email
+		rec.Plan = plan
+		rec.AccountUID = uid
+		rec.Files["auth.json"] = raw
+
+	case "claude":
+		credRaw, err := os.ReadFile(s.claudeCredentialsPath())
+		if err != nil {
+			return rec, errors.New("未检测到 Claude Code 官方登录凭证（~/.claude/.credentials.json）")
+		}
+		var credDoc map[string]any
+		if json.Unmarshal(credRaw, &credDoc) != nil {
+			return rec, errors.New("Claude Code .credentials.json 格式无效")
+		}
+		oauthObj, _ := credDoc["claudeAiOauth"].(map[string]any)
+		if oauthObj == nil {
+			return rec, errors.New("当前 Claude Code 凭证缺少 claudeAiOauth 字段")
+		}
+		rec.Files[".credentials.json"] = credRaw
+		if subType, _ := oauthObj["subscriptionType"].(string); strings.TrimSpace(subType) != "" {
+			rec.Plan = formatOfficialPlanLabel(subType)
+		} else {
+			rec.Plan = "Claude"
+		}
+		if dotRaw, derr := os.ReadFile(s.claudeDotJSONPath()); derr == nil {
+			var dotDoc map[string]any
+			if json.Unmarshal(dotRaw, &dotDoc) == nil {
+				if oa, ok := dotDoc["oauthAccount"].(map[string]any); ok {
+					if em, _ := oa["emailAddress"].(string); strings.TrimSpace(em) != "" {
+						rec.Email = strings.TrimSpace(em)
+					}
+					if uid, _ := oa["accountUuid"].(string); strings.TrimSpace(uid) != "" {
+						rec.AccountUID = strings.TrimSpace(uid)
+					}
+					if oaBytes, merr := json.Marshal(oa); merr == nil {
+						rec.Files["oauthAccount.json"] = oaBytes
+					}
+				}
+			}
+		}
+		if rec.AccountUID == "" {
+			rec.AccountUID = strings.ToLower(rec.Email)
+		}
+
+	case "gemini":
+		credRaw, err := os.ReadFile(s.geminiOAuthCredsPath())
+		if err != nil {
+			return rec, errors.New("未检测到 Gemini CLI 官方登录凭证（~/.gemini/oauth_creds.json）")
+		}
+		var credDoc map[string]any
+		if json.Unmarshal(credRaw, &credDoc) != nil {
+			return rec, errors.New("Gemini CLI oauth_creds.json 格式无效")
+		}
+		rec.Files["oauth_creds.json"] = credRaw
+		rec.Plan = "Google"
+		if gRaw, gerr := os.ReadFile(s.geminiGoogleAccountsPath()); gerr == nil {
+			rec.Files["google_accounts.json"] = gRaw
+			var gDoc map[string]any
+			if json.Unmarshal(gRaw, &gDoc) == nil {
+				if act, _ := gDoc["active"].(string); strings.TrimSpace(act) != "" {
+					rec.Email = strings.TrimSpace(act)
+				}
+			}
+		}
+		if rec.Email == "" {
+			if idTok, _ := credDoc["id_token"].(string); idTok != "" {
+				if claims := decodeJWTPayloadClaims(idTok); claims != nil {
+					if em, _ := claims["email"].(string); strings.TrimSpace(em) != "" {
+						rec.Email = strings.TrimSpace(em)
+					}
+				}
+			}
+		}
+		rec.AccountUID = strings.ToLower(rec.Email)
+
+	case "antigravity":
+		rec.Plan = "Google"
+		if raw, err := os.ReadFile(s.antigravityAppStoragePath()); err == nil {
+			var doc map[string]any
+			if json.Unmarshal(raw, &doc) == nil {
+				if v, _ := doc["agy.onboarding.lastLoginUsername"].(string); strings.TrimSpace(v) != "" {
+					rec.Email = strings.TrimSpace(v)
+					rec.Files["lastLoginUsername"] = []byte(rec.Email)
+				}
+			}
+		}
+		var unifiedEmail string
+		if b, err := os.ReadFile(filepath.Join(s.antigravityCLIDir(), "antigravity-oauth-token-unified")); err == nil && len(b) > 0 {
+			rec.Files["antigravity-oauth-token-unified"] = b
+			unifiedEmail = extractAGOAuthEmail(b)
+			if unifiedEmail != "" {
+				rec.Email = unifiedEmail
+			}
+		}
+		if b, err := os.ReadFile(filepath.Join(s.antigravityCLIDir(), "antigravity-oauth-token")); err == nil && len(b) > 0 {
+			legacyEmail := extractAGOAuthEmail(b)
+			// 仅当不存在 unified 或邮箱一致时才一并归档旧版 token 文件，避免把两个不同 Google 账号混入同一快照
+			if unifiedEmail == "" || legacyEmail == "" || strings.EqualFold(unifiedEmail, legacyEmail) {
+				rec.Files["antigravity-oauth-token"] = b
+				if rec.Email == "" && legacyEmail != "" {
+					rec.Email = legacyEmail
+				}
+			}
+		}
+		if b, err := os.ReadFile(s.antigravityCredUserScopePath()); err == nil && len(b) > 0 {
+			rec.Files["credential-user-scope"] = b
+		}
+		if !textutil.IsRunningUnderGoTest() {
+			if blob, ok := readGenericWinCredential(officialAGWinCredTarget); ok && len(blob) > 0 {
+				rec.WinCredBlob = blob
+			}
+		}
+		if len(rec.Files) == 0 && len(rec.WinCredBlob) == 0 {
+			return rec, errors.New("未检测到 Antigravity 官方 Google 登录凭据")
+		}
+		rec.AccountUID = strings.ToLower(rec.Email)
+	}
+
+	if rec.Label == "" {
+		if rec.Email != "" {
+			rec.Label = rec.Email
+		} else {
+			rec.Label = strings.ToUpper(pid[:1]) + pid[1:] + " 官方账号"
+		}
+	}
+	return rec, nil
+}
+
+func upsertOfficialAccountLocked(v *officialAccountVault, rec officialAccountRecord) officialAccountRecord {
+	now := time.Now().Unix()
+	if rec.CapturedAt == 0 {
+		rec.CapturedAt = now
+	}
+	for i := range v.Accounts {
+		cur := v.Accounts[i]
+		if cur.Platform != rec.Platform {
+			continue
+		}
+		sameUID := rec.AccountUID != "" && strings.EqualFold(cur.AccountUID, rec.AccountUID)
+		sameEmail := rec.Email != "" && strings.EqualFold(cur.Email, rec.Email)
+		if sameUID || sameEmail {
+			rec.ID = cur.ID
+			if rec.Label == "" {
+				rec.Label = cur.Label
+			}
+			if rec.LastUsedAt == 0 {
+				rec.LastUsedAt = cur.LastUsedAt
+			}
+			if rec.Quota == nil {
+				rec.Quota = cloneOfficialQuotaSnapshot(cur.Quota)
+			}
+			v.Accounts[i] = rec
+			return rec
+		}
+	}
+	if rec.ID == "" {
+		rec.ID = fmt.Sprintf("oa_%s_%d", rec.Platform, time.Now().UnixNano())
+	}
+	v.Accounts = append(v.Accounts, rec)
+	return rec
+}
+
+func (s *Service) CollectOfficialAccountsPublicState() ([]OfficialAccountPublicView, map[string]OfficialLiveStatus) {
+	s.officialAcctMu.Lock()
+	v := s.loadOfficialAccountsVaultLocked()
+	accts := append([]officialAccountRecord(nil), v.Accounts...)
+	s.officialAcctMu.Unlock()
+
+	views := make([]OfficialAccountPublicView, 0, len(accts))
+	for _, a := range accts {
+		isAct := s.platformMode(a.Platform) == "official" && s.activeOfficialAccountID(a.Platform) == a.ID
+		views = append(views, OfficialAccountPublicView{
+			ID:         a.ID,
+			Platform:   a.Platform,
+			Email:      a.Email,
+			Label:      a.Label,
+			Plan:       a.Plan,
+			AccountUID: a.AccountUID,
+			CapturedAt: a.CapturedAt,
+			LastUsedAt: a.LastUsedAt,
+			Active:     isAct,
+			Quota:      cloneOfficialQuotaSnapshot(a.Quota),
+		})
+	}
+	sort.SliceStable(views, func(i, j int) bool {
+		if views[i].Platform != views[j].Platform {
+			return views[i].Platform < views[j].Platform
+		}
+		if views[i].LastUsedAt != views[j].LastUsedAt {
+			return views[i].LastUsedAt > views[j].LastUsedAt
+		}
+		return views[i].CapturedAt > views[j].CapturedAt
+	})
+
+	liveMap := make(map[string]OfficialLiveStatus, 4)
+	for _, pid := range []string{"antigravity", "codex", "claude", "gemini"} {
+		live := s.probeOfficialLiveForPlatform(pid)
+		if live.LoggedIn {
+			for _, a := range accts {
+				if a.Platform != pid {
+					continue
+				}
+				if (live.AccountUID != "" && strings.EqualFold(a.AccountUID, live.AccountUID)) ||
+					(live.Email != "" && strings.EqualFold(a.Email, live.Email)) {
+					live.Captured = true
+					live.CapturedID = a.ID
+					break
+				}
+			}
+		}
+		liveMap[pid] = live
+	}
+	return views, liveMap
+}
+
+// ---------- 切号原子写入逻辑 ----------
+
+func (s *Service) applyOfficialAccountSwitch(rec officialAccountRecord, relaunch bool) (string, error) {
+	switch rec.Platform {
+	case "codex":
+		raw, ok := rec.Files["auth.json"]
+		if !ok || len(raw) == 0 {
+			return "", errors.New("该 Codex 官方账号快照缺少 auth.json")
+		}
+		// 先无损剥离 config.toml 里的 OHLAO model_provider，再原子写回目标 auth.json
+		_ = s.restoreNonAGPlatform("codex")
+		authPath := filepath.Join(s.codexHomeDir(), "auth.json")
+		if err := fsutil.AtomicWriteFile(authPath, raw, 0o600); err != nil {
+			return "", fmt.Errorf("写入 Codex auth.json 失败: %w", err)
+		}
+		s.setPlatformMode("codex", "official")
+		s.setActiveOfficialAccountID("codex", rec.ID)
+		return "已切换至 Codex 官方账号 " + textutil.FirstNonEmpty(rec.Email, rec.Label), nil
+
+	case "claude":
+		credRaw, ok := rec.Files[".credentials.json"]
+		if !ok || len(credRaw) == 0 {
+			return "", errors.New("该 Claude 官方账号快照缺少 .credentials.json")
+		}
+		// 清除 ~/.claude/settings.json 的 OHLAO 代理环境变量
+		_ = s.restoreNonAGPlatform("claude")
+		if err := fsutil.AtomicWriteFile(s.claudeCredentialsPath(), credRaw, 0o600); err != nil {
+			return "", fmt.Errorf("写入 Claude .credentials.json 失败: %w", err)
+		}
+		if oaRaw, hasOA := rec.Files["oauthAccount.json"]; hasOA && len(oaRaw) > 0 {
+			var oaVal any
+			if json.Unmarshal(oaRaw, &oaVal) == nil {
+				dotPath := s.claudeDotJSONPath()
+				dotDoc, err := fsutil.ReadJSONMap(dotPath)
+				if err != nil || dotDoc == nil {
+					dotDoc = map[string]any{}
+				}
+				dotDoc["oauthAccount"] = oaVal
+				if err := fsutil.WriteJSONMap(dotPath, dotDoc); err != nil {
+					return "", fmt.Errorf("更新 ~/.claude.json oauthAccount 失败: %w", err)
+				}
+			}
+		}
+		s.setPlatformMode("claude", "official")
+		s.setActiveOfficialAccountID("claude", rec.ID)
+		return "已切换至 Claude Code 官方账号 " + textutil.FirstNonEmpty(rec.Email, rec.Label), nil
+
+	case "gemini":
+		credRaw, ok := rec.Files["oauth_creds.json"]
+		if !ok || len(credRaw) == 0 {
+			return "", errors.New("该 Gemini 官方账号快照缺少 oauth_creds.json")
+		}
+		_ = s.restoreNonAGPlatform("gemini")
+		if err := fsutil.AtomicWriteFile(s.geminiOAuthCredsPath(), credRaw, 0o600); err != nil {
+			return "", fmt.Errorf("写入 Gemini oauth_creds.json 失败: %w", err)
+		}
+		if gRaw, hasG := rec.Files["google_accounts.json"]; hasG && len(gRaw) > 0 {
+			if err := fsutil.AtomicWriteFile(s.geminiGoogleAccountsPath(), gRaw, 0o600); err != nil {
+				return "", fmt.Errorf("写入 Gemini google_accounts.json 失败: %w", err)
+			}
+		}
+		// 确保 ~/.gemini/settings.json 认证模式切回 oauth-personal
+		gSetPath := filepath.Join(s.homeDir(), ".gemini", "settings.json")
+		if m, err := fsutil.ReadJSONMap(gSetPath); err == nil && m != nil {
+			sec, _ := m["security"].(map[string]any)
+			if sec == nil {
+				sec = map[string]any{}
+				m["security"] = sec
+			}
+			auth, _ := sec["auth"].(map[string]any)
+			if auth == nil {
+				auth = map[string]any{}
+				sec["auth"] = auth
+			}
+			auth["selectedType"] = "oauth-personal"
+			_ = fsutil.WriteJSONMap(gSetPath, m)
+		}
+		s.setPlatformMode("gemini", "official")
+		s.setActiveOfficialAccountID("gemini", rec.ID)
+		return "已切换至 Gemini CLI 官方账号 " + textutil.FirstNonEmpty(rec.Email, rec.Label), nil
+
+	case "antigravity":
+		if dir := s.resolveAGDir(); dir != "" {
+			_, _ = s.disableGatewayForOfficial(dir)
+		}
+		for _, name := range []string{"antigravity-oauth-token", "antigravity-oauth-token-unified"} {
+			if b, ok := rec.Files[name]; ok && len(b) > 0 {
+				if err := fsutil.AtomicWriteFile(filepath.Join(s.antigravityCLIDir(), name), b, 0o600); err != nil {
+					return "", fmt.Errorf("写入 %s 失败: %w", name, err)
+				}
+			}
+		}
+		if b, ok := rec.Files["credential-user-scope"]; ok && len(b) > 0 {
+			if err := fsutil.AtomicWriteFile(s.antigravityCredUserScopePath(), b, 0o600); err != nil {
+				return "", fmt.Errorf("写入 credential-user-scope 失败: %w", err)
+			}
+		}
+		if len(rec.WinCredBlob) > 0 && !textutil.IsRunningUnderGoTest() {
+			if err := writeGenericWinCredential(officialAGWinCredTarget, rec.WinCredBlob); err != nil {
+				return "", fmt.Errorf("写回 Windows 凭据管理器失败: %w", err)
+			}
+		}
+		if email := strings.TrimSpace(textutil.FirstNonEmpty(rec.Email, string(rec.Files["lastLoginUsername"]))); email != "" {
+			stPath := s.antigravityAppStoragePath()
+			doc, err := fsutil.ReadJSONMap(stPath)
+			if err != nil || doc == nil {
+				doc = map[string]any{}
+			}
+			doc["agy.onboarding.lastLoginUsername"] = email
+			_ = fsutil.WriteJSONMap(stPath, doc)
+		}
+		s.setPlatformMode("antigravity", "official")
+		s.setActiveOfficialAccountID("antigravity", rec.ID)
+		if relaunch && !textutil.IsRunningUnderGoTest() && os.Getenv("AG_NO_KILL") == "" {
+			if dir := s.resolveAGDir(); dir != "" {
+				s.launchAGApp(dir, false)
+			}
+		}
+		return "已切换 Antigravity 官方账号凭据（" + textutil.FirstNonEmpty(rec.Email, rec.Label) + "），重启 Antigravity 即可生效", nil
+	}
+	return "", fmt.Errorf("不支持的平台: %s", rec.Platform)
+}
+
+// ---------- HTTP API 处理器 ----------
+
+func (s *Service) HandleOfficialAccountsList(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("content-type", "application/json; charset=utf-8")
+	views, liveMap := s.CollectOfficialAccountsPublicState()
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"ok":       true,
+		"accounts": views,
+		"live":     liveMap,
+	})
+}
+
+func (s *Service) HandleOfficialAccountsCapture(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("content-type", "application/json; charset=utf-8")
+	var req struct {
+		Platform string `json:"platform"`
+		Label    string `json:"label"`
+	}
+	if r.Body == nil || json.NewDecoder(io.LimitReader(r.Body, 16*1024)).Decode(&req) != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "请求 JSON 格式无效"})
+		return
+	}
+	rec, err := s.captureOfficialAccountSnapshot(req.Platform, req.Label)
+	if err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	s.officialAcctMu.Lock()
+	v := s.loadOfficialAccountsVaultLocked()
+	saved := upsertOfficialAccountLocked(v, rec)
+	saveErr := s.saveOfficialAccountsVaultLocked(v)
+	s.officialAcctMu.Unlock()
+	if saveErr != nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": saveErr.Error()})
+		return
+	}
+	views, liveMap := s.CollectOfficialAccountsPublicState()
+	s.emitLog("已加密保存 "+saved.Platform+" 官方账号: "+textutil.FirstNonEmpty(saved.Email, saved.Label), "ok")
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"ok":       true,
+		"id":       saved.ID,
+		"platform": saved.Platform,
+		"email":    saved.Email,
+		"label":    saved.Label,
+		"plan":     saved.Plan,
+		"accounts": views,
+		"live":     liveMap,
+	})
+}
+
+func (s *Service) HandleOfficialAccountsImport(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("content-type", "application/json; charset=utf-8")
+	var req struct {
+		Platform string `json:"platform"`
+		Label    string `json:"label"`
+		Email    string `json:"email"`
+		Payload  string `json:"payload"`
+	}
+	if r.Body == nil || json.NewDecoder(io.LimitReader(r.Body, officialAccountsMaxReqBytes)).Decode(&req) != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "请求 JSON 格式无效"})
+		return
+	}
+	pid := normalizeOfficialPlatform(req.Platform)
+	if pid != "codex" && pid != "claude" && pid != "gemini" {
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "仅支持导入 codex / claude / gemini 官方凭证 JSON"})
+		return
+	}
+	payloadRaw := []byte(strings.TrimSpace(req.Payload))
+	if len(payloadRaw) == 0 || !json.Valid(payloadRaw) {
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "凭证 JSON 内容为空或格式无效"})
+		return
+	}
+	rec := officialAccountRecord{
+		Platform:   pid,
+		Email:      strings.TrimSpace(req.Email),
+		Label:      strings.TrimSpace(req.Label),
+		CapturedAt: time.Now().Unix(),
+		Files:      map[string][]byte{},
+	}
+	switch pid {
+	case "codex":
+		ok, email, plan, uid := extractCodexAuthMeta(payloadRaw)
+		if !ok {
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "导入内容不是有效的 Codex 官方 OAuth auth.json"})
+			return
+		}
+		if rec.Email == "" {
+			rec.Email = email
+		}
+		rec.Plan = plan
+		rec.AccountUID = uid
+		rec.Files["auth.json"] = payloadRaw
+
+	case "claude":
+		var doc map[string]any
+		_ = json.Unmarshal(payloadRaw, &doc)
+		oauthObj, _ := doc["claudeAiOauth"].(map[string]any)
+		if oauthObj == nil {
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "导入内容缺少 claudeAiOauth 字段"})
+			return
+		}
+		if subType, _ := oauthObj["subscriptionType"].(string); strings.TrimSpace(subType) != "" {
+			rec.Plan = formatOfficialPlanLabel(subType)
+		} else {
+			rec.Plan = "Claude"
+		}
+		rec.Files[".credentials.json"] = payloadRaw
+		if rec.Email != "" {
+			rec.AccountUID = strings.ToLower(rec.Email)
+		}
+
+	case "gemini":
+		var doc map[string]any
+		_ = json.Unmarshal(payloadRaw, &doc)
+		accTok, _ := doc["access_token"].(string)
+		refTok, _ := doc["refresh_token"].(string)
+		idTok, _ := doc["id_token"].(string)
+		if strings.TrimSpace(accTok) == "" && strings.TrimSpace(refTok) == "" && strings.TrimSpace(idTok) == "" {
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "导入内容缺少 access_token / refresh_token"})
+			return
+		}
+		rec.Plan = "Google"
+		if rec.Email == "" && idTok != "" {
+			if claims := decodeJWTPayloadClaims(idTok); claims != nil {
+				if em, _ := claims["email"].(string); strings.TrimSpace(em) != "" {
+					rec.Email = strings.TrimSpace(em)
+				}
+			}
+		}
+		rec.AccountUID = strings.ToLower(rec.Email)
+		rec.Files["oauth_creds.json"] = payloadRaw
+		if rec.Email != "" {
+			if gBytes, err := json.Marshal(map[string]any{"active": rec.Email}); err == nil {
+				rec.Files["google_accounts.json"] = gBytes
+			}
+		}
+	}
+	if rec.Label == "" {
+		rec.Label = textutil.FirstNonEmpty(rec.Email, strings.ToUpper(pid[:1])+pid[1:]+" 官方账号")
+	}
+
+	s.officialAcctMu.Lock()
+	v := s.loadOfficialAccountsVaultLocked()
+	saved := upsertOfficialAccountLocked(v, rec)
+	saveErr := s.saveOfficialAccountsVaultLocked(v)
+	s.officialAcctMu.Unlock()
+	if saveErr != nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": saveErr.Error()})
+		return
+	}
+	views, liveMap := s.CollectOfficialAccountsPublicState()
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"ok":       true,
+		"id":       saved.ID,
+		"platform": saved.Platform,
+		"email":    saved.Email,
+		"label":    saved.Label,
+		"plan":     saved.Plan,
+		"accounts": views,
+		"live":     liveMap,
+	})
+}
+
+func (s *Service) HandleOfficialAccountsLogin(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("content-type", "application/json; charset=utf-8")
+	var req struct {
+		Platform string `json:"platform"`
+	}
+	if r.Body == nil || json.NewDecoder(io.LimitReader(r.Body, 16*1024)).Decode(&req) != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "请求 JSON 格式无效"})
+		return
+	}
+	pid := normalizeOfficialPlatform(req.Platform)
+	if !isSupportedOfficialPlatform(pid) {
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "不支持该平台的官方账号登录"})
+		return
+	}
+
+	// 登录新号前先静默备份当前已登录官方账号防丢失
+	if liveRec, err := s.captureOfficialAccountSnapshot(pid, ""); err == nil {
+		s.officialAcctMu.Lock()
+		v := s.loadOfficialAccountsVaultLocked()
+		upsertOfficialAccountLocked(v, liveRec)
+		_ = s.saveOfficialAccountsVaultLocked(v)
+		s.officialAcctMu.Unlock()
+	}
+
+	switch pid {
+	case "codex":
+		exe, err := exec.LookPath("codex")
+		if err != nil {
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"ok":      true,
+				"mode":    "app_login",
+				"message": "本机未检测到 codex CLI，请在 Codex 桌面端登录官方账号后点击「捕获当前登录入库」，或在下方导入 auth.json",
+			})
+			return
+		}
+		if !textutil.IsRunningUnderGoTest() {
+			go func() {
+				cmd := sysutil.HiddenCmd(exe, "login")
+				_ = cmd.Run()
+				if newRec, cerr := s.captureOfficialAccountSnapshot("codex", ""); cerr == nil {
+					s.officialAcctMu.Lock()
+					v := s.loadOfficialAccountsVaultLocked()
+					saved := upsertOfficialAccountLocked(v, newRec)
+					_ = s.saveOfficialAccountsVaultLocked(v)
+					s.officialAcctMu.Unlock()
+					s.emitLog("已自动捕获新登录的 Codex 官方账号: "+textutil.FirstNonEmpty(saved.Email, saved.Label), "ok")
+				}
+			}()
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"ok":      true,
+			"mode":    "cli_oauth",
+			"message": "已自动备份旧账号并拉起 Codex 官方浏览器登录，完成授权后将自动入库",
+		})
+
+	case "claude":
+		exe, err := exec.LookPath("claude")
+		if err != nil {
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"ok":      true,
+				"mode":    "app_login",
+				"message": "本机未检测到 claude CLI，请在终端登录 Claude Code 后点击「捕获当前登录入库」，或在下方导入 .credentials.json",
+			})
+			return
+		}
+		if !textutil.IsRunningUnderGoTest() {
+			go func() {
+				cmd := sysutil.HiddenCmd(exe, "auth", "login")
+				_ = cmd.Run()
+				if newRec, cerr := s.captureOfficialAccountSnapshot("claude", ""); cerr == nil {
+					s.officialAcctMu.Lock()
+					v := s.loadOfficialAccountsVaultLocked()
+					saved := upsertOfficialAccountLocked(v, newRec)
+					_ = s.saveOfficialAccountsVaultLocked(v)
+					s.officialAcctMu.Unlock()
+					s.emitLog("已自动捕获新登录的 Claude Code 官方账号: "+textutil.FirstNonEmpty(saved.Email, saved.Label), "ok")
+				}
+			}()
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"ok":      true,
+			"mode":    "cli_oauth",
+			"message": "已自动备份旧账号并拉起 Claude Code 官方浏览器登录，完成授权后将自动入库",
+		})
+
+	case "gemini":
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"ok":      true,
+			"mode":    "app_login",
+			"message": "已自动备份旧账号；请在终端运行 gemini 完成 Google 官方登录后点击「捕获当前登录入库」，或在下方导入 oauth_creds.json",
+		})
+
+	case "antigravity":
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"ok":      true,
+			"mode":    "app_login",
+			"message": "已自动备份当前官方账号；请在 Antigravity 中登录新 Google 账号后点击「捕获当前登录入库」即可一键切号",
+		})
+	}
+}
+
+func (s *Service) HandleOfficialAccountsSwitch(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("content-type", "application/json; charset=utf-8")
+	var req struct {
+		Platform string `json:"platform"`
+		ID       string `json:"id"`
+		Relaunch bool   `json:"relaunch"`
+	}
+	if r.Body == nil || json.NewDecoder(io.LimitReader(r.Body, 16*1024)).Decode(&req) != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "请求 JSON 格式无效"})
+		return
+	}
+	id := strings.TrimSpace(req.ID)
+	pid := normalizeOfficialPlatform(req.Platform)
+	s.officialAcctMu.Lock()
+	v := s.loadOfficialAccountsVaultLocked()
+	idx := -1
+	for i := range v.Accounts {
+		if v.Accounts[i].ID == id && (pid == "" || v.Accounts[i].Platform == pid) {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		s.officialAcctMu.Unlock()
+		w.WriteHeader(http.StatusNotFound)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "未找到对应的官方账号记录"})
+		return
+	}
+	target := v.Accounts[idx]
+	s.officialAcctMu.Unlock()
+
+	msg, err := s.applyOfficialAccountSwitch(target, req.Relaunch)
+	if err != nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+
+	s.officialAcctMu.Lock()
+	v = s.loadOfficialAccountsVaultLocked()
+	for i := range v.Accounts {
+		if v.Accounts[i].ID == target.ID {
+			v.Accounts[i].LastUsedAt = time.Now().Unix()
+			break
+		}
+	}
+	_ = s.saveOfficialAccountsVaultLocked(v)
+	s.officialAcctMu.Unlock()
+
+	views, liveMap := s.CollectOfficialAccountsPublicState()
+	s.emitLog(msg, "ok")
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"ok":       true,
+		"id":       target.ID,
+		"platform": target.Platform,
+		"message":  msg,
+		"accounts": views,
+		"live":     liveMap,
+	})
+}
+
+func (s *Service) HandleOfficialAccountsUpdate(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("content-type", "application/json; charset=utf-8")
+	var req struct {
+		ID    string `json:"id"`
+		Label string `json:"label"`
+	}
+	if r.Body == nil || json.NewDecoder(io.LimitReader(r.Body, 16*1024)).Decode(&req) != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "请求 JSON 格式无效"})
+		return
+	}
+	id := strings.TrimSpace(req.ID)
+	s.officialAcctMu.Lock()
+	v := s.loadOfficialAccountsVaultLocked()
+	found := false
+	for i := range v.Accounts {
+		if v.Accounts[i].ID == id {
+			v.Accounts[i].Label = strings.TrimSpace(req.Label)
+			found = true
+			break
+		}
+	}
+	if !found {
+		s.officialAcctMu.Unlock()
+		w.WriteHeader(http.StatusNotFound)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "未找到对应的官方账号记录"})
+		return
+	}
+	err := s.saveOfficialAccountsVaultLocked(v)
+	s.officialAcctMu.Unlock()
+	if err != nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	views, liveMap := s.CollectOfficialAccountsPublicState()
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"ok":       true,
+		"id":       id,
+		"label":    strings.TrimSpace(req.Label),
+		"accounts": views,
+		"live":     liveMap,
+	})
+}
+
+func (s *Service) HandleOfficialAccountsDelete(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("content-type", "application/json; charset=utf-8")
+	var req struct {
+		ID string `json:"id"`
+	}
+	if r.Body == nil || json.NewDecoder(io.LimitReader(r.Body, 16*1024)).Decode(&req) != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "请求 JSON 格式无效"})
+		return
+	}
+	id := strings.TrimSpace(req.ID)
+	s.officialAcctMu.Lock()
+	v := s.loadOfficialAccountsVaultLocked()
+	var removedPlatform string
+	kept := make([]officialAccountRecord, 0, len(v.Accounts))
+	for _, a := range v.Accounts {
+		if a.ID == id {
+			removedPlatform = a.Platform
+			continue
+		}
+		kept = append(kept, a)
+	}
+	if removedPlatform == "" {
+		s.officialAcctMu.Unlock()
+		w.WriteHeader(http.StatusNotFound)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "未找到对应的官方账号记录"})
+		return
+	}
+	v.Accounts = kept
+	err := s.saveOfficialAccountsVaultLocked(v)
+	s.officialAcctMu.Unlock()
+	if err != nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	if s.activeOfficialAccountID(removedPlatform) == id {
+		s.setActiveOfficialAccountID(removedPlatform, "")
+	}
+	views, liveMap := s.CollectOfficialAccountsPublicState()
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"ok":       true,
+		"id":       id,
+		"accounts": views,
+		"live":     liveMap,
+	})
+}
+
+// ---------- 四端官方账号实时额度同步引擎（零第三方 client_secret、12s 超时、竞态安全） ----------
+
+const officialQuotaHTTPTimeout = 12 * time.Second
+
+func extractAGOAuthEmail(raw []byte) string {
+	var doc map[string]any
+	if json.Unmarshal(raw, &doc) != nil || doc == nil {
+		return ""
+	}
+	if em, _ := doc["id_token_email"].(string); strings.TrimSpace(em) != "" {
+		return strings.TrimSpace(em)
+	}
+	if em, _ := doc["email"].(string); strings.TrimSpace(em) != "" {
+		return strings.TrimSpace(em)
+	}
+	if tok, _ := doc["token"].(map[string]any); tok != nil {
+		if idTok, _ := tok["id_token"].(string); idTok != "" {
+			if claims := decodeJWTPayloadClaims(idTok); claims != nil {
+				if em, _ := claims["email"].(string); strings.TrimSpace(em) != "" {
+					return strings.TrimSpace(em)
+				}
+			}
+		}
+	}
+	return ""
+}
+
+func extractAGOAuthAccessToken(raw []byte) string {
+	var doc map[string]any
+	if json.Unmarshal(raw, &doc) != nil || doc == nil {
+		return ""
+	}
+	if tok, _ := doc["token"].(map[string]any); tok != nil {
+		if at, _ := tok["access_token"].(string); strings.TrimSpace(at) != "" {
+			return strings.TrimSpace(at)
+		}
+	}
+	if at, _ := doc["access_token"].(string); strings.TrimSpace(at) != "" {
+		return strings.TrimSpace(at)
+	}
+	if at, _ := doc["accessToken"].(string); strings.TrimSpace(at) != "" {
+		return strings.TrimSpace(at)
+	}
+	return ""
+}
+
+func clampOfficialPct(v float64) int {
+	if math.IsNaN(v) || math.IsInf(v, 0) {
+		return 0
+	}
+	n := int(math.Round(v))
+	if n < 0 {
+		return 0
+	}
+	if n > 100 {
+		return 100
+	}
+	return n
+}
+
+func formatOfficialResetLabel(resetAt int64, now time.Time) string {
+	if resetAt <= 0 {
+		return ""
+	}
+	diff := time.Unix(resetAt, 0).Sub(now)
+	if diff <= 0 {
+		return "即将重置"
+	}
+	totalMins := int(diff.Minutes())
+	if totalMins < 1 {
+		return "1m 后重置"
+	}
+	if totalMins < 60 {
+		return fmt.Sprintf("%dm 后重置", totalMins)
+	}
+	hours := totalMins / 60
+	mins := totalMins % 60
+	if hours < 24 {
+		if mins == 0 {
+			return fmt.Sprintf("%dh 后重置", hours)
+		}
+		return fmt.Sprintf("%dh %dm 后重置", hours, mins)
+	}
+	days := int(math.Ceil(diff.Hours() / 24.0))
+	return fmt.Sprintf("%d天 后重置", days)
+}
+
+func buildOfficialQuotaSummary(buckets []OfficialQuotaBucket, fallback string) string {
+	if len(buckets) == 0 {
+		return fallback
+	}
+	parts := make([]string, 0, len(buckets))
+	for i, b := range buckets {
+		if i >= 3 {
+			break
+		}
+		parts = append(parts, fmt.Sprintf("%s %d%%", b.Label, b.RemainingPct))
+	}
+	return strings.Join(parts, " · ")
+}
+
+func parseFlexibleResetUnix(v any) int64 {
+	switch t := v.(type) {
+	case float64:
+		if t > 1e12 {
+			return int64(t / 1000)
+		}
+		if t > 0 {
+			return int64(t)
+		}
+	case int64:
+		if t > 1e12 {
+			return t / 1000
+		}
+		return t
+	case string:
+		s := strings.TrimSpace(t)
+		if s == "" {
+			return 0
+		}
+		if ts, err := time.Parse(time.RFC3339, s); err == nil {
+			return ts.Unix()
+		}
+		if ts, err := time.Parse(time.RFC3339Nano, s); err == nil {
+			return ts.Unix()
+		}
+	}
+	return 0
+}
+
+func (s *Service) refreshActiveOfficialRecordFromDisk(rec officialAccountRecord) officialAccountRecord {
+	live := s.probeOfficialLiveForPlatform(rec.Platform)
+	if !live.LoggedIn {
+		return rec
+	}
+	sameUID := rec.AccountUID != "" && live.AccountUID != "" && strings.EqualFold(rec.AccountUID, live.AccountUID)
+	sameEmail := rec.Email != "" && live.Email != "" && strings.EqualFold(rec.Email, live.Email)
+	if !sameUID && !sameEmail {
+		return rec
+	}
+	fresh, err := s.captureOfficialAccountSnapshot(rec.Platform, rec.Label)
+	if err != nil {
+		return rec
+	}
+	if len(fresh.Files) > 0 {
+		rec.Files = fresh.Files
+	}
+	if len(fresh.WinCredBlob) > 0 {
+		rec.WinCredBlob = fresh.WinCredBlob
+	}
+	if rec.Email == "" && fresh.Email != "" {
+		rec.Email = fresh.Email
+	}
+	if rec.Plan == "" && fresh.Plan != "" {
+		rec.Plan = fresh.Plan
+	}
+	return rec
+}
+
+func (s *Service) fetchOfficialQuotaForRecord(ctx context.Context, rec officialAccountRecord) (*OfficialQuotaSnapshot, string) {
+	now := time.Now()
+	client := &http.Client{Timeout: officialQuotaHTTPTimeout}
+	switch rec.Platform {
+	case "codex":
+		return s.fetchCodexOfficialQuota(ctx, client, rec, now)
+	case "claude":
+		return s.fetchClaudeOfficialQuota(ctx, client, rec, now)
+	case "antigravity":
+		return s.fetchAntigravityOfficialQuota(ctx, client, rec, now)
+	case "gemini":
+		return s.fetchGeminiOfficialQuota(ctx, client, rec, now)
+	default:
+		return &OfficialQuotaSnapshot{
+			Status:    "error",
+			Summary:   "暂不支持该平台额度同步",
+			FetchedAt: now.Unix(),
+			Error:     "不支持的平台",
+		}, ""
+	}
+}
+
+func (s *Service) fetchCodexOfficialQuota(ctx context.Context, client *http.Client, rec officialAccountRecord, now time.Time) (*OfficialQuotaSnapshot, string) {
+	snap := &OfficialQuotaSnapshot{FetchedAt: now.Unix()}
+	raw := rec.Files["auth.json"]
+	var doc map[string]any
+	if len(raw) == 0 || json.Unmarshal(raw, &doc) != nil {
+		snap.Status = "error"
+		snap.Summary = "缺少 Codex 官方凭据"
+		snap.Error = "缺少 auth.json"
+		return snap, ""
+	}
+	tokens, _ := doc["tokens"].(map[string]any)
+	accessTok, _ := tokens["access_token"].(string)
+	accountID, _ := tokens["account_id"].(string)
+	if strings.TrimSpace(accountID) == "" {
+		if idTok, _ := tokens["id_token"].(string); idTok != "" {
+			if claims := decodeJWTPayloadClaims(idTok); claims != nil {
+				if authObj, _ := claims["https://api.openai.com/auth"].(map[string]any); authObj != nil {
+					accountID, _ = authObj["chatgpt_account_id"].(string)
+				}
+			}
+		}
+	}
+	if strings.TrimSpace(accessTok) == "" {
+		snap.Status = "expired"
+		snap.Summary = "令牌已过期，请重新登录捕获"
+		snap.Error = "缺少 access_token"
+		return snap, ""
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.quotaEndpoints().CodexUsageURL, nil)
+	if err != nil {
+		snap.Status = "error"
+		snap.Summary = "构造请求失败"
+		snap.Error = textutil.SanitizeErrorSnippet(err.Error())
+		return snap, ""
+	}
+	req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(accessTok))
+	req.Header.Set("Accept", "application/json")
+	if strings.TrimSpace(accountID) != "" {
+		req.Header.Set("ChatGPT-Account-Id", strings.TrimSpace(accountID))
+	}
+
+	resp, err := client.Do(req)
+	if err != nil {
+		snap.Status = "error"
+		snap.Summary = "连接 Codex 官方接口失败"
+		snap.Error = textutil.SanitizeErrorSnippet(err.Error())
+		return snap, ""
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 512*1024))
+
+	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+		snap.Status = "expired"
+		snap.Summary = "登录令牌已过期，请重新登录捕获"
+		snap.Error = fmt.Sprintf("HTTP %d", resp.StatusCode)
+		return snap, ""
+	}
+	if resp.StatusCode == http.StatusTooManyRequests {
+		snap.Status = "rate_limited"
+		snap.Summary = "请求过于频繁，请稍后重试"
+		snap.Error = "HTTP 429"
+		return snap, ""
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		snap.Status = "error"
+		snap.Summary = fmt.Sprintf("官方接口返回 HTTP %d", resp.StatusCode)
+		snap.Error = textutil.SanitizeErrorSnippet(fmt.Sprintf("HTTP %d", resp.StatusCode))
+		return snap, ""
+	}
+
+	var parsed struct {
+		PlanType  string `json:"plan_type"`
+		RateLimit *struct {
+			Allowed       *bool `json:"allowed"`
+			PrimaryWindow *struct {
+				UsedPercent        float64 `json:"used_percent"`
+				LimitWindowSeconds int64   `json:"limit_window_seconds"`
+				ResetAfterSeconds  int64   `json:"reset_after_seconds"`
+				ResetAt            any     `json:"reset_at"`
+			} `json:"primary_window"`
+			SecondaryWindow *struct {
+				UsedPercent        float64 `json:"used_percent"`
+				LimitWindowSeconds int64   `json:"limit_window_seconds"`
+				ResetAfterSeconds  int64   `json:"reset_after_seconds"`
+				ResetAt            any     `json:"reset_at"`
+			} `json:"secondary_window"`
+		} `json:"rate_limit"`
+	}
+	if err := json.Unmarshal(body, &parsed); err != nil {
+		snap.Status = "error"
+		snap.Summary = "解析 Codex 额度响应失败"
+		snap.Error = textutil.SanitizeErrorSnippet(err.Error())
+		return snap, ""
+	}
+	tier := formatOfficialPlanLabel(parsed.PlanType)
+	snap.Tier = tier
+	if parsed.RateLimit != nil && parsed.RateLimit.Allowed != nil && !*parsed.RateLimit.Allowed {
+		snap.Status = "error"
+		snap.Summary = "账号受限或已停用"
+		snap.Error = "账号受限或已停用"
+		return snap, tier
+	}
+
+	windowLabel := func(secs int64, fallback string) string {
+		if secs > 0 && secs <= 21600 {
+			return "5h 窗口"
+		}
+		if secs >= 500000 {
+			return "7d 周限"
+		}
+		return fallback
+	}
+
+	buckets := make([]OfficialQuotaBucket, 0, 2)
+	if parsed.RateLimit != nil && parsed.RateLimit.PrimaryWindow != nil {
+		pw := parsed.RateLimit.PrimaryWindow
+		resetAt := parseFlexibleResetUnix(pw.ResetAt)
+		if resetAt == 0 && pw.ResetAfterSeconds > 0 {
+			resetAt = now.Unix() + pw.ResetAfterSeconds
+		}
+		buckets = append(buckets, OfficialQuotaBucket{
+			Key:          "primary",
+			Label:        windowLabel(pw.LimitWindowSeconds, "主窗口"),
+			RemainingPct: clampOfficialPct(100 - pw.UsedPercent),
+			ResetAt:      resetAt,
+			ResetLabel:   formatOfficialResetLabel(resetAt, now),
+		})
+	}
+	if parsed.RateLimit != nil && parsed.RateLimit.SecondaryWindow != nil {
+		sw := parsed.RateLimit.SecondaryWindow
+		resetAt := parseFlexibleResetUnix(sw.ResetAt)
+		if resetAt == 0 && sw.ResetAfterSeconds > 0 {
+			resetAt = now.Unix() + sw.ResetAfterSeconds
+		}
+		buckets = append(buckets, OfficialQuotaBucket{
+			Key:          "secondary",
+			Label:        windowLabel(sw.LimitWindowSeconds, "副窗口"),
+			RemainingPct: clampOfficialPct(100 - sw.UsedPercent),
+			ResetAt:      resetAt,
+			ResetLabel:   formatOfficialResetLabel(resetAt, now),
+		})
+	}
+	snap.Status = "ok"
+	snap.Buckets = buckets
+	snap.Summary = buildOfficialQuotaSummary(buckets, "额度正常")
+	return snap, tier
+}
+
+func (s *Service) fetchClaudeOfficialQuota(ctx context.Context, client *http.Client, rec officialAccountRecord, now time.Time) (*OfficialQuotaSnapshot, string) {
+	snap := &OfficialQuotaSnapshot{FetchedAt: now.Unix()}
+	raw := rec.Files[".credentials.json"]
+	var doc map[string]any
+	if len(raw) == 0 || json.Unmarshal(raw, &doc) != nil {
+		snap.Status = "error"
+		snap.Summary = "缺少 Claude 官方凭据"
+		snap.Error = "缺少 .credentials.json"
+		return snap, ""
+	}
+	oauthObj, _ := doc["claudeAiOauth"].(map[string]any)
+	accessTok, _ := oauthObj["accessToken"].(string)
+	if strings.TrimSpace(accessTok) == "" {
+		snap.Status = "expired"
+		snap.Summary = "令牌已过期，请重新登录捕获"
+		snap.Error = "缺少 accessToken"
+		return snap, ""
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.quotaEndpoints().ClaudeUsageURL, nil)
+	if err != nil {
+		snap.Status = "error"
+		snap.Summary = "构造请求失败"
+		snap.Error = textutil.SanitizeErrorSnippet(err.Error())
+		return snap, ""
+	}
+	req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(accessTok))
+	req.Header.Set("anthropic-beta", "oauth-2025-04-20")
+	req.Header.Set("User-Agent", "claude-code/2.1.0")
+	req.Header.Set("Accept", "application/json")
+
+	resp, err := client.Do(req)
+	if err != nil {
+		snap.Status = "error"
+		snap.Summary = "连接 Claude 官方接口失败"
+		snap.Error = textutil.SanitizeErrorSnippet(err.Error())
+		return snap, ""
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 512*1024))
+
+	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+		snap.Status = "expired"
+		snap.Summary = "登录令牌已过期，请重新登录捕获"
+		snap.Error = fmt.Sprintf("HTTP %d", resp.StatusCode)
+		return snap, ""
+	}
+	if resp.StatusCode == http.StatusTooManyRequests {
+		snap.Status = "rate_limited"
+		snap.Summary = "请求过于频繁，请稍后重试"
+		snap.Error = "HTTP 429"
+		return snap, ""
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		snap.Status = "error"
+		snap.Summary = fmt.Sprintf("官方接口返回 HTTP %d", resp.StatusCode)
+		snap.Error = textutil.SanitizeErrorSnippet(fmt.Sprintf("HTTP %d", resp.StatusCode))
+		return snap, ""
+	}
+
+	type claudeWin struct {
+		Utilization float64 `json:"utilization"`
+		ResetsAt    any     `json:"resets_at"`
+		IsEnabled   *bool   `json:"is_enabled"`
+	}
+	var parsed struct {
+		FiveHour       *claudeWin `json:"five_hour"`
+		SevenDay       *claudeWin `json:"seven_day"`
+		SevenDaySonnet *claudeWin `json:"seven_day_sonnet"`
+		SevenDayOpus   *claudeWin `json:"seven_day_opus"`
+		ExtraUsage     *claudeWin `json:"extra_usage"`
+	}
+	if err := json.Unmarshal(body, &parsed); err != nil {
+		snap.Status = "error"
+		snap.Summary = "解析 Claude 额度响应失败"
+		snap.Error = textutil.SanitizeErrorSnippet(err.Error())
+		return snap, ""
+	}
+	buckets := make([]OfficialQuotaBucket, 0, 5)
+	addWin := func(key, label string, w *claudeWin) {
+		if w == nil {
+			return
+		}
+		if key == "extra_usage" && (w.IsEnabled == nil || !*w.IsEnabled) {
+			return
+		}
+		resetAt := parseFlexibleResetUnix(w.ResetsAt)
+		buckets = append(buckets, OfficialQuotaBucket{
+			Key:          key,
+			Label:        label,
+			RemainingPct: clampOfficialPct(100 - w.Utilization),
+			ResetAt:      resetAt,
+			ResetLabel:   formatOfficialResetLabel(resetAt, now),
+		})
+	}
+	addWin("five_hour", "5h 窗口", parsed.FiveHour)
+	addWin("seven_day", "7d 周限", parsed.SevenDay)
+	addWin("seven_day_sonnet", "Sonnet 7d", parsed.SevenDaySonnet)
+	addWin("seven_day_opus", "Opus 7d", parsed.SevenDayOpus)
+	addWin("extra_usage", "扩展额度", parsed.ExtraUsage)
+
+	snap.Status = "ok"
+	snap.Tier = rec.Plan
+	snap.Buckets = buckets
+	snap.Summary = buildOfficialQuotaSummary(buckets, "额度正常")
+	return snap, ""
+}
+
+func (s *Service) resolveAntigravityQuotaUserAgent() (ua, ideVer string) {
+	ideVer = "2.43.1"
+	if !textutil.IsRunningUnderGoTest() {
+		if d := s.resolveAGDir(); d != "" {
+			if v := strings.TrimSpace(s.agVersion(d)); v != "" {
+				// 仅保留 x.y.z 格式主版本号
+				parts := strings.Split(v, ".")
+				if len(parts) >= 3 {
+					ideVer = strings.TrimSpace(parts[0]) + "." + strings.TrimSpace(parts[1]) + "." + strings.TrimSpace(parts[2])
+				}
+			}
+		}
+	}
+	return fmt.Sprintf("antigravity/hub/%s %s/%s", ideVer, runtime.GOOS, runtime.GOARCH), ideVer
+}
+
+func postGoogleCloudCodeJSON(ctx context.Context, client *http.Client, urlStr, accessTok, userAgent string, payload any) (int, []byte, error) {
+	rawReq, _ := json.Marshal(payload)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, urlStr, bytes.NewReader(rawReq))
+	if err != nil {
+		return 0, nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(accessTok))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+	if strings.TrimSpace(userAgent) != "" {
+		req.Header.Set("User-Agent", strings.TrimSpace(userAgent))
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
+	return resp.StatusCode, body, nil
+}
+
+func classifyGoogleModelFamily(modelID string, includeThirdParty bool) (key, label string) {
+	m := strings.ToLower(strings.TrimSpace(modelID))
+	if strings.Contains(m, "flash") {
+		return "gemini_flash", "Gemini Flash"
+	}
+	if strings.Contains(m, "gemini") || strings.Contains(m, "pro") {
+		return "gemini_pro", "Gemini Pro"
+	}
+	if includeThirdParty {
+		return "claude_3p", "Claude / 3P"
+	}
+	return "gemini_pro", "Gemini Pro"
+}
+
+func aggregateGoogleQuotaBuckets(entries []struct {
+	ModelID           string
+	RemainingFraction float64
+	ResetAt           int64
+}, includeThirdParty bool, now time.Time) []OfficialQuotaBucket {
+	type agg struct {
+		key    string
+		label  string
+		minPct int
+		reset  int64
+		has    bool
+	}
+	order := []string{"gemini_pro", "gemini_flash", "claude_3p"}
+	byKey := map[string]*agg{}
+	for _, e := range entries {
+		k, lbl := classifyGoogleModelFamily(e.ModelID, includeThirdParty)
+		pct := clampOfficialPct(e.RemainingFraction * 100.0)
+		cur, ok := byKey[k]
+		if !ok {
+			byKey[k] = &agg{key: k, label: lbl, minPct: pct, reset: e.ResetAt, has: true}
+			continue
+		}
+		if pct < cur.minPct {
+			cur.minPct = pct
+			if e.ResetAt > 0 {
+				cur.reset = e.ResetAt
+			}
+		} else if cur.reset == 0 && e.ResetAt > 0 {
+			cur.reset = e.ResetAt
+		}
+	}
+	out := make([]OfficialQuotaBucket, 0, 3)
+	for _, k := range order {
+		if a, ok := byKey[k]; ok && a.has {
+			out = append(out, OfficialQuotaBucket{
+				Key:          a.key,
+				Label:        a.label,
+				RemainingPct: a.minPct,
+				ResetAt:      a.reset,
+				ResetLabel:   formatOfficialResetLabel(a.reset, now),
+			})
+			if len(out) >= 3 {
+				break
+			}
+		}
+	}
+	return out
+}
+
+func parseGoogleCloudCodeProjectAndTier(body []byte) (project, tier string) {
+	var parsed struct {
+		Project  any `json:"cloudaicompanionProject"`
+		PaidTier *struct {
+			Name string `json:"name"`
+		} `json:"paidTier"`
+		CurrentTier *struct {
+			Name string `json:"name"`
+		} `json:"currentTier"`
+	}
+	if json.Unmarshal(body, &parsed) != nil {
+		return "", ""
+	}
+	switch p := parsed.Project.(type) {
+	case string:
+		project = strings.TrimSpace(p)
+	case map[string]any:
+		if id, _ := p["id"].(string); strings.TrimSpace(id) != "" {
+			project = strings.TrimSpace(id)
+		}
+	}
+	if parsed.PaidTier != nil && strings.TrimSpace(parsed.PaidTier.Name) != "" {
+		tier = strings.TrimSpace(parsed.PaidTier.Name)
+	} else if parsed.CurrentTier != nil && strings.TrimSpace(parsed.CurrentTier.Name) != "" {
+		tier = strings.TrimSpace(parsed.CurrentTier.Name)
+	}
+	return project, tier
+}
+
+func parseGoogleRetrieveUserQuota(body []byte, includeThirdParty bool, now time.Time) []OfficialQuotaBucket {
+	var parsed struct {
+		Buckets []struct {
+			ModelID           string  `json:"modelId"`
+			RemainingFraction float64 `json:"remainingFraction"`
+			ResetTime         any     `json:"resetTime"`
+		} `json:"buckets"`
+	}
+	if json.Unmarshal(body, &parsed) != nil || len(parsed.Buckets) == 0 {
+		return nil
+	}
+	entries := make([]struct {
+		ModelID           string
+		RemainingFraction float64
+		ResetAt           int64
+	}, 0, len(parsed.Buckets))
+	for _, b := range parsed.Buckets {
+		entries = append(entries, struct {
+			ModelID           string
+			RemainingFraction float64
+			ResetAt           int64
+		}{
+			ModelID:           b.ModelID,
+			RemainingFraction: b.RemainingFraction,
+			ResetAt:           parseFlexibleResetUnix(b.ResetTime),
+		})
+	}
+	return aggregateGoogleQuotaBuckets(entries, includeThirdParty, now)
+}
+
+// OfficialAccountRecord is exported for runtime adapter & integration tests.
+type OfficialAccountRecord = officialAccountRecord
+
+// FetchAntigravityOfficialQuota queries Antigravity quota for one account record.
+func (s *Service) FetchAntigravityOfficialQuota(ctx context.Context, client *http.Client, rec OfficialAccountRecord, now time.Time) (*OfficialQuotaSnapshot, string) {
+	return s.fetchAntigravityOfficialQuota(ctx, client, rec, now)
+}
+
+func (s *Service) fetchAntigravityOfficialQuota(ctx context.Context, client *http.Client, rec officialAccountRecord, now time.Time) (*OfficialQuotaSnapshot, string) {
+	snap := &OfficialQuotaSnapshot{FetchedAt: now.Unix()}
+	var accessTok string
+	// 优先精确匹配与当前账号邮箱一致的 token 文件，避免 unified/legacy 双账号混淆
+	if strings.TrimSpace(rec.Email) != "" {
+		for _, name := range []string{"antigravity-oauth-token-unified", "antigravity-oauth-token"} {
+			if b := rec.Files[name]; len(b) > 0 {
+				if em := extractAGOAuthEmail(b); em != "" && strings.EqualFold(em, rec.Email) {
+					if tok := extractAGOAuthAccessToken(b); tok != "" {
+						accessTok = tok
+						break
+					}
+				}
+			}
+		}
+	}
+	if accessTok == "" {
+		for _, name := range []string{"antigravity-oauth-token-unified", "antigravity-oauth-token"} {
+			if b := rec.Files[name]; len(b) > 0 {
+				if tok := extractAGOAuthAccessToken(b); tok != "" {
+					accessTok = tok
+					break
+				}
+			}
+		}
+	}
+	if accessTok == "" && len(rec.WinCredBlob) > 0 {
+		accessTok = extractAGOAuthAccessToken(rec.WinCredBlob)
+	}
+	if accessTok == "" {
+		snap.Status = "expired"
+		snap.Summary = "缺少 Antigravity OAuth 令牌，请重新登录捕获"
+		snap.Error = "缺少 access_token"
+		return snap, ""
+	}
+
+	ua, ideVer := s.resolveAntigravityQuotaUserAgent()
+	// 优先 prod 端点，其次 daily 端点（均携带 Antigravity 官方 User-Agent，避免 Google 返回 HTTP 403）
+	bases := make([]string, 0, 2)
+	if prod := strings.TrimRight(s.quotaEndpoints().AGProdCloudCodeURL, "/"); prod != "" {
+		bases = append(bases, prod)
+	}
+	if daily := strings.TrimRight(s.quotaEndpoints().AGDailyCloudCodeURL, "/"); daily != "" && (len(bases) == 0 || daily != bases[0]) {
+		bases = append(bases, daily)
+	}
+
+	var activeBase, project, tier string
+	var lastCode int
+	var lastErr error
+	for _, base := range bases {
+		code, body, err := postGoogleCloudCodeJSON(ctx, client, base+"/v1internal:loadCodeAssist", accessTok, ua, map[string]any{
+			"metadata": map[string]any{
+				"ideType":    "ANTIGRAVITY",
+				"ideVersion": ideVer,
+				"ideName":    "antigravity",
+			},
+		})
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		lastCode = code
+		if code == http.StatusUnauthorized {
+			snap.Status = "expired"
+			snap.Summary = "登录令牌已过期，请重新登录捕获"
+			snap.Error = "HTTP 401"
+			return snap, ""
+		}
+		if code == http.StatusTooManyRequests {
+			snap.Status = "rate_limited"
+			snap.Summary = "请求过于频繁，请稍后重试"
+			snap.Error = "HTTP 429"
+			return snap, ""
+		}
+		if code >= 200 && code < 300 {
+			activeBase = base
+			project, tier = parseGoogleCloudCodeProjectAndTier(body)
+			break
+		}
+	}
+	if activeBase == "" {
+		snap.Status = "error"
+		if lastCode > 0 {
+			snap.Summary = fmt.Sprintf("官方接口返回 HTTP %d", lastCode)
+			snap.Error = fmt.Sprintf("HTTP %d", lastCode)
+		} else if lastErr != nil {
+			snap.Summary = "连接 Antigravity 官方接口失败"
+			snap.Error = textutil.SanitizeErrorSnippet(lastErr.Error())
+		} else {
+			snap.Summary = "Antigravity 官方接口不可用"
+			snap.Error = "接口不可用"
+		}
+		return snap, ""
+	}
+
+	reqPayload := map[string]any{}
+	if project != "" {
+		reqPayload["project"] = project
+	}
+	var buckets []OfficialQuotaBucket
+	code, body, err := postGoogleCloudCodeJSON(ctx, client, activeBase+"/v1internal:fetchAvailableModels", accessTok, ua, reqPayload)
+	if err == nil {
+		if code == http.StatusUnauthorized {
+			snap.Status = "expired"
+			snap.Summary = "登录令牌已过期，请重新登录捕获"
+			snap.Error = "HTTP 401"
+			return snap, tier
+		}
+		if code == http.StatusTooManyRequests {
+			snap.Status = "rate_limited"
+			snap.Summary = "请求过于频繁，请稍后重试"
+			snap.Error = "HTTP 429"
+			return snap, tier
+		}
+		if code >= 200 && code < 300 {
+			var parsed struct {
+				Models map[string]struct {
+					QuotaInfo *struct {
+						RemainingFraction float64 `json:"remainingFraction"`
+						ResetTime         any     `json:"resetTime"`
+					} `json:"quotaInfo"`
+				} `json:"models"`
+			}
+			if json.Unmarshal(body, &parsed) == nil && len(parsed.Models) > 0 {
+				entries := make([]struct {
+					ModelID           string
+					RemainingFraction float64
+					ResetAt           int64
+				}, 0, len(parsed.Models))
+				for mid, info := range parsed.Models {
+					if info.QuotaInfo == nil {
+						continue
+					}
+					entries = append(entries, struct {
+						ModelID           string
+						RemainingFraction float64
+						ResetAt           int64
+					}{
+						ModelID:           mid,
+						RemainingFraction: info.QuotaInfo.RemainingFraction,
+						ResetAt:           parseFlexibleResetUnix(info.QuotaInfo.ResetTime),
+					})
+				}
+				buckets = aggregateGoogleQuotaBuckets(entries, true, now)
+			}
+		} else if code == http.StatusForbidden {
+			lastCode = code
+		}
+	}
+	if len(buckets) == 0 {
+		code2, body2, err2 := postGoogleCloudCodeJSON(ctx, client, activeBase+"/v1internal:retrieveUserQuota", accessTok, ua, reqPayload)
+		if err2 == nil && code2 >= 200 && code2 < 300 {
+			buckets = parseGoogleRetrieveUserQuota(body2, true, now)
+		} else if err2 == nil && code2 == http.StatusUnauthorized {
+			snap.Status = "expired"
+			snap.Summary = "登录令牌已过期，请重新登录捕获"
+			snap.Error = "HTTP 401"
+			return snap, tier
+		} else if err2 == nil && code2 == http.StatusTooManyRequests {
+			snap.Status = "rate_limited"
+			snap.Summary = "请求过于频繁，请稍后重试"
+			snap.Error = "HTTP 429"
+			return snap, tier
+		} else if err2 == nil && code2 == http.StatusForbidden && lastCode == http.StatusForbidden {
+			snap.Status = "error"
+			snap.Summary = "账号权限受限或尚未开通配额查询"
+			snap.Error = "HTTP 403"
+			return snap, tier
+		}
+	}
+
+	snap.Status = "ok"
+	snap.Tier = tier
+	snap.Buckets = buckets
+	snap.Summary = buildOfficialQuotaSummary(buckets, "额度正常")
+	return snap, tier
+}
+
+func (s *Service) fetchGeminiOfficialQuota(ctx context.Context, client *http.Client, rec officialAccountRecord, now time.Time) (*OfficialQuotaSnapshot, string) {
+	snap := &OfficialQuotaSnapshot{FetchedAt: now.Unix()}
+	raw := rec.Files["oauth_creds.json"]
+	var doc map[string]any
+	if len(raw) == 0 || json.Unmarshal(raw, &doc) != nil {
+		snap.Status = "error"
+		snap.Summary = "缺少 Gemini 官方凭据"
+		snap.Error = "缺少 oauth_creds.json"
+		return snap, ""
+	}
+	accessTok, _ := doc["access_token"].(string)
+	if strings.TrimSpace(accessTok) == "" {
+		snap.Status = "expired"
+		snap.Summary = "令牌已过期，请重新登录捕获"
+		snap.Error = "缺少 access_token"
+		return snap, ""
+	}
+
+	base := strings.TrimRight(s.quotaEndpoints().GeminiCloudCodeURL, "/")
+	gemUA := fmt.Sprintf("GeminiCLI/0.1.0 (%s; %s)", runtime.GOOS, runtime.GOARCH)
+	code, body, err := postGoogleCloudCodeJSON(ctx, client, base+"/v1internal:loadCodeAssist", accessTok, gemUA, map[string]any{
+		"metadata": map[string]any{"ideType": "GEMINI_CLI"},
+	})
+	if err != nil {
+		snap.Status = "error"
+		snap.Summary = "连接 Gemini 官方接口失败"
+		snap.Error = textutil.SanitizeErrorSnippet(err.Error())
+		return snap, ""
+	}
+	if code == http.StatusUnauthorized {
+		snap.Status = "expired"
+		snap.Summary = "登录令牌已过期，请重新登录捕获"
+		snap.Error = "HTTP 401"
+		return snap, ""
+	}
+	if code == http.StatusForbidden {
+		snap.Status = "error"
+		snap.Summary = "Gemini 官方接口权限受限"
+		snap.Error = "HTTP 403"
+		return snap, ""
+	}
+	if code == http.StatusTooManyRequests {
+		snap.Status = "rate_limited"
+		snap.Summary = "请求过于频繁，请稍后重试"
+		snap.Error = "HTTP 429"
+		return snap, ""
+	}
+	if code < 200 || code >= 300 {
+		snap.Status = "error"
+		snap.Summary = fmt.Sprintf("官方接口返回 HTTP %d", code)
+		snap.Error = fmt.Sprintf("HTTP %d", code)
+		return snap, ""
+	}
+
+	project, tier := parseGoogleCloudCodeProjectAndTier(body)
+	reqPayload := map[string]any{}
+	if project != "" {
+		reqPayload["project"] = project
+	}
+	code2, body2, err2 := postGoogleCloudCodeJSON(ctx, client, base+"/v1internal:retrieveUserQuota", accessTok, gemUA, reqPayload)
+	if err2 != nil {
+		snap.Status = "error"
+		snap.Summary = "拉取 Gemini 额度失败"
+		snap.Error = textutil.SanitizeErrorSnippet(err2.Error())
+		return snap, tier
+	}
+	if code2 == http.StatusUnauthorized || code2 == http.StatusForbidden {
+		snap.Status = "expired"
+		snap.Summary = "登录令牌已过期，请重新登录捕获"
+		snap.Error = fmt.Sprintf("HTTP %d", code2)
+		return snap, tier
+	}
+	if code2 == http.StatusTooManyRequests {
+		snap.Status = "rate_limited"
+		snap.Summary = "请求过于频繁，请稍后重试"
+		snap.Error = "HTTP 429"
+		return snap, tier
+	}
+	if code2 < 200 || code2 >= 300 {
+		snap.Status = "error"
+		snap.Summary = fmt.Sprintf("官方接口返回 HTTP %d", code2)
+		snap.Error = fmt.Sprintf("HTTP %d", code2)
+		return snap, tier
+	}
+
+	buckets := parseGoogleRetrieveUserQuota(body2, false, now)
+	snap.Status = "ok"
+	snap.Tier = tier
+	snap.Buckets = buckets
+	snap.Summary = buildOfficialQuotaSummary(buckets, "额度正常")
+	return snap, tier
+}
+
+func (s *Service) HandleOfficialAccountsQuota(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("content-type", "application/json; charset=utf-8")
+	var req struct {
+		ID       string `json:"id"`
+		Platform string `json:"platform"`
+	}
+	if r.Body != nil {
+		if err := json.NewDecoder(io.LimitReader(r.Body, 16*1024)).Decode(&req); err != nil && err != io.EOF {
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "请求 JSON 格式无效"})
+			return
+		}
+	}
+	targetID := strings.TrimSpace(req.ID)
+	targetPlatform := normalizeOfficialPlatform(req.Platform)
+
+	s.officialAcctMu.Lock()
+	v := s.loadOfficialAccountsVaultLocked()
+	targets := make([]officialAccountRecord, 0, len(v.Accounts))
+	for _, a := range v.Accounts {
+		if targetID != "" {
+			if a.ID == targetID {
+				targets = append(targets, a)
+				break
+			}
+			continue
+		}
+		if targetPlatform != "" && a.Platform != targetPlatform {
+			continue
+		}
+		targets = append(targets, a)
+	}
+	s.officialAcctMu.Unlock()
+
+	if targetID != "" && len(targets) == 0 {
+		w.WriteHeader(http.StatusNotFound)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "未找到对应的官方账号记录"})
+		return
+	}
+
+	type quotaResult struct {
+		id    string
+		rec   officialAccountRecord
+		quota *OfficialQuotaSnapshot
+		tier  string
+	}
+	results := make([]quotaResult, len(targets))
+	sem := make(chan struct{}, 4)
+	var wg sync.WaitGroup
+	for i, rec := range targets {
+		wg.Add(1)
+		go func(idx int, r0 officialAccountRecord) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+
+			rFresh := s.refreshActiveOfficialRecordFromDisk(r0)
+			ctx, cancel := context.WithTimeout(r.Context(), officialQuotaHTTPTimeout)
+			defer cancel()
+			q, tier := s.fetchOfficialQuotaForRecord(ctx, rFresh)
+			results[idx] = quotaResult{
+				id:    r0.ID,
+				rec:   rFresh,
+				quota: q,
+				tier:  tier,
+			}
+		}(i, rec)
+	}
+	wg.Wait()
+
+	synced := 0
+	failed := 0
+	if len(results) > 0 {
+		byID := make(map[string]quotaResult, len(results))
+		for _, res := range results {
+			byID[res.id] = res
+			if res.quota != nil && res.quota.Status == "ok" {
+				synced++
+			} else {
+				failed++
+			}
+		}
+		s.officialAcctMu.Lock()
+		v = s.loadOfficialAccountsVaultLocked()
+		for i := range v.Accounts {
+			if res, ok := byID[v.Accounts[i].ID]; ok {
+				v.Accounts[i].Quota = cloneOfficialQuotaSnapshot(res.quota)
+				if res.tier != "" {
+					v.Accounts[i].Plan = res.tier
+				}
+				if len(res.rec.Files) > 0 {
+					v.Accounts[i].Files = res.rec.Files
+				}
+				if len(res.rec.WinCredBlob) > 0 {
+					v.Accounts[i].WinCredBlob = res.rec.WinCredBlob
+				}
+			}
+		}
+		_ = s.saveOfficialAccountsVaultLocked(v)
+		s.officialAcctMu.Unlock()
+	}
+
+	views, liveMap := s.CollectOfficialAccountsPublicState()
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"ok":       true,
+		"synced":   synced,
+		"failed":   failed,
+		"accounts": views,
+		"live":     liveMap,
+	})
+}

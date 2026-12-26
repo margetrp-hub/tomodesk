@@ -1,9 +1,11 @@
 package tomodesk_test
 
 import (
+	"bytes"
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -15,6 +17,7 @@ const modPrefix = "github.com/margetrp-hub/tomodesk/"
 // via AST inspection so layers can never silently tangle again.
 func TestArchitectureLayerBoundaries(t *testing.T) {
 	fset := token.NewFileSet()
+	featurePkgs := map[string]bool{}
 	err := filepath.WalkDir(".", func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -30,6 +33,12 @@ func TestArchitectureLayerBoundaries(t *testing.T) {
 			return nil
 		}
 		rel := filepath.ToSlash(p)
+		if strings.HasPrefix(rel, "internal/features/") {
+			parts := strings.Split(rel, "/")
+			if len(parts) >= 3 {
+				featurePkgs[parts[2]] = true
+			}
+		}
 		f, perr := parser.ParseFile(fset, p, nil, parser.ImportsOnly)
 		if perr != nil {
 			t.Errorf("parse %s failed: %v", rel, perr)
@@ -66,5 +75,40 @@ func TestArchitectureLayerBoundaries(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if len(featurePkgs) < 15 {
+		t.Errorf("expected >=15 decoupled feature domains under internal/features/*, got %d", len(featurePkgs))
+	}
+}
+
+// TestRuntimeThinAdapterBudget guards against monolithic business logic creeping back
+// into internal/runtime/ or recreating legacy flat frontend directories.
+func TestRuntimeThinAdapterBudget(t *testing.T) {
+	entries, err := os.ReadDir("internal/runtime")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ent := range entries {
+		name := ent.Name()
+		if ent.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		raw, rerr := os.ReadFile(filepath.Join("internal/runtime", name))
+		if rerr != nil {
+			t.Fatal(rerr)
+		}
+		lines := bytes.Count(raw, []byte("\n")) + 1
+		limit := 1800
+		if name == "main.go" {
+			limit = 900
+		}
+		if lines > limit {
+			t.Errorf("MONOLITH GUARD: internal/runtime/%s has %d lines (max %d); extract domain logic into internal/features/*", name, lines, limit)
+		}
+	}
+	for _, legacyDir := range []string{"frontend/src/pages", "frontend/src/components"} {
+		if _, err := os.Stat(legacyDir); err == nil {
+			t.Errorf("MONOLITH GUARD: legacy flat frontend directory %s must remain removed; use frontend/src/features/* or shared/*", legacyDir)
+		}
 	}
 }
