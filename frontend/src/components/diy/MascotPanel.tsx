@@ -19,6 +19,7 @@ import {
 import { UiBadge, UiButton, UiEmptyState } from '@ai-design-system/react/core';
 import { apiGet, apiPost, authedUrl } from '@/lib/api';
 import { AI_SQUAD_PERSONAS } from '@/components/FloatingMascot';
+import { CodexPetsPanel } from '@/components/diy/CodexPetsPanel';
 import { useApp } from '@/store/AppContext';
 import {
   type AgThemeCatalogResp,
@@ -51,7 +52,9 @@ const SIM_EVENTS = [
 ];
 
 export function MascotPanel() {
-  const { state, pushToast, appendLog, refreshState, setWorkshopPublishOpen } = useApp();
+  const { state, pushToast, appendLog, refreshState, setWorkshopPublishOpen, openClientZone } = useApp();
+  const [pixelClientSub, setPixelClientSub] = useState<'codex' | 'antigravity'>('codex');
+  const [brokenCoverIds, setBrokenCoverIds] = useState<Record<string, boolean>>({});
   const { skinsState, diy, patchDiyDraft, saveDiyScopes, refreshSkins, readFileAsBase64, workshopRevision } = useSkinsStudio();
   const portraitPack = useMascotPack();
   const packCustomMascots = useCustomMascots();
@@ -793,14 +796,48 @@ export function MascotPanel() {
           </>
         )}
 
-        {/* Tab 2: 像素伴游伙伴（仅 Antigravity · 与 3D 桌宠互斥） */}
+        {/* Tab 2: 多端原生像素宠（Codex 官方宠物 + Antigravity 输入框像素宠） */}
         {petTab === 'pixel' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <div className="diy-field-meta">
-              像素桌宠运行在 Antigravity 对话输入框上方（仅 Antigravity 支持）。启用任一像素桌宠会自动关闭 3D 桌宠，确保屏幕同时只有 1 只桌宠。
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div className="cz-customize-bar">
+              <div className="cz-seg-pills" role="tablist" aria-label="原生像素宠客户端切换">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={pixelClientSub === 'codex'}
+                  className={`cz-seg-pill${pixelClientSub === 'codex' ? ' active' : ''}`}
+                  onClick={() => setPixelClientSub('codex')}
+                >
+                  <span>Codex 官方宠物 (~/.codex/pets)</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={pixelClientSub === 'antigravity'}
+                  className={`cz-seg-pill${pixelClientSub === 'antigravity' ? ' active' : ''}`}
+                  onClick={() => setPixelClientSub('antigravity')}
+                >
+                  <span>Antigravity 输入框像素宠 ({pixelCommunity.length})</span>
+                </button>
+              </div>
+              <div className="cz-btn-row">
+                <UiButton variant="ghost" size="sm" onClick={() => openClientZone('claude', 'customize')}>
+                  Claude /buddy 专区
+                </UiButton>
+                <UiButton
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => openClientZone(pixelClientSub === 'codex' ? 'codex' : 'antigravity', 'customize')}
+                >
+                  进入对应端专区
+                </UiButton>
+              </div>
             </div>
-            {pixelCommunity.length === 0 && pixelInstalled.length === 0 ? (
-              <UiEmptyState title="暂未加载到像素桌宠包">
+
+            {pixelClientSub === 'codex' ? (
+              <CodexPetsPanel />
+            ) : pixelCommunity.length === 0 && pixelInstalled.length === 0 ? (
+              <UiEmptyState title="暂未加载到 Antigravity 像素桌宠包">
                 <UiButton variant="outline" size="sm" onClick={() => void loadPixelCatalog()}>
                   刷新目录
                 </UiButton>
@@ -810,20 +847,36 @@ export function MascotPanel() {
                 {pixelCommunity.map((item) => {
                   const inst = pixelInstalled.find((p) => p.pluginId === item.pluginId);
                   const active = isPixelActive && diy.pixelPetPluginId === item.pluginId;
-                  const cover = item.coverUrl || item.coverDarkUrl || item.coverLightUrl;
+                  const cover = inst?.coverUrl || item.coverUrl || item.coverDarkUrl || item.coverLightUrl;
+                  const broken = Boolean(brokenCoverIds[item.id]);
+                  const bg0 = item.swatches?.[0] || '#121826';
+                  const bg1 = item.swatches?.[2] || '#24314a';
+                  const acc = item.swatches?.[1] || '#38bdf8';
                   return (
                     <article key={item.id} className={`app-item-card${active ? ' is-installed' : ''}`}>
                       <div className="app-card-media">
-                        {cover ? (
+                        {cover && !broken ? (
                           <img
                             src={cover.startsWith('/api/') ? authedUrl(cover) : cover}
                             alt={item.displayName || item.name}
                             className={`app-real-cover${item.coverRendering === 'pixelated' ? ' is-pixelated' : ''}`}
+                            onError={() => setBrokenCoverIds((prev) => ({ ...prev, [item.id]: true }))}
                           />
-                        ) : null}
+                        ) : (
+                          <div
+                            className="cz-swatch-fallback"
+                            style={{ background: `linear-gradient(135deg, ${bg0} 0%, ${bg1} 100%)` }}
+                          >
+                            <div className="cz-swatch-dots">
+                              <span style={{ background: acc }} />
+                              <span style={{ background: item.swatches?.[3] || acc, opacity: 0.7 }} />
+                            </div>
+                            <span className="cz-swatch-label">{item.displayName || item.name}</span>
+                          </div>
+                        )}
                         <div className="app-card-media-badges">
                           <UiBadge variant="compound" prefix="像素" tone="info">
-                            仅 Antigravity
+                            Antigravity
                           </UiBadge>
                           {active && <UiBadge variant="dot" tone="success">使用中</UiBadge>}
                         </div>

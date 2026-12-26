@@ -2224,6 +2224,39 @@ func apiPlatformActive(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(map[string]any{"ok": true, "platform": meta.ID})
 }
 
+func apiPlatformOrder(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Order []string `json:"order"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 32*1024)).Decode(&body); err != nil {
+		http.Error(w, "invalid json", http.StatusBadRequest)
+		return
+	}
+	seen := map[string]bool{}
+	clean := make([]string, 0, len(body.Order))
+	for _, raw := range body.Order {
+		id := strings.ToLower(strings.TrimSpace(raw))
+		if id == "" || seen[id] {
+			continue
+		}
+		meta, ok := findPlatformMeta(id)
+		if !ok {
+			continue
+		}
+		seen[meta.ID] = true
+		clean = append(clean, meta.ID)
+		if len(clean) >= 64 {
+			break
+		}
+	}
+	setMu.Lock()
+	cfg.PlatformOrder = clean
+	setMu.Unlock()
+	saveSettings()
+	w.Header().Set("content-type", "application/json")
+	json.NewEncoder(w).Encode(map[string]any{"ok": true, "order": clean})
+}
+
 func apiPlatformBindKey(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Platform string `json:"platform"`

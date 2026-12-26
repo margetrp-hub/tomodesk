@@ -13,6 +13,7 @@ import {
   subscribeEvents,
   syncWindowTheme,
 } from '@/lib/api';
+import { sortPlatformsByTier } from '@/lib/platformOrder';
 import type {
   AppearanceDensity,
   AppearanceDesign,
@@ -22,6 +23,7 @@ import type {
   AppearancePrefs,
   AppearanceViewMode,
   AppStateResponse,
+  ClientZoneTabId,
   LiveSkinTheme,
   LiveWallpaperState,
   LogLine,
@@ -92,6 +94,12 @@ export interface AppContextValue {
 
   selectedPlatform: string;
   selectPlatform: (id: string) => Promise<void>;
+  clientZoneTab: ClientZoneTabId;
+  setClientZoneTab: (tab: ClientZoneTabId) => void;
+  openClientZone: (platformId: string, zoneTab?: ClientZoneTabId) => void;
+  platformOrder: string[];
+  reorderPlatforms: (nextOrder: string[]) => void;
+  resetPlatformOrder: () => void;
 
   diyItem: string;
   setDiyItem: (item: string) => void;
@@ -178,7 +186,20 @@ export interface AppContextValue {
 }
 
 const STORAGE_SIDE_COLLAPSED = 'ohlao_side_collapsed';
+const STORAGE_PLATFORM_ORDER = 'ohlao_platform_order_v1';
 const STORAGE_APPEARANCE = 'ohlao_ui_appearance_v1';
+
+function readSavedPlatformOrder(): string[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_PLATFORM_ORDER);
+    if (!raw) return [];
+    const arr = JSON.parse(raw);
+    if (!Array.isArray(arr)) return [];
+    return arr.filter((x): x is string => typeof x === 'string' && x.trim().length > 0);
+  } catch {
+    return [];
+  }
+}
 const STORAGE_LIVE_SKIN = 'ohlao_live_skin_v1';
 const STORAGE_LIVE_WP = 'ohlao_live_wp_v1';
 
@@ -371,7 +392,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const [activeTab, setActiveTab] = useState<TopTabId>('main');
   const [usageSubTab, setUsageSubTab] = useState<UsageSubTab>('quota');
-  const [selectedPlatform, setSelectedPlatform] = useState<string>('codex');
+  const [selectedPlatform, setSelectedPlatform] = useState<string>('');
+  const [clientZoneTab, setClientZoneTab] = useState<ClientZoneTabId>('keys');
+  const [platformOrder, setPlatformOrderState] = useState<string[]>(readSavedPlatformOrder);
+  const initialPlatformPickedRef = useRef(false);
   const [appearanceView, setAppearanceViewState] = useState<AppearanceViewMode>('themes');
   const [diyItem, setDiyItemState] = useState<string>('themes');
   const [memorySection, setMemorySection] = useState<MemorySectionId>('graph');
@@ -473,14 +497,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const res = await apiGet<AppStateResponse>('/api/state');
       setState(res);
       setError(null);
+      const serverOrder = Array.isArray(res.platformOrder) ? res.platformOrder : [];
+      const effectiveOrder = serverOrder.length > 0 ? serverOrder : readSavedPlatformOrder();
+      if (serverOrder.length > 0) {
+        setPlatformOrderState(serverOrder);
+        try {
+          localStorage.setItem(STORAGE_PLATFORM_ORDER, JSON.stringify(serverOrder));
+        } catch {
+          // ignore
+        }
+      }
       setSelectedPlatform((prev) => {
         const plats = res.platforms ?? [];
-        const installed = plats.filter((p) => p.installed || p.configured);
-        if (res.activePlatform && plats.some((p) => p.id === res.activePlatform)) {
-          return res.activePlatform;
+        if (plats.length === 0) return prev;
+        const sorted = sortPlatformsByTier(plats, effectiveOrder);
+        if (!initialPlatformPickedRef.current) {
+          initialPlatformPickedRef.current = true;
+          return sorted.primary[0]?.id ?? sorted.all[0]?.id ?? prev;
         }
-        if (prev && installed.some((p) => p.id === prev)) return prev;
-        return installed[0]?.id ?? plats[0]?.id ?? prev;
+        if (prev && plats.some((p) => p.id === prev)) return prev;
+        return sorted.primary[0]?.id ?? sorted.all[0]?.id ?? prev;
       });
       return res;
     } catch (err) {
@@ -495,6 +531,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const selectPlatform = useCallback(
     async (id: string) => {
+      initialPlatformPickedRef.current = true;
       setSelectedPlatform(id);
       try {
         await apiPost('/api/platform/active', { platform: id });
@@ -504,6 +541,45 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     },
     [],
   );
+
+  const openClientZone = useCallback(
+    (platformId: string, zoneTab?: ClientZoneTabId) => {
+      initialPlatformPickedRef.current = true;
+      setSelectedPlatform(platformId);
+      setClientZoneTab(zoneTab ?? 'keys');
+      setActiveTab('main');
+      void apiPost('/api/platform/active', { platform: platformId }).catch(() => {});
+    },
+    [],
+  );
+
+  const reorderPlatforms = useCallback((nextOrder: string[]) => {
+    const seen = new Set<string>();
+    const clean: string[] = [];
+    for (const raw of nextOrder) {
+      const id = raw.trim().toLowerCase();
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      clean.push(id);
+    }
+    setPlatformOrderState(clean);
+    try {
+      localStorage.setItem(STORAGE_PLATFORM_ORDER, JSON.stringify(clean));
+    } catch {
+      // ignore
+    }
+    void apiPost('/api/platform/order', { order: clean }).catch(() => {});
+  }, []);
+
+  const resetPlatformOrder = useCallback(() => {
+    setPlatformOrderState([]);
+    try {
+      localStorage.removeItem(STORAGE_PLATFORM_ORDER);
+    } catch {
+      // ignore
+    }
+    void apiPost('/api/platform/order', { order: [] }).catch(() => {});
+  }, []);
 
   const setSidebarCollapsed = useCallback((collapsed: boolean) => {
     setSidebarCollapsedState(collapsed);
@@ -1090,6 +1166,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       openUsageTab,
       selectedPlatform,
       selectPlatform,
+      clientZoneTab,
+      setClientZoneTab,
+      openClientZone,
+      platformOrder,
+      reorderPlatforms,
+      resetPlatformOrder,
       diyItem,
       setDiyItem,
       openDiyItem,
@@ -1160,8 +1242,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       error,
       refreshState,
       activeTab,
+      usageSubTab,
       selectedPlatform,
       selectPlatform,
+      clientZoneTab,
+      openClientZone,
+      platformOrder,
+      reorderPlatforms,
+      resetPlatformOrder,
       diyItem,
       setDiyItem,
       openDiyItem,

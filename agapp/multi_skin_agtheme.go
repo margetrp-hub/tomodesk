@@ -2758,6 +2758,9 @@ func apiSkinsAGThemeCatalog(w http.ResponseWriter, r *http.Request) {
 	for _, it := range remoteItems {
 		cp := it
 		cp.Installed = instSet[cp.PluginID]
+		if isAllowedAGRemoteCoverURL(cp.CoverURL) {
+			cp.CoverURL = "/api/skins/agtheme/remote-cover?url=" + neturl.QueryEscape(cp.CoverURL)
+		}
 		community = append(community, cp)
 	}
 
@@ -3481,6 +3484,127 @@ func apiSkinsAGThemeAsset(w http.ResponseWriter, r *http.Request) {
 			_, _ = w.Write(data)
 			return
 		}
+	}
+	http.NotFound(w, r)
+}
+
+func isAllowedAGRemoteCoverURL(raw string) bool {
+	u := strings.TrimSpace(raw)
+	if !strings.HasPrefix(u, "https://") {
+		return false
+	}
+	allowedPrefixes := []string{
+		"https://cdn.jsdelivr.net/gh/yuzhiqiang1993/antigravity-themes@",
+		"https://raw.githubusercontent.com/yuzhiqiang1993/antigravity-themes/",
+		"https://raw.githubusercontent.com/itwanger/",
+		"https://craft.nisoogo.cv/",
+		"https://craft.ohlaoai.com/",
+	}
+	for _, p := range allowedPrefixes {
+		if strings.HasPrefix(u, p) {
+			return true
+		}
+	}
+	return false
+}
+
+func remoteCoverFallbackURL(u string) string {
+	const (
+		cdnPrefix = "https://cdn.jsdelivr.net/gh/yuzhiqiang1993/antigravity-themes@main/"
+		rawPrefix = "https://raw.githubusercontent.com/yuzhiqiang1993/antigravity-themes/main/"
+	)
+	if strings.HasPrefix(u, cdnPrefix) {
+		return rawPrefix + strings.TrimPrefix(u, cdnPrefix)
+	}
+	if strings.HasPrefix(u, rawPrefix) {
+		return cdnPrefix + strings.TrimPrefix(u, rawPrefix)
+	}
+	return ""
+}
+
+func detectCoverContentType(rawURL string, data []byte) string {
+	low := strings.ToLower(rawURL)
+	if idx := strings.IndexByte(low, '?'); idx >= 0 {
+		low = low[:idx]
+	}
+	switch {
+	case strings.HasSuffix(low, ".svg"):
+		return "image/svg+xml; charset=utf-8"
+	case strings.HasSuffix(low, ".webp"):
+		return "image/webp"
+	case strings.HasSuffix(low, ".png"):
+		return "image/png"
+	case strings.HasSuffix(low, ".jpg"), strings.HasSuffix(low, ".jpeg"):
+		return "image/jpeg"
+	case strings.HasSuffix(low, ".gif"):
+		return "image/gif"
+	}
+	if len(data) > 0 {
+		trimmed := bytes.TrimSpace(data)
+		if bytes.HasPrefix(trimmed, []byte("<svg")) || bytes.HasPrefix(trimmed, []byte("<?xml")) {
+			return "image/svg+xml; charset=utf-8"
+		}
+		ct := http.DetectContentType(data)
+		if strings.HasPrefix(ct, "image/") {
+			return ct
+		}
+	}
+	return ""
+}
+
+// GET /api/skins/agtheme/remote-cover?url=<whitelisted-https-url>
+// 带磁盘缓存 + jsDelivr/GitHub Raw 自动回退的社区主题/像素宠封面代理，避免国内网络环境直连 CDN 裂图。
+func apiSkinsAGThemeRemoteCover(w http.ResponseWriter, r *http.Request) {
+	rawURL := strings.TrimSpace(r.URL.Query().Get("url"))
+	if !isAllowedAGRemoteCoverURL(rawURL) {
+		http.Error(w, "forbidden cover url", http.StatusBadRequest)
+		return
+	}
+	sum := sha256.Sum256([]byte(rawURL))
+	cacheDir := filepath.Join(appData(), appName, "cover-cache")
+	cacheKey := hex.EncodeToString(sum[:16])
+	cachePath := filepath.Join(cacheDir, cacheKey+".bin")
+	if cached, err := os.ReadFile(cachePath); err == nil && len(cached) > 0 {
+		if ct := detectCoverContentType(rawURL, cached); ct != "" {
+			w.Header().Set("Content-Type", ct)
+			w.Header().Set("X-Content-Type-Options", "nosniff")
+			w.Header().Set("Cache-Control", "private, max-age=86400")
+			_, _ = w.Write(cached)
+			return
+		}
+	}
+
+	candidates := []string{rawURL}
+	if fb := remoteCoverFallbackURL(rawURL); fb != "" {
+		candidates = append(candidates, fb)
+	}
+	client := &http.Client{Timeout: 6 * time.Second}
+	for _, cand := range candidates {
+		req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, cand, nil)
+		if err != nil {
+			continue
+		}
+		req.Header.Set("User-Agent", appName+"/"+version)
+		resp, err := client.Do(req)
+		if err != nil {
+			continue
+		}
+		data, rerr := io.ReadAll(io.LimitReader(resp.Body, 4*1024*1024))
+		resp.Body.Close()
+		if rerr != nil || resp.StatusCode != http.StatusOK || len(data) == 0 {
+			continue
+		}
+		ct := detectCoverContentType(cand, data)
+		if ct == "" {
+			continue
+		}
+		_ = os.MkdirAll(cacheDir, 0o700)
+		_ = os.WriteFile(cachePath, data, 0o600)
+		w.Header().Set("Content-Type", ct)
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Cache-Control", "private, max-age=86400")
+		_, _ = w.Write(data)
+		return
 	}
 	http.NotFound(w, r)
 }

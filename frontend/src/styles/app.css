@@ -180,6 +180,72 @@ body,
 .ohlao-dot.err { background: var(--ui-danger); }
 .ohlao-dot.info { background: var(--ui-info); }
 
+.ohlao-cmd-trigger {
+  flex: 1;
+  max-width: 440px;
+  min-width: 180px;
+  height: 34px;
+  padding: 0 10px 0 12px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--ui-border) 88%, transparent);
+  background: var(--ui-soft);
+  color: var(--ui-muted);
+  font-family: inherit;
+  font-size: 12.5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.ohlao-cmd-trigger:hover {
+  background: var(--ui-surface);
+  border-color: var(--ui-border);
+  color: var(--ui-text);
+}
+
+.ohlao-cmd-placeholder {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ohlao-kbd {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-surface);
+  color: var(--ui-muted);
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.ohlao-shell-split {
+  flex: 1;
+  min-height: 0;
+}
+
+.ohlao-shell-content {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* Remove extra outer split padding when child pages live inside the unified Scheme A shell */
+.ohlao-shell-content > .ohlao-split {
+  padding: 0;
+  gap: 0;
+}
+
 /* 7-Tab Centered Navigation with Spring Sliding Indicator */
 .ohlao-nav-tabs {
   position: relative;

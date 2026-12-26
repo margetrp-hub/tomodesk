@@ -10,6 +10,7 @@ import { observeScrollPause } from '@ai-design-system/effects';
 import { AppProvider, useApp } from '@/store/AppContext';
 import type { AppearancePrefs, TopTabId } from '@/types/ohlao';
 import { TitleBar } from '@/components/TitleBar';
+import { MainRailSidebar } from '@/components/MainRailSidebar';
 import { StatusBar } from '@/components/StatusBar';
 import { ToastHost } from '@/components/ToastHost';
 import { FloatingMascot } from '@/components/FloatingMascot';
@@ -124,11 +125,16 @@ function ShellView() {
         <TitleBar />
 
         <div ref={mainStageRef} className="ohlao-main-stage">
-          {activeTab === 'main' && <WorkbenchPage />}
-          {activeTab === 'usage' && <UsageQuotaPage />}
-          {activeTab === 'plugins' && <PluginsPage />}
-          {activeTab === 'memory' && <MemoryPage />}
-          {activeTab === 'enhance' && <AppearancePage />}
+          <div className="ohlao-split ohlao-shell-split">
+            <MainRailSidebar />
+            <div className="ohlao-shell-content">
+              {activeTab === 'main' && <WorkbenchPage />}
+              {activeTab === 'usage' && <UsageQuotaPage />}
+              {activeTab === 'plugins' && <PluginsPage />}
+              {activeTab === 'memory' && <MemoryPage />}
+              {activeTab === 'enhance' && <AppearancePage />}
+            </div>
+          </div>
         </div>
 
         <div className="ohlao-compact-dock">

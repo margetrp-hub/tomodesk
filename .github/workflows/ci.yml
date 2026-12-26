@@ -31,7 +31,7 @@ jobs:
         working-directory: agapp
         run: |
           go vet ./...
-          go test -race -count=1 -timeout=120s -run "TestDualEdition|TestV35|TestV34|TestPetMascotPack|TestServeUI" .
+          go test -race -count=1 -timeout=120s -run "TestV36|TestDualEdition|TestV35|TestV34|TestPetMascotPack|TestServeUI" .
 
       - name: Cross-Compile Verification (Windows & macOS)
         working-directory: agapp

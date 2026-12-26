@@ -58,6 +58,7 @@ func registerGatewayPlatformRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/platform/test", apiPlatformTest)
 	mux.HandleFunc("/api/platform/bind-key", apiPlatformBindKey)
 	mux.HandleFunc("/api/platform/active", apiPlatformActive)
+	mux.HandleFunc("/api/platform/order", apiPlatformOrder)
 	mux.HandleFunc("/api/platform/proto", apiPlatformProto)
 	mux.HandleFunc("/api/platform/models", apiPlatformModels)
 	mux.HandleFunc("/api/platform/model-config", apiPlatformModelConfig)

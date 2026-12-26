@@ -892,19 +892,31 @@ export function PluginsPage() {
   }, [servers]);
 
   return (
-    <div className="ohlao-split">
-      <CollapsibleSidebar
-        title="插件中心"
-        countLabel="4 类"
-        collapsed={sidebarCollapsed}
-        onToggleCollapse={toggleSidebarCollapsed}
-        items={sidebarItems}
-        activeId={pluginSection}
-        onSelect={(id) => setPluginSection(id as PluginSectionId)}
-        ariaLabel="插件中心导航"
-      />
-
-      <main className="ohlao-inset-pane" aria-label="插件中心工作区">
+    <main className="ohlao-inset-pane" aria-label="插件库与开放工坊">
+      <div className="hub-topbar">
+        <div className="hub-topbar-title">
+          <Blocks size={16} strokeWidth={1.9} />
+          <span>插件库 & 开放工坊</span>
+        </div>
+        <div className="hub-seg-nav" role="tablist" aria-label="插件库导航">
+          {sidebarItems.map((item) => {
+            const active = pluginSection === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                className={`hub-seg-btn${active ? ' active' : ''}`}
+                onClick={() => setPluginSection(item.id as PluginSectionId)}
+              >
+                {item.icon}
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
         {/* Section 1: MCP Servers — Clean 2-page split: 已安装 | MCP 市场 */}
         {pluginSection === 'mcp' && (
           <>
@@ -2222,7 +2234,6 @@ export function PluginsPage() {
             </details>
           </>
         )}
-      </main>
-    </div>
+    </main>
   );
 }

@@ -1,22 +1,30 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Blocks,
+  Brain,
   Cloud,
+  Download,
   ExternalLink,
   FolderOpen,
   Gauge,
+  KeyRound,
   Play,
   Plus,
-  RefreshCw,
   Search,
+  Sparkles,
   Wrench,
   Zap,
 } from 'lucide-react';
 import { UiButton, UiEmptyState } from '@ai-design-system/react/core';
-import { CollapsibleSidebar, type SidebarNavItem } from '@/components/CollapsibleSidebar';
 import { PlatformLogo } from '@/components/PlatformLogo';
-import { apiGet, apiPost, cleanHost } from '@/lib/api';
+import { ClientZonePluginsTab } from '@/components/zone/ClientZonePluginsTab';
+import { ClientZoneMemoryTab } from '@/components/zone/ClientZoneMemoryTab';
+import { ClientZoneCustomizeTab } from '@/components/zone/ClientZoneCustomizeTab';
+import { apiGet, apiPost, cleanHost, openExternalUrl } from '@/lib/api';
+import { getAvailableZoneTabs, getClientCapabilities, sortPlatformsByTier } from '@/lib/platformOrder';
 import { useApp } from '@/store/AppContext';
-import type { BillingResponse, KeyEntry, PlatformInfo } from '@/types/ohlao';
+import type { BillingResponse, ClientZoneTabId, KeyEntry, PlatformInfo } from '@/types/ohlao';
+import '@/components/zone/ClientZone.css';
 import './WorkbenchPage.css';
 
 const OFFICIAL_MULTI_PLATFORMS = new Set(['antigravity', 'codex', 'claude', 'gemini']);
@@ -75,9 +83,9 @@ export function WorkbenchPage() {
   const {
     state,
     selectedPlatform,
-    selectPlatform,
-    sidebarCollapsed,
-    toggleSidebarCollapsed,
+    clientZoneTab,
+    setClientZoneTab,
+    platformOrder,
     refreshState,
     openCcsKeyModal,
     openCloudAccountModal,
@@ -132,15 +140,40 @@ export function WorkbenchPage() {
     [state?.keys, hiddenKeyIds],
   );
 
+  const sortedPlatforms = useMemo(
+    () => sortPlatformsByTier(state?.platforms ?? [], platformOrder),
+    [state?.platforms, platformOrder],
+  );
+
   const installedPlats = useMemo(
     () => (state?.platforms ?? []).filter((p) => p.installed || p.configured),
     [state?.platforms],
   );
 
   const activePlat = useMemo(
-    () => installedPlats.find((p) => p.id === selectedPlatform) ?? installedPlats[0] ?? null,
-    [installedPlats, selectedPlatform],
+    () =>
+      sortedPlatforms.all.find((p) => p.id === selectedPlatform) ??
+      sortedPlatforms.primary[0] ??
+      sortedPlatforms.all[0] ??
+      null,
+    [sortedPlatforms, selectedPlatform],
   );
+
+  const activeCaps = useMemo(
+    () => getClientCapabilities(activePlat?.id ?? ''),
+    [activePlat?.id],
+  );
+
+  const availableZoneTabs = useMemo(
+    () => getAvailableZoneTabs(activeCaps),
+    [activeCaps],
+  );
+
+  useEffect(() => {
+    if (!availableZoneTabs.some((t) => t.id === clientZoneTab)) {
+      setClientZoneTab('keys');
+    }
+  }, [availableZoneTabs, clientZoneTab, setClientZoneTab]);
 
   const matchedSyncCount = useMemo(() => {
     let count = 0;
@@ -151,36 +184,6 @@ export function WorkbenchPage() {
     }
     return count;
   }, [installedPlats, keys]);
-
-  // Quiet neutral sidebar items (zero nagging copy)
-  const sidebarItems: SidebarNavItem[] = useMemo(
-    () =>
-      installedPlats.map((p) => {
-        const isOff = p.mode === 'official';
-        const isConn = Boolean(p.configured && !isOff);
-        const m = matchKeyForPlat(p, keys);
-        let sub = '未配置';
-        let dotTone: SidebarNavItem['dotTone'] = '';
-        if (isOff) {
-          sub = '官方模式';
-          dotTone = '';
-        } else if (m.conflict) {
-          sub = '分组不匹配';
-          dotTone = 'warn';
-        } else if (isConn) {
-          sub = p.defaultModel ? `已接入 · ${p.defaultModel}` : '已接入';
-          dotTone = 'ok';
-        }
-        return {
-          id: p.id,
-          label: p.name,
-          icon: <PlatformLogo id={p.id} size={28} />,
-          sub,
-          dotTone,
-        };
-      }),
-    [installedPlats, keys],
-  );
 
   const handleSyncInstalled = async () => {
     if (syncingAll) return;
@@ -450,66 +453,15 @@ export function WorkbenchPage() {
   const isAG = activePlat?.id === 'antigravity';
   const hasLegacyTheme = Boolean(state?.theme || state?.themeDone);
 
-  return (
-    <div className="ohlao-split">
-      <CollapsibleSidebar
-        title="已安装"
-        countLabel={`${installedPlats.length} 款`}
-        collapsed={sidebarCollapsed}
-        onToggleCollapse={toggleSidebarCollapsed}
-        items={sidebarItems}
-        activeId={activePlat?.id ?? ''}
-        onSelect={(id) => void selectPlatform(id)}
-        ariaLabel="本机已安装客户端"
-        headerActions={
-          <button
-            type="button"
-            className="ohlao-icon-btn"
-            style={{ width: 28, height: 28 }}
-            title="重新检测已安装软件"
-            aria-label="刷新已安装软件"
-            onClick={() => void refreshState()}
-          >
-            <RefreshCw size={13} strokeWidth={1.9} />
-          </button>
-        }
-        footer={
-          <>
-            <UiButton
-              variant="outline"
-              size="sm"
-              block={!sidebarCollapsed}
-              title="安装更多 AI 软件或查看手机端连接方式"
-              onClick={() => setInstallAppsOpen(true)}
-            >
-              <Plus size={13} />
-              {!sidebarCollapsed && <span>安装更多软件</span>}
-            </UiButton>
-            <UiButton
-              variant="outline"
-              size="sm"
-              block={!sidebarCollapsed}
-              loading={syncingAll}
-              title="按 sub2api 分组隔离一键同步已匹配端"
-              onClick={() => void handleSyncInstalled()}
-            >
-              <Zap size={13} />
-              {!sidebarCollapsed && (
-                <span>{matchedSyncCount > 0 ? `一键同步 (${matchedSyncCount})` : '一键同步'}</span>
-              )}
-            </UiButton>
-          </>
-        }
-        emptyState={
-          <UiEmptyState title="暂无已安装客户端">
-            <UiButton variant="primary" size="sm" onClick={() => setInstallAppsOpen(true)}>
-              安装软件
-            </UiButton>
-          </UiEmptyState>
-        }
-      />
+  const ZONE_TAB_ICON: Record<ClientZoneTabId, typeof KeyRound> = {
+    keys: KeyRound,
+    plugins: Blocks,
+    memory: Brain,
+    customize: Sparkles,
+  };
 
-      <main className="ohlao-inset-pane" aria-label="API KEY 配置">
+  return (
+    <main className="ohlao-inset-pane" aria-label={activePlat ? `${activePlat.name} 专区` : '工具专区'}>
         {!activePlat ? (
           <UiEmptyState title="未检测到已安装客户端">
             <UiButton variant="primary" size="sm" onClick={() => setInstallAppsOpen(true)}>
@@ -518,22 +470,29 @@ export function WorkbenchPage() {
           </UiEmptyState>
         ) : (
           <>
-            {/* Single-line clean platform header */}
+            {/* Single-line clean Client Zone header */}
             <div className="wb-plat-head">
               <div className="wb-plat-title-group">
-                <PlatformLogo id={activePlat.id} size={28} />
+                <PlatformLogo id={activePlat.id} size={30} />
                 <h2 className="wb-plat-title">{activePlat.name}</h2>
                 <span className={`wb-plat-status${platStatus.tone ? ` ${platStatus.tone}` : ''}`}>
                   <span className={`ohlao-dot${platStatus.tone ? ` ${platStatus.tone}` : ''}`} />
-                  <span>{platStatus.text}</span>
+                  <span>{!activePlat.installed && !activePlat.configured ? '未安装' : platStatus.text}</span>
                 </span>
               </div>
               <div className="wb-plat-actions">
-                {activePlat.installed && activePlat.id !== 'antigravity' && (
-                  <UiButton variant="outline" size="sm" onClick={() => void handleLaunchClient(activePlat)}>
-                    <ExternalLink size={13} />
-                    <span>打开软件</span>
+                {!activePlat.installed ? (
+                  <UiButton variant="primary" size="sm" onClick={() => setInstallAppsOpen(true)}>
+                    <Download size={13} />
+                    <span>一键安装</span>
                   </UiButton>
+                ) : (
+                  activePlat.id !== 'antigravity' && (
+                    <UiButton variant="outline" size="sm" onClick={() => void handleLaunchClient(activePlat)}>
+                      <ExternalLink size={13} />
+                      <span>打开软件</span>
+                    </UiButton>
+                  )
                 )}
                 <UiButton
                   variant="outline"
@@ -555,6 +514,80 @@ export function WorkbenchPage() {
               </div>
             </div>
 
+            {/* Client Zone Horizontal Sub-Tabs (strictly showing capabilities this tool supports) */}
+            {availableZoneTabs.length > 1 && (
+              <div className="cz-zone-tabs" role="tablist" aria-label={`${activePlat.name} 专区导航`}>
+                {availableZoneTabs.map(({ id, label }) => {
+                  const Icon = ZONE_TAB_ICON[id];
+                  const active = clientZoneTab === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      className={`cz-zone-tab${active ? ' active' : ''}`}
+                      onClick={() => setClientZoneTab(id)}
+                    >
+                      <Icon size={13} strokeWidth={1.9} />
+                      <span>{label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Uninstalled quick setup banner when browsing an uninstalled tool */}
+            {!activePlat.installed && !activePlat.configured && (
+              <div className="cz-uninstalled-banner">
+                <div className="cz-card-bar-meta">
+                  <div className="cz-card-bar-title">
+                    <span>本机尚未安装 {activePlat.name}</span>
+                  </div>
+                  <div className="cz-card-bar-sub">
+                    {activePlat.installHint || activePlat.shortDesc || '可通过引导向导一键安装，或提前在此预设凭证与规则。'}
+                  </div>
+                </div>
+                <div className="cz-btn-row">
+                  <UiButton variant="primary" size="sm" onClick={() => setInstallAppsOpen(true)}>
+                    <Download size={13} />
+                    <span>打开安装向导</span>
+                  </UiButton>
+                  {activePlat.officialUrl && (
+                    <UiButton
+                      variant="outline"
+                      size="sm"
+                      onClick={() => openExternalUrl(activePlat.officialUrl!)}
+                    >
+                      <ExternalLink size={13} />
+                      <span>访问官网</span>
+                    </UiButton>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {clientZoneTab === 'plugins' && (
+              <ClientZonePluginsTab
+                platform={activePlat}
+                mcpClientId={activeCaps.mcpClientId}
+                guardClientId={activeCaps.guardClientId}
+              />
+            )}
+
+            {clientZoneTab === 'memory' && activeCaps.memoryClientId && (
+              <ClientZoneMemoryTab
+                platform={activePlat}
+                memoryClientId={activeCaps.memoryClientId}
+              />
+            )}
+
+            {clientZoneTab === 'customize' && (
+              <ClientZoneCustomizeTab platform={activePlat} caps={activeCaps} />
+            )}
+
+            {clientZoneTab === 'keys' && (
+              <>
             {/* Single-line minimal toolbar */}
             <div className="wb-toolbar">
               <div className="wb-toolbar-left">
@@ -591,6 +624,16 @@ export function WorkbenchPage() {
               </div>
 
               <div className="wb-toolbar-right">
+                <button
+                  type="button"
+                  className="wb-link-btn"
+                  disabled={syncingAll}
+                  title="按分组隔离一键同步所有已安装工具"
+                  onClick={() => void handleSyncInstalled()}
+                >
+                  <Zap size={13} />
+                  <span>{matchedSyncCount > 0 ? `同步多端 (${matchedSyncCount})` : '同步多端'}</span>
+                </button>
                 <button
                   type="button"
                   className="wb-link-btn"
@@ -972,9 +1015,10 @@ export function WorkbenchPage() {
                 </details>
               </div>
             )}
+              </>
+            )}
           </>
         )}
-      </main>
-    </div>
+    </main>
   );
 }

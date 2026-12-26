@@ -854,37 +854,47 @@ export function MemoryPage() {
   }, [inspectViewMode, inspectData?.userContent, inspectData?.syncedBlock, inspectDraft]);
 
   return (
-    <div className="ohlao-split">
-      <CollapsibleSidebar
-        title="记忆与图谱"
-        countLabel="4"
-        collapsed={sidebarCollapsed}
-        onToggleCollapse={toggleSidebarCollapsed}
-        items={sidebarItems}
-        activeId={activeSection}
-        onSelect={(id) => setSection(id as MemorySectionId)}
-        ariaLabel="记忆与图谱导航"
-        footer={
-          <UiButton
-            variant="ghost"
-            size="sm"
-            block={!sidebarCollapsed}
-            title="全端缓存与过期备份清理已统一收口至「设置 → 环境与维护」"
-            onClick={() => openSettingsModal('env')}
-          >
-            <HeartPulse size={13} strokeWidth={1.9} />
-            {!sidebarCollapsed && (
-              <span>{totalHealthBytes > 0 ? `缓存清理 (${fmtBytes(totalHealthBytes)})` : '环境缓存清理'}</span>
-            )}
-          </UiButton>
-        }
-      />
-
-      <main
-        className="ohlao-inset-pane"
-        style={activeSection === 'graph' ? { padding: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' } : undefined}
-        aria-label="记忆与图谱内容"
+    <main
+      className="ohlao-inset-pane"
+      style={activeSection === 'graph' ? { padding: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' } : undefined}
+      aria-label="跨端记忆与图谱内容"
+    >
+      <div
+        className="hub-topbar"
+        style={activeSection === 'graph' ? { padding: '12px 16px', marginBottom: 0 } : undefined}
       >
+        <div className="hub-topbar-title">
+          <Brain size={16} strokeWidth={1.9} />
+          <span>跨端记忆与图谱</span>
+        </div>
+        <div className="hub-seg-nav" role="tablist" aria-label="记忆与图谱导航">
+          {sidebarItems.map((item) => {
+            const active = activeSection === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                className={`hub-seg-btn${active ? ' active' : ''}`}
+                onClick={() => setSection(item.id as MemorySectionId)}
+              >
+                {item.icon}
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+        <UiButton
+          variant="ghost"
+          size="sm"
+          title="全端缓存与过期备份清理已统一收口至「设置 → 环境与维护」"
+          onClick={() => openSettingsModal('env')}
+        >
+          <HeartPulse size={13} strokeWidth={1.9} />
+          <span>{totalHealthBytes > 0 ? `缓存清理 (${fmtBytes(totalHealthBytes)})` : '环境缓存清理'}</span>
+        </UiButton>
+      </div>
         {/* Section 0: Interactive Obsidian-Style Knowledge Graph */}
         {activeSection === 'graph' && <KnowledgeGraphPage />}
 
@@ -1714,7 +1724,6 @@ export function MemoryPage() {
             )}
           </>
         )}
-      </main>
-    </div>
+    </main>
   );
 }

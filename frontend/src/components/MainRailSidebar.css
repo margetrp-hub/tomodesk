@@ -1,0 +1,195 @@
+/* Scheme A Permanent Dual-Section Left Rail (Tools + Global Hub) */
+
+.rail-shell {
+  width: 232px;
+  gap: 6px;
+}
+
+.rail-shell.is-collapsed {
+  width: 58px;
+}
+
+.rail-head-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.rail-tools-scroll {
+  flex: 1;
+  min-height: 0;
+  gap: 2px;
+}
+
+.rail-tool-wrap {
+  position: relative;
+  border-radius: 10px;
+}
+
+.rail-tool-wrap.is-dragging {
+  opacity: 0.42;
+}
+
+.rail-tool-wrap.drop-before::before,
+.rail-tool-wrap.drop-after::after {
+  content: '';
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--ui-accent);
+  pointer-events: none;
+  z-index: 5;
+}
+
+.rail-tool-wrap.drop-before::before {
+  top: -2px;
+}
+
+.rail-tool-wrap.drop-after::after {
+  bottom: -2px;
+}
+
+.rail-tool-item {
+  min-height: 40px;
+  padding: 5px 8px 5px 4px;
+  gap: 7px;
+}
+
+.rail-shell.is-collapsed .rail-tool-item {
+  padding: 6px;
+  gap: 0;
+}
+
+.rail-drag-grip {
+  width: 14px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ui-muted);
+  opacity: 0;
+  cursor: grab;
+  flex-shrink: 0;
+  transition: opacity 140ms ease, color 140ms ease;
+}
+
+.rail-tool-wrap:hover .rail-drag-grip,
+.rail-tool-item.active .rail-drag-grip {
+  opacity: 0.65;
+}
+
+.rail-drag-grip:hover {
+  opacity: 1;
+  color: var(--ui-text);
+}
+
+.rail-tool-item.is-uninstalled .ohlao-side-ico {
+  opacity: 0.56;
+  filter: grayscale(0.45);
+}
+
+.rail-tool-item.is-uninstalled .ohlao-side-name {
+  color: var(--ui-muted);
+  font-weight: 500;
+}
+
+.rail-uninstalled-box {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed color-mix(in srgb, var(--ui-border) 75%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rail-uninstalled-toggle {
+  width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ui-muted);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.rail-uninstalled-toggle:hover {
+  background: var(--ui-soft);
+  color: var(--ui-text);
+}
+
+.rail-uninstalled-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rail-install-more-btn {
+  margin-top: 6px;
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: 1px dashed var(--ui-border);
+  background: transparent;
+  color: var(--ui-muted);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.rail-install-more-btn:hover {
+  background: var(--ui-soft);
+  color: var(--ui-text);
+  border-color: color-mix(in srgb, var(--ui-accent) 45%, var(--ui-border));
+}
+
+/* Global Hub Bottom Section */
+.rail-hub-section {
+  flex-shrink: 0;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--ui-border) 82%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.rail-hub-label {
+  padding: 0 8px 3px;
+}
+
+.rail-hub-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rail-shell.is-collapsed .rail-hub-list {
+  align-items: center;
+}
+
+.rail-hub-item {
+  min-height: 38px;
+  padding: 5px 8px;
+}
+
+.rail-hub-ico {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+}

@@ -156,6 +156,7 @@ type settings struct {
 	PlatformModels map[string]string `json:"platformModels,omitempty"`
 	ClaudeSlots            map[string]string `json:"claudeSlots,omitempty"`
 	ActivePlatform         string            `json:"activePlatform,omitempty"`
+	PlatformOrder          []string          `json:"platformOrder,omitempty"`
 	ActiveOfficialAccounts map[string]string `json:"activeOfficialAccounts,omitempty"`
 	ExtraSessionDirs       []string          `json:"extraSessionDirs,omitempty"`
 	KnowledgeVaults        []string          `json:"knowledgeVaults,omitempty"`
@@ -224,7 +225,8 @@ func withSecurity(hostAddr string, next http.Handler) http.Handler {
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			switch r.URL.Path {
 			case "/api/state", "/api/billing", "/api/events", "/api/deeplink/pending", "/api/doctor", "/api/doctor/heal/preview", "/api/profiles", "/api/tray/summary", "/api/insights", "/api/insights/handoff", "/api/insights/session", "/api/insights/export-md", "/api/app/update",
-				"/api/hooks/state", "/api/skins/state", "/api/skins/wallpaper-preview", "/api/skins/splash-videos", "/api/skins/splash-video", "/api/skins/agtheme/catalog", "/api/skins/agtheme/export", "/api/skins/agtheme/asset", "/api/workshop/items", "/api/cockpit/overview",
+				"/api/hooks/state", "/api/skins/state", "/api/skins/wallpaper-preview", "/api/skins/splash-videos", "/api/skins/splash-video", "/api/skins/agtheme/catalog", "/api/skins/agtheme/export", "/api/skins/agtheme/asset", "/api/skins/agtheme/remote-cover", "/api/workshop/items", "/api/cockpit/overview",
+				"/api/codex/pets", "/api/codex/pets/sprite",
 				"/api/account/state", "/api/account/groups", "/api/account/keys", "/api/official-accounts", "/api/mcp/state", "/api/mcp/discover", "/api/skills/discover",
 				"/api/memory/rules", "/api/memory/rules/read", "/api/memory/mcp-status", "/api/memory/graph", "/api/memory/native", "/api/memory/native/read", "/api/memory/health", "/api/guard/state",
 				"/api/knowledge/graph", "/api/knowledge/node",
@@ -247,7 +249,7 @@ func withSecurity(hostAddr string, next http.Handler) http.Handler {
 				}
 			}
 			tok := r.Header.Get("X-AG-Token")
-			if tok == "" && (r.URL.Path == "/api/events" || r.URL.Path == "/api/pet/events" || r.URL.Path == "/api/pet/video" || r.URL.Path == "/api/skins/wallpaper-preview" || r.URL.Path == "/api/skins/splash-video" || r.URL.Path == "/api/skins/agtheme/export" || r.URL.Path == "/api/skins/agtheme/asset" || r.URL.Path == "/api/skins/template/preview-svg") {
+			if tok == "" && (r.URL.Path == "/api/events" || r.URL.Path == "/api/pet/events" || r.URL.Path == "/api/pet/video" || r.URL.Path == "/api/skins/wallpaper-preview" || r.URL.Path == "/api/skins/splash-video" || r.URL.Path == "/api/skins/agtheme/export" || r.URL.Path == "/api/skins/agtheme/asset" || r.URL.Path == "/api/skins/agtheme/remote-cover" || r.URL.Path == "/api/skins/template/preview-svg" || r.URL.Path == "/api/codex/pets/sprite") {
 				tok = r.URL.Query().Get("token")
 			}
 			if subtle.ConstantTimeCompare([]byte(tok), []byte(sessionToken)) != 1 {
@@ -528,6 +530,12 @@ func buildMux() *http.ServeMux {
 	mux.HandleFunc("/api/skins/upload-media", apiSkinsUploadMedia)
 	mux.HandleFunc("/api/skins/agtheme/catalog", apiSkinsAGThemeCatalog)
 	mux.HandleFunc("/api/skins/agtheme/asset", apiSkinsAGThemeAsset)
+	mux.HandleFunc("/api/skins/agtheme/remote-cover", apiSkinsAGThemeRemoteCover)
+	mux.HandleFunc("/api/codex/pets", apiCodexPetsList)
+	mux.HandleFunc("/api/codex/pets/sprite", apiCodexPetsSprite)
+	mux.HandleFunc("/api/codex/pets/import", apiCodexPetsImport)
+	mux.HandleFunc("/api/codex/pets/delete", apiCodexPetsDelete)
+	mux.HandleFunc("/api/codex/pets/open-dir", apiCodexPetsOpenDir)
 	mux.HandleFunc("/api/skins/agtheme/import", apiSkinsAGThemeImport)
 	mux.HandleFunc("/api/skins/agtheme/install-remote", apiSkinsAGThemeInstallRemote)
 	mux.HandleFunc("/api/skins/agtheme/sync-palette", apiSkinsAGThemeSyncPalette)
@@ -834,6 +842,7 @@ func apiState(w http.ResponseWriter, r *http.Request) {
 		"accountGroups":    cachedAccountGroupsSnapshot(),
 		"officialAccounts": officialAccts,
 		"officialLive":     officialLive,
+		"platformOrder":    append([]string{}, c.PlatformOrder...),
 		"pinnedEndpoint":   c.PinnedEndpoint,
 		"pinnedRegister": c.PinnedRegister,
 		"mode":           activeMode(),
@@ -3145,6 +3154,9 @@ func cloneSettingsLocked() settings {
 	}
 	if cfg.CustomSites != nil {
 		c.CustomSites = append([]string{}, cfg.CustomSites...)
+	}
+	if cfg.PlatformOrder != nil {
+		c.PlatformOrder = append([]string{}, cfg.PlatformOrder...)
 	}
 	c.PlatformKeys = cloneStringMap(cfg.PlatformKeys)
 	c.PlatformModes = cloneStringMap(cfg.PlatformModes)

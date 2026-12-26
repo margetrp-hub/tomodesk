@@ -9,7 +9,7 @@ export function UsageQuotaPage() {
   const { usageSubTab, setUsageSubTab } = useApp();
 
   return (
-    <div className="uq-shell">
+    <main className="ohlao-inset-pane uq-shell" style={{ padding: 0, overflow: 'hidden' }} aria-label="用量与额度">
       <div className="uq-subbar">
         <div className="uq-subbar-left">
           <h2 className="uq-title">用量与额度</h2>
@@ -41,6 +41,6 @@ export function UsageQuotaPage() {
       <div className="uq-body">
         {usageSubTab === 'quota' ? <QuotaBoardPage embedded /> : <InsightsPage />}
       </div>
-    </div>
+    </main>
   );
 }

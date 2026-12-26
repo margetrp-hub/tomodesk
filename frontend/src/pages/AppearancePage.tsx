@@ -725,33 +725,41 @@ export function AppearancePage() {
   ];
 
   return (
-    <div className="ohlao-split">
-      <CollapsibleSidebar
-        title="外观"
-        countLabel={`${APPEARANCE_MODULES.length} 模块`}
-        collapsed={sidebarCollapsed}
-        onToggleCollapse={toggleSidebarCollapsed}
-        items={navItems}
-        activeId={activeModule.id}
-        onSelect={setDiyItem}
-        ariaLabel="外观模块化导航"
-        footer={
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <UiButton
-              variant="primary"
-              size="sm"
-              block={!sidebarCollapsed}
-              title="将主题、壁纸、桌宠、字体、开屏或终端配置上传至创意工坊"
-              onClick={() => setWorkshopPublishOpen(true)}
-            >
-              <Upload size={13} strokeWidth={1.9} />
-              {!sidebarCollapsed && <span>上传投稿至工坊</span>}
-            </UiButton>
-          </div>
-        }
-      />
-
-      <main className="ohlao-inset-pane" aria-label={activeModule.label}>
+    <main className="ohlao-inset-pane" aria-label={activeModule.label}>
+      <div className="hub-topbar">
+        <div className="hub-topbar-title">
+          <Sparkles size={16} strokeWidth={1.9} />
+          <span>全桌面桌宠 & 全局外观</span>
+        </div>
+        <div className="hub-seg-nav" role="tablist" aria-label="全局外观导航">
+          {APPEARANCE_MODULES.filter((m) => m.group === '全端通用').map((m) => {
+            const Icon = m.icon;
+            const active = activeModule.id === m.id;
+            return (
+              <button
+                key={m.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                className={`hub-seg-btn${active ? ' active' : ''}`}
+                onClick={() => setDiyItem(m.id)}
+              >
+                <Icon size={13} strokeWidth={1.9} />
+                <span>{m.id === 'pet' ? '全桌面桌宠' : m.label}</span>
+              </button>
+            );
+          })}
+        </div>
+        <UiButton
+          variant="primary"
+          size="sm"
+          title="将主题、壁纸、桌宠、字体、开屏或终端配置上传至创意工坊"
+          onClick={() => setWorkshopPublishOpen(true)}
+        >
+          <Upload size={13} strokeWidth={1.9} />
+          <span>上传投稿至工坊</span>
+        </UiButton>
+      </div>
         <div className="diy-stage-head">
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minWidth: 0, flexWrap: 'wrap' }}>
             <h2 className="diy-stage-title">
@@ -1268,7 +1276,6 @@ export function AppearancePage() {
           {/* Module 7 (终端专属): CLI · 状态栏与提示符 */}
           {activeModule.id === 'cli-hud' && <StatuslineSoundPanel mode="cli" />}
         </div>
-      </main>
-    </div>
+    </main>
   );
 }

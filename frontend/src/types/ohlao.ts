@@ -1,6 +1,7 @@
 // Core TypeScript contracts mirroring OHLAO Assistant Go backend APIs
 
 export type TopTabId = 'main' | 'usage' | 'plugins' | 'memory' | 'enhance';
+export type ClientZoneTabId = 'keys' | 'plugins' | 'memory' | 'customize';
 export type UsageSubTab = 'quota' | 'insights';
 export type AppearanceViewMode = 'themes' | 'diy';
 export type PluginSectionId = 'mcp' | 'skills' | 'plugins' | 'guard';
@@ -312,6 +313,7 @@ export interface AppStateResponse {
   currentId?: string;
   keys: KeyEntry[];
   activePlatform?: string;
+  platformOrder?: string[];
   mode?: 'gateway' | 'official' | string;
   installDir?: string;
   downloadUrl?: string;
@@ -904,6 +906,32 @@ export interface LiveWallpaperState {
   opacity: number;
   fit: string;
   label?: string;
+}
+
+export interface CodexPetItem {
+  id: string;
+  dirName: string;
+  displayName: string;
+  description?: string;
+  spriteVersionNumber: number;
+  spritesheetPath: string;
+  spriteUrl: string;
+  frameWidth: number;
+  frameHeight: number;
+  cols: number;
+  rows: number;
+  bytes: number;
+  rootDir: string;
+}
+
+export interface CodexPetsResponse {
+  ok?: boolean;
+  petsDir?: string;
+  scannedDirs?: string[];
+  installed?: CodexPetItem[];
+  hatchCmd?: string;
+  spec?: string;
+  error?: string;
 }
 
 export interface UpdateCheckResult {
