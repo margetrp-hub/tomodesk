@@ -47,16 +47,18 @@ func shimBytes() []byte {
 var version = defaultVersion
 
 type keyEntry struct {
-	ID            string            `json:"id"`
-	Key           string            `json:"key"`
-	Label         string            `json:"label"`
-	GroupPlatform string            `json:"groupPlatform,omitempty"`
-	GroupName     string            `json:"groupName,omitempty"`
-	BaseURL       string            `json:"baseUrl,omitempty"`
-	Model         string            `json:"model,omitempty"`
-	Protocol      string            `json:"protocol,omitempty"`
-	ClaudeSlots   map[string]string `json:"claudeSlots,omitempty"`
-	Note          string            `json:"note,omitempty"`
+	ID                string            `json:"id"`
+	Key               string            `json:"key"`
+	Label             string            `json:"label"`
+	GroupPlatform     string            `json:"groupPlatform,omitempty"`
+	GroupName         string            `json:"groupName,omitempty"`
+	BaseURL           string            `json:"baseUrl,omitempty"`
+	Model             string            `json:"model,omitempty"`
+	Protocol          string            `json:"protocol,omitempty"`
+	ClaudeSlots       map[string]string `json:"claudeSlots,omitempty"`
+	Note              string            `json:"note,omitempty"`
+	NominalMultiplier float64           `json:"nominalMultiplier,omitempty"`
+	QuotaCNYRate      float64           `json:"quotaCnyRate,omitempty"`
 }
 
 func cloneClaudeSlots(src map[string]string) map[string]string {
@@ -191,6 +193,7 @@ var (
 		"/api/knowledge/graph": true, "/api/knowledge/node": true,
 		"/api/pet/events": true, "/api/pet/status": true, "/api/pet/mascot-pack": true, "/api/pet/video": true,
 		"/api/bootstrap/prereqs": true, "/api/bootstrap/catalog": true, "/api/bootstrap/jobs": true, "/api/tidy/scan": true,
+		"/api/cost-audit/state": true,
 	}
 	apiGetOrPostPaths = map[string]bool{
 		"/api/hotkey": true, "/api/skins/diy": true, "/api/profile/export": true,
@@ -537,6 +540,9 @@ func buildMux() *http.ServeMux {
 	mux.HandleFunc("/api/official-accounts/quota", apiOfficialAccountsQuota)
 	mux.HandleFunc("/api/repair", apiSimple(runRepair))
 	mux.HandleFunc("/api/billing", apiBilling)
+	mux.HandleFunc("/api/cost-audit/state", apiCostAuditState)
+	mux.HandleFunc("/api/cost-audit/run", apiCostAuditRun)
+	mux.HandleFunc("/api/cost-audit/monitor", apiCostAuditMonitor)
 	mux.HandleFunc("/api/mode", apiMode)
 	mux.HandleFunc("/api/probe", apiProbe)
 	mux.HandleFunc("/api/pin", apiPin)
@@ -623,6 +629,8 @@ func runMain() {
 	defer cleanupRuntimeInstance()
 	setActiveServerAddrForPetOverlay(addr)
 	defer stopPetOverlayProcess()
+	startCostAuditScheduler()
+	defer stopCostAuditScheduler()
 
 	url := "http://" + addr + "/"
 	go http.Serve(ln, withSecurity(addr, mux))
@@ -659,30 +667,34 @@ func apiState(w http.ResponseWriter, r *http.Request) {
 	setMu.Unlock()
 	dir := resolveDir()
 	type kv struct {
-		ID            string            `json:"id"`
-		Mask          string            `json:"mask"`
-		Label         string            `json:"label"`
-		GroupPlatform string            `json:"groupPlatform,omitempty"`
-		GroupName     string            `json:"groupName,omitempty"`
-		BaseURL       string            `json:"baseUrl,omitempty"`
-		Model         string            `json:"model,omitempty"`
-		Protocol      string            `json:"protocol,omitempty"`
-		ClaudeSlots   map[string]string `json:"claudeSlots,omitempty"`
-		Note          string            `json:"note,omitempty"`
+		ID                string            `json:"id"`
+		Mask              string            `json:"mask"`
+		Label             string            `json:"label"`
+		GroupPlatform     string            `json:"groupPlatform,omitempty"`
+		GroupName         string            `json:"groupName,omitempty"`
+		BaseURL           string            `json:"baseUrl,omitempty"`
+		Model             string            `json:"model,omitempty"`
+		Protocol          string            `json:"protocol,omitempty"`
+		ClaudeSlots       map[string]string `json:"claudeSlots,omitempty"`
+		Note              string            `json:"note,omitempty"`
+		NominalMultiplier float64           `json:"nominalMultiplier,omitempty"`
+		QuotaCNYRate      float64           `json:"quotaCnyRate,omitempty"`
 	}
 	list := make([]kv, 0, len(c.Keys))
 	for _, k := range c.Keys {
 		list = append(list, kv{
-			ID:            k.ID,
-			Mask:          maskKey(k.Key),
-			Label:         k.Label,
-			GroupPlatform: normalizeSub2APIGroupPlatform(k.GroupPlatform),
-			GroupName:     strings.TrimSpace(k.GroupName),
-			BaseURL:       strings.TrimSpace(k.BaseURL),
-			Model:         strings.TrimSpace(k.Model),
-			Protocol:      strings.TrimSpace(k.Protocol),
-			ClaudeSlots:   cloneClaudeSlots(k.ClaudeSlots),
-			Note:          strings.TrimSpace(k.Note),
+			ID:                k.ID,
+			Mask:              maskKey(k.Key),
+			Label:             k.Label,
+			GroupPlatform:     normalizeSub2APIGroupPlatform(k.GroupPlatform),
+			GroupName:         strings.TrimSpace(k.GroupName),
+			BaseURL:           strings.TrimSpace(k.BaseURL),
+			Model:             strings.TrimSpace(k.Model),
+			Protocol:          strings.TrimSpace(k.Protocol),
+			ClaudeSlots:       cloneClaudeSlots(k.ClaudeSlots),
+			Note:              strings.TrimSpace(k.Note),
+			NominalMultiplier: k.NominalMultiplier,
+			QuotaCNYRate:      k.QuotaCNYRate,
 		})
 	}
 	_, nodeVer, nodeOk := checkNode22()
@@ -805,9 +817,11 @@ func apiKeyAdd(w http.ResponseWriter, r *http.Request) {
 		BaseURL       string            `json:"baseUrl"`
 		Model         string            `json:"model"`
 		Protocol      string            `json:"protocol"`
-		ClaudeSlots   map[string]string `json:"claudeSlots"`
-		Note          string            `json:"note"`
-		BindPlatform  string            `json:"bindPlatform"`
+		ClaudeSlots       map[string]string `json:"claudeSlots"`
+		Note              string            `json:"note"`
+		BindPlatform      string            `json:"bindPlatform"`
+		NominalMultiplier float64           `json:"nominalMultiplier"`
+		QuotaCNYRate      float64           `json:"quotaCnyRate"`
 	}
 	if r.Body == nil || json.NewDecoder(io.LimitReader(r.Body, 32*1024)).Decode(&body) != nil {
 		w.WriteHeader(http.StatusBadRequest)
@@ -842,8 +856,10 @@ func apiKeyAdd(w http.ResponseWriter, r *http.Request) {
 		BaseURL:       baseURL,
 		Model:         strings.TrimSpace(body.Model),
 		Protocol:      proto,
-		ClaudeSlots:   cloneClaudeSlots(body.ClaudeSlots),
-		Note:          strings.TrimSpace(body.Note),
+		ClaudeSlots:       cloneClaudeSlots(body.ClaudeSlots),
+		Note:              strings.TrimSpace(body.Note),
+		NominalMultiplier: body.NominalMultiplier,
+		QuotaCNYRate:      body.QuotaCNYRate,
 	}
 	setMu.Lock()
 	cfg.Keys = append(cfg.Keys, entry)
@@ -875,24 +891,28 @@ func apiKeyAdd(w http.ResponseWriter, r *http.Request) {
 		"baseUrl":       entry.BaseURL,
 		"model":         entry.Model,
 		"protocol":      entry.Protocol,
-		"claudeSlots":   entry.ClaudeSlots,
-		"note":          entry.Note,
+		"claudeSlots":       entry.ClaudeSlots,
+		"note":              entry.Note,
+		"nominalMultiplier": entry.NominalMultiplier,
+		"quotaCnyRate":      entry.QuotaCNYRate,
 	})
 }
 
 func apiKeyUpdate(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("content-type", "application/json; charset=utf-8")
 	var body struct {
-		ID            string             `json:"id"`
-		Key           *string            `json:"key"`
-		Label         *string            `json:"label"`
-		GroupPlatform *string            `json:"groupPlatform"`
-		GroupName     *string            `json:"groupName"`
-		BaseURL       *string            `json:"baseUrl"`
-		Model         *string            `json:"model"`
-		Protocol      *string            `json:"protocol"`
-		ClaudeSlots   *map[string]string `json:"claudeSlots"`
-		Note          *string            `json:"note"`
+		ID                string             `json:"id"`
+		Key               *string            `json:"key"`
+		Label             *string            `json:"label"`
+		GroupPlatform     *string            `json:"groupPlatform"`
+		GroupName         *string            `json:"groupName"`
+		BaseURL           *string            `json:"baseUrl"`
+		Model             *string            `json:"model"`
+		Protocol          *string            `json:"protocol"`
+		ClaudeSlots       *map[string]string `json:"claudeSlots"`
+		Note              *string            `json:"note"`
+		NominalMultiplier *float64           `json:"nominalMultiplier"`
+		QuotaCNYRate      *float64           `json:"quotaCnyRate"`
 	}
 	if r.Body == nil || json.NewDecoder(io.LimitReader(r.Body, 32*1024)).Decode(&body) != nil {
 		w.WriteHeader(http.StatusBadRequest)
@@ -965,6 +985,20 @@ func apiKeyUpdate(w http.ResponseWriter, r *http.Request) {
 	if body.Note != nil {
 		cfg.Keys[foundIdx].Note = strings.TrimSpace(*body.Note)
 	}
+	if body.NominalMultiplier != nil {
+		v := *body.NominalMultiplier
+		if v < 0 {
+			v = 0
+		}
+		cfg.Keys[foundIdx].NominalMultiplier = v
+	}
+	if body.QuotaCNYRate != nil {
+		v := *body.QuotaCNYRate
+		if v < 0 {
+			v = 0
+		}
+		cfg.Keys[foundIdx].QuotaCNYRate = v
+	}
 	updated := cfg.Keys[foundIdx]
 	for pid, boundID := range cfg.PlatformKeys {
 		if boundID == updated.ID {
@@ -1003,8 +1037,10 @@ func apiKeyUpdate(w http.ResponseWriter, r *http.Request) {
 		"baseUrl":       updated.BaseURL,
 		"model":         updated.Model,
 		"protocol":      updated.Protocol,
-		"claudeSlots":   updated.ClaudeSlots,
-		"note":          updated.Note,
+		"claudeSlots":       updated.ClaudeSlots,
+		"note":              updated.Note,
+		"nominalMultiplier": updated.NominalMultiplier,
+		"quotaCnyRate":      updated.QuotaCNYRate,
 	})
 }
 
@@ -3554,11 +3590,13 @@ type billingSummary struct {
 	Status       string  `json:"status,omitempty"`
 	Primary      string  `json:"primary,omitempty"`
 	Detail       string  `json:"detail,omitempty"`
-	CacheHitRate float64 `json:"cacheHitRate,omitempty"`
-	HasCacheStat bool    `json:"hasCacheStat,omitempty"`
-	TodayCost    float64 `json:"todayCost,omitempty"`
-	NeedsTopup   bool    `json:"needsTopup,omitempty"`
-	Error        string  `json:"error,omitempty"`
+	CacheHitRate float64  `json:"cacheHitRate,omitempty"`
+	HasCacheStat bool     `json:"hasCacheStat,omitempty"`
+	TodayCost    float64  `json:"todayCost,omitempty"`
+	BalanceUSD   *float64 `json:"balanceUsd,omitempty"`
+	QuotaUsedUSD *float64 `json:"quotaUsedUsd,omitempty"`
+	NeedsTopup   bool     `json:"needsTopup,omitempty"`
+	Error        string   `json:"error,omitempty"`
 }
 
 func fetchKeyBilling(ep, key string) billingSummary {
@@ -3638,6 +3676,14 @@ func fetchKeyBilling(ep, key string) billingSummary {
 		s.CacheHitRate = cacheHitRate
 		s.HasCacheStat = hasCacheStat
 		s.TodayCost = todayCost
+		if raw.Balance != nil {
+			b := *raw.Balance
+			s.BalanceUSD = &b
+		}
+		if raw.Quota != nil {
+			u := raw.Quota.Used
+			s.QuotaUsedUSD = &u
+		}
 		return s
 	}
 
@@ -3774,6 +3820,7 @@ func fetchKeyBilling(ep, key string) billingSummary {
 func apiBilling(w http.ResponseWriter, r *http.Request) {
 	ep, k := billingTarget(r)
 	res := fetchKeyBilling(ep, k)
+	recordPassiveBillingSnapshot(r, ep, res)
 	w.Header().Set("content-type", "application/json")
 	json.NewEncoder(w).Encode(res)
 }

@@ -16,6 +16,8 @@ export interface KeyEntry {
   protocol?: string;
   claudeSlots?: ClaudeSlots;
   note?: string;
+  nominalMultiplier?: number;
+  quotaCnyRate?: number;
 }
 
 export interface PlatformInfo {

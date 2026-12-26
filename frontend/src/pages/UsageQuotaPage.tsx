@@ -1,7 +1,8 @@
 import React from 'react';
-import { BarChart3, Gauge } from 'lucide-react';
+import { BarChart3, Gauge, ShieldCheck } from 'lucide-react';
 import { QuotaBoardPage } from '@/pages/QuotaBoardPage';
 import { InsightsPage } from '@/pages/InsightsPage';
+import { CostReconciliationPanel } from '@/pages/CostReconciliationPanel';
 import { useApp } from '@/store/AppContext';
 import './UsageQuotaPage.css';
 
@@ -34,12 +35,24 @@ export function UsageQuotaPage() {
               <BarChart3 size={14} strokeWidth={1.9} />
               <span>会话用量</span>
             </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={usageSubTab === 'audit'}
+              className={`uq-tab${usageSubTab === 'audit' ? ' active' : ''}`}
+              onClick={() => setUsageSubTab('audit')}
+            >
+              <ShieldCheck size={14} strokeWidth={1.9} />
+              <span>实扣与巡检</span>
+            </button>
           </div>
         </div>
       </div>
 
       <div className="uq-body">
-        {usageSubTab === 'quota' ? <QuotaBoardPage embedded /> : <InsightsPage />}
+        {usageSubTab === 'quota' && <QuotaBoardPage embedded />}
+        {usageSubTab === 'insights' && <InsightsPage />}
+        {usageSubTab === 'audit' && <CostReconciliationPanel />}
       </div>
     </main>
   );

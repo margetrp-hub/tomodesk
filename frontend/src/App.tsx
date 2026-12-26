@@ -20,6 +20,7 @@ import { PluginsPage } from '@/pages/PluginsPage';
 import { MemoryPage } from '@/pages/MemoryPage';
 import { AppearancePage } from '@/pages/AppearancePage';
 import { CcsKeyModal } from '@/components/modals/CcsKeyModal';
+import { CostAuditModal } from '@/components/modals/CostAuditModal';
 import { OfficialAccountModal } from '@/components/modals/OfficialAccountModal';
 import { McpServerModal } from '@/components/modals/McpServerModal';
 import { CloudAccountModal } from '@/components/modals/CloudAccountModal';
@@ -158,6 +159,7 @@ function ShellView() {
 
         {/* Global Overlays */}
         <CcsKeyModal />
+        <CostAuditModal />
         <OfficialAccountModal />
         <McpServerModal />
         <CloudAccountModal />

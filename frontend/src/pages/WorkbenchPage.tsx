@@ -23,7 +23,15 @@ import { ClientZoneCustomizeTab } from '@/components/zone/ClientZoneCustomizeTab
 import { apiGet, apiPost, cleanHost, openExternalUrl } from '@/lib/api';
 import { getAvailableZoneTabs, getClientCapabilities, sortPlatformsByTier } from '@/lib/platformOrder';
 import { useApp } from '@/store/AppContext';
-import type { BillingResponse, ClientZoneTabId, KeyEntry, PlatformInfo } from '@/shared/types';
+import type {
+  AuditReport,
+  BillingResponse,
+  ClientZoneTabId,
+  CostAuditStateResponse,
+  IQMonitorEntry,
+  KeyEntry,
+  PlatformInfo,
+} from '@/shared/types';
 import '@/components/zone/ClientZone.css';
 import './WorkbenchPage.css';
 
@@ -88,6 +96,8 @@ export function WorkbenchPage() {
     platformOrder,
     refreshState,
     openCcsKeyModal,
+    openCostAuditModal,
+    costAuditModal,
     openCloudAccountModal,
     setInstallAppsOpen,
     openUsageTab,
@@ -101,7 +111,32 @@ export function WorkbenchPage() {
   const [testing, setTesting] = useState(false);
   const [syncingAll, setSyncingAll] = useState(false);
   const [billingMap, setBillingMap] = useState<Record<string, BillingCacheEntry>>({});
+  const [auditMap, setAuditMap] = useState<Record<string, AuditReport>>({});
+  const [monitorMap, setMonitorMap] = useState<Record<string, IQMonitorEntry>>({});
   const [hiddenKeyIds, setHiddenKeyIds] = useState<Set<string>>(() => new Set());
+
+  useEffect(() => {
+    if (costAuditModal.open) return;
+    let cancelled = false;
+    void apiGet<CostAuditStateResponse>('/api/cost-audit/state')
+      .then((res) => {
+        if (cancelled) return;
+        const aMap: Record<string, AuditReport> = {};
+        for (const r of res.reports ?? []) {
+          if (r.keyId && !aMap[r.keyId]) aMap[r.keyId] = r;
+        }
+        const mMap: Record<string, IQMonitorEntry> = {};
+        for (const m of res.monitors ?? []) {
+          if (m.keyId) mMap[m.keyId] = m;
+        }
+        setAuditMap(aMap);
+        setMonitorMap(mMap);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [costAuditModal.open, state?.keys?.length]);
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const pendingDeletesRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
@@ -746,6 +781,8 @@ export function WorkbenchPage() {
                   const modelTxt = k.model || (active ? activePlat.defaultModel : '') || '';
                   const grpTxt = k.groupName || (k.groupPlatform ? `${k.groupPlatform} 组` : '');
                   const bal = billingMap[k.id];
+                  const latestAudit = auditMap[k.id];
+                  const iqMon = monitorMap[k.id];
 
                   return (
                     <div
@@ -768,6 +805,41 @@ export function WorkbenchPage() {
                           {bal && (
                             <span className={`wb-inline-pill ${bal.ok ? (bal.needsTopup ? 'warn' : 'ok') : 'warn'}`}>
                               {bal.text}
+                            </span>
+                          )}
+                          {latestAudit?.realMultiplier != null && (
+                            <span
+                              className={`wb-inline-pill ${
+                                latestAudit.healthStatus === 'healthy' ? 'ok' : 'warn'
+                              }`}
+                              title={latestAudit.verdictTitle}
+                            >
+                              实扣 {latestAudit.realMultiplier.toFixed(2)}x
+                            </span>
+                          )}
+                          {latestAudit?.cacheTested && (
+                            <span
+                              className={`wb-inline-pill ${
+                                latestAudit.cacheStatus === 'discounted' ? 'ok' : 'warn'
+                              }`}
+                              title={latestAudit.cacheSummary}
+                            >
+                              缓存 {latestAudit.cacheHitRatePct.toFixed(0)}%
+                            </span>
+                          )}
+                          {latestAudit?.stream?.fakeFirstTokenDetected && (
+                            <span className="wb-inline-pill warn" title={latestAudit.stream.diagnosis}>
+                              疑假首字
+                            </span>
+                          )}
+                          {iqMon?.enabled && (
+                            <span
+                              className={`wb-inline-pill ${
+                                iqMon.lastPassed === false ? 'warn' : 'ok'
+                              }`}
+                              title={iqMon.lastResult?.summary || `每 ${iqMon.intervalMinutes} 分钟智商巡检`}
+                            >
+                              {iqMon.lastPassed === false ? '智商预警' : `${iqMon.intervalMinutes}m 巡检`}
                             </span>
                           )}
                         </div>
@@ -825,6 +897,13 @@ export function WorkbenchPage() {
                           onClick={() => void handleCheckBalance(k)}
                         >
                           查余额
+                        </UiButton>
+                        <UiButton
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => openCostAuditModal({ keyId: k.id, platformId: activePlat.id })}
+                        >
+                          实扣核验
                         </UiButton>
                         <UiButton
                           variant="ghost"

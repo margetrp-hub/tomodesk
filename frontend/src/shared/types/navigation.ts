@@ -1,6 +1,6 @@
 export type TopTabId = 'main' | 'usage' | 'plugins' | 'memory' | 'enhance';
 export type ClientZoneTabId = 'keys' | 'plugins' | 'memory' | 'customize';
-export type UsageSubTab = 'quota' | 'insights';
+export type UsageSubTab = 'quota' | 'insights' | 'audit';
 export type AppearanceViewMode = 'themes' | 'diy';
 export type PluginSectionId = 'mcp' | 'skills' | 'plugins' | 'guard';
 export type MemorySectionId = 'graph' | 'rules' | 'shared-mcp' | 'rehydrate';

@@ -18,6 +18,12 @@ export interface CcsKeyModalState {
   returnToCloudModal?: boolean;
 }
 
+export interface CostAuditModalState {
+  open: boolean;
+  keyId?: string;
+  platformId?: string;
+}
+
 export interface OfficialModalState {
   open: boolean;
   platformId: string;
@@ -64,6 +70,10 @@ export interface OverlayFeedbackContextValue {
   ccsKeyModal: CcsKeyModalState;
   openCcsKeyModal: (opts?: Partial<Omit<CcsKeyModalState, 'open'>>) => void;
   closeCcsKeyModal: () => void;
+
+  costAuditModal: CostAuditModalState;
+  openCostAuditModal: (opts?: Partial<Omit<CostAuditModalState, 'open'>>) => void;
+  closeCostAuditModal: () => void;
 
   officialModal: OfficialModalState;
   openOfficialModal: (platformId?: string) => void;
@@ -114,6 +124,7 @@ export function OverlayFeedbackProvider({ children }: { children: React.ReactNod
 
   const [mcpModal, setMcpModal] = useState<McpModalState>({ open: false, mode: 'add', server: null });
   const [ccsKeyModal, setCcsKeyModal] = useState<CcsKeyModalState>({ open: false, mode: 'add' });
+  const [costAuditModal, setCostAuditModal] = useState<CostAuditModalState>({ open: false });
   const [officialModal, setOfficialModal] = useState<OfficialModalState>({ open: false, platformId: 'codex' });
   const [cloudAccountModal, setCloudAccountModal] = useState<CloudAccountModalState>({ open: false, tab: 'cloud' });
   const [installAppsOpen, setInstallAppsOpen] = useState(false);
@@ -163,6 +174,7 @@ export function OverlayFeedbackProvider({ children }: { children: React.ReactNod
 
   const closeAllPrimaryModals = useCallback(() => {
     setCcsKeyModal((prev) => (prev.open ? { ...prev, open: false } : prev));
+    setCostAuditModal((prev) => (prev.open ? { ...prev, open: false } : prev));
     setOfficialModal((prev) => (prev.open ? { ...prev, open: false } : prev));
     setMcpModal((prev) => (prev.open ? { ...prev, open: false } : prev));
     setCloudAccountModal((prev) => (prev.open ? { ...prev, open: false } : prev));
@@ -204,6 +216,18 @@ export function OverlayFeedbackProvider({ children }: { children: React.ReactNod
     });
   }, []);
 
+  const openCostAuditModal = useCallback(
+    (opts?: Partial<Omit<CostAuditModalState, 'open'>>) => {
+      closeAllPrimaryModals();
+      setCostAuditModal({ open: true, keyId: opts?.keyId, platformId: opts?.platformId });
+    },
+    [closeAllPrimaryModals],
+  );
+  const closeCostAuditModal = useCallback(
+    () => setCostAuditModal((prev) => ({ ...prev, open: false })),
+    [],
+  );
+
   const openOfficialModal = useCallback(
     (platformId?: string) => {
       closeAllPrimaryModals();
@@ -244,6 +268,7 @@ export function OverlayFeedbackProvider({ children }: { children: React.ReactNod
     if (commandPaletteOpen) { setCommandPaletteOpen(false); return true; }
     if (updatePromptOpen) { setUpdatePromptOpen(false); return true; }
     if (mcpModal.open) { closeMcpModal(); return true; }
+    if (costAuditModal.open) { closeCostAuditModal(); return true; }
     if (ccsKeyModal.open) { closeCcsKeyModal(); return true; }
     if (officialModal.open) { closeOfficialModal(); return true; }
     if (sessionReplayModal.open) { closeSessionReplayModal(); return true; }
@@ -253,10 +278,10 @@ export function OverlayFeedbackProvider({ children }: { children: React.ReactNod
     if (settingsModal.open) { closeSettingsModal(); return true; }
     return false;
   }, [
-    commandPaletteOpen, updatePromptOpen, mcpModal.open, ccsKeyModal.open,
+    commandPaletteOpen, updatePromptOpen, mcpModal.open, costAuditModal.open, ccsKeyModal.open,
     officialModal.open, sessionReplayModal.open, workshopPublishOpen,
     cloudAccountModal.open, installAppsOpen, settingsModal.open,
-    closeMcpModal, closeCcsKeyModal, closeOfficialModal,
+    closeMcpModal, closeCostAuditModal, closeCcsKeyModal, closeOfficialModal,
     closeSessionReplayModal, closeCloudAccountModal, closeSettingsModal,
   ]);
 
@@ -266,6 +291,7 @@ export function OverlayFeedbackProvider({ children }: { children: React.ReactNod
       toasts, pushToast, dismissToast, triggerLatestUndo,
       mcpModal, openMcpModal, closeMcpModal,
       ccsKeyModal, openCcsKeyModal, closeCcsKeyModal,
+      costAuditModal, openCostAuditModal, closeCostAuditModal,
       officialModal, openOfficialModal, closeOfficialModal,
       cloudAccountModal, openCloudAccountModal, closeCloudAccountModal,
       installAppsOpen, setInstallAppsOpen,
@@ -281,6 +307,7 @@ export function OverlayFeedbackProvider({ children }: { children: React.ReactNod
       toasts, pushToast, dismissToast, triggerLatestUndo,
       mcpModal, openMcpModal, closeMcpModal,
       ccsKeyModal, openCcsKeyModal, closeCcsKeyModal,
+      costAuditModal, openCostAuditModal, closeCostAuditModal,
       officialModal, openOfficialModal, closeOfficialModal,
       cloudAccountModal, openCloudAccountModal, closeCloudAccountModal,
       installAppsOpen, settingsModal, openSettingsModal, closeSettingsModal,

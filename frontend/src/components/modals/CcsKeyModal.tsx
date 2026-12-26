@@ -92,6 +92,8 @@ export function CcsKeyModal() {
   const [slots, setSlots] = useState<ClaudeSlots>({});
   const [groupPlatform, setGroupPlatform] = useState<string>('');
   const [note, setNote] = useState<string>('');
+  const [nominalMult, setNominalMult] = useState<string>('');
+  const [quotaCnyRate, setQuotaCnyRate] = useState<string>('');
   const [fetchingModels, setFetchingModels] = useState<boolean>(false);
   const [saving, setSaving] = useState<'none' | 'save' | 'apply'>('none');
   const [feedback, setFeedback] = useState<{ text: string; tone: 'ok' | 'err' } | null>(null);
@@ -124,6 +126,8 @@ export function CcsKeyModal() {
     setProtocol(existing?.protocol || platform?.protocol || 'all');
     setSlots(existing?.claudeSlots ?? {});
     setNote(existing?.note ?? '');
+    setNominalMult(existing?.nominalMultiplier ? String(existing.nominalMultiplier) : '');
+    setQuotaCnyRate(existing?.quotaCnyRate ? String(existing.quotaCnyRate) : '');
 
     const initGrp = existing
       ? String(existing.groupPlatform ?? '').trim().toLowerCase()
@@ -225,6 +229,11 @@ export function CcsKeyModal() {
 
       let savedId = existing?.id ?? '';
 
+      const parsedNominal = Number(nominalMult);
+      const parsedCnyRate = Number(quotaCnyRate);
+      const nominalMultiplier = Number.isFinite(parsedNominal) && parsedNominal > 0 ? parsedNominal : 0;
+      const quotaRate = Number.isFinite(parsedCnyRate) && parsedCnyRate > 0 ? parsedCnyRate : 0;
+
       if (isEdit && existing) {
         const payload: Record<string, unknown> = {
           id: existing.id,
@@ -235,6 +244,8 @@ export function CcsKeyModal() {
           model: model.trim(),
           protocol: showProtoField ? protocol : '',
           note: note.trim(),
+          nominalMultiplier,
+          quotaCnyRate: quotaRate,
         };
         if (secret.trim()) payload.key = secret.trim();
         if (cleanSlots) payload.claudeSlots = cleanSlots;
@@ -249,6 +260,8 @@ export function CcsKeyModal() {
           model: model.trim(),
           protocol: showProtoField ? protocol : '',
           note: note.trim(),
+          nominalMultiplier,
+          quotaCnyRate: quotaRate,
         };
         if (cleanSlots) payload.claudeSlots = cleanSlots;
         // CRITICAL: Only bindPlatform when applyNow is true ("保存并启用"), NEVER on "仅保存"
@@ -535,10 +548,10 @@ export function CcsKeyModal() {
             </details>
           )}
 
-          {/* Discreet Group & Note Disclosure */}
+          {/* Discreet Group, Cost Baseline & Note Disclosure */}
           <details className="cm-details" open={!platform && !isEdit}>
             <summary>
-              <span>所属分组与备注</span>
+              <span>分组、核验基准与备注</span>
               <span className="cm-hint">{selectedGroupName || '未指定分组'}</span>
             </summary>
             <div className="cm-details-body">
@@ -559,6 +572,32 @@ export function CcsKeyModal() {
                   ))}
                   <option value="">未指定分组</option>
                 </select>
+              </div>
+              <div className="cm-slots-grid">
+                <label className="cm-slot-item">
+                  <span>标称倍率（默认 1.0x）</span>
+                  <input
+                    type="number"
+                    step="0.05"
+                    min="0"
+                    className="cm-input mono"
+                    value={nominalMult}
+                    onChange={(e) => setNominalMult(e.target.value)}
+                    placeholder="1.0"
+                  />
+                </label>
+                <label className="cm-slot-item">
+                  <span>购入汇率（¥ / $1 额度）</span>
+                  <input
+                    type="number"
+                    step="0.05"
+                    min="0"
+                    className="cm-input mono"
+                    value={quotaCnyRate}
+                    onChange={(e) => setQuotaCnyRate(e.target.value)}
+                    placeholder="如 1.5（选填）"
+                  />
+                </label>
               </div>
               <div className="cm-field">
                 <label className="cm-label" htmlFor="ccs-note">

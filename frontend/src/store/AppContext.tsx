@@ -5,6 +5,7 @@ import {
   OverlayFeedbackProvider,
   useOverlayFeedback,
   type CcsKeyModalState,
+  type CostAuditModalState,
   type CloudAccountModalState,
   type McpModalState,
   type OfficialModalState,
@@ -22,6 +23,7 @@ import {
 export type {
   ToastItem,
   CcsKeyModalState,
+  CostAuditModalState,
   OfficialModalState,
   CloudAccountModalState,
   SettingsModalState,
