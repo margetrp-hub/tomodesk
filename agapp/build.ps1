@@ -220,7 +220,7 @@ try {
         }
     }
 
-    # 3. 编译 OHLAO 助手（Windows + macOS arm64/amd64 + Linux amd64/arm64 CLI）并执行可选代码签名
+    # 3. 编译单文件 EXE（Windows 单文件同时承载 GUI + AttachConsole CLI，macOS arm64/amd64，Linux amd64/arm64）
     if ($buildWin) {
         $env:GOOS = 'windows'; $env:GOARCH = 'amd64'
         $outPath = Join-Path $distDir $gatewayName
@@ -229,11 +229,11 @@ try {
         Invoke-OptionalWindowsSign $outPath
         "built: $outPath (" + [math]::Round((Get-Item -LiteralPath $outPath).Length/1MB, 1) + " MB)"
 
-        $cliOutPath = Join-Path $distDir $cliExeName
-        & $go build @goTagArgs -trimpath -ldflags '-s -w' -o $cliOutPath .
-        if ($LASTEXITCODE -ne 0) { throw 'windows cli build failed' }
-        Invoke-OptionalWindowsSign $cliOutPath
-        "built: $cliOutPath (" + [math]::Round((Get-Item -LiteralPath $cliOutPath).Length/1MB, 1) + " MB)"
+        # 清理历史双文件遗留的独立控制台 CLI 副本，保持真正单文件 EXE
+        $staleCliPath = Join-Path $distDir $cliExeName
+        if (Test-Path -LiteralPath $staleCliPath) {
+            Remove-Item -LiteralPath $staleCliPath -Force -ErrorAction SilentlyContinue
+        }
     }
     if ($buildMac) {
         foreach ($arch in @('arm64', 'amd64')) {

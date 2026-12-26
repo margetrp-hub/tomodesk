@@ -313,7 +313,12 @@ func serveUI(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Referrer-Policy", "no-referrer")
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://craft.ohlaoai.com; media-src 'self' data: blob: https://craft.ohlaoai.com; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'")
+		workshopOrigin := activeWorkshopOrigin()
+		extraOrigins := "https://craft.ohlaoai.com https://craft.nisoogo.cv"
+		if workshopOrigin != "" && !strings.Contains(extraOrigins, workshopOrigin) {
+			extraOrigins += " " + workshopOrigin
+		}
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: "+extraOrigins+"; media-src 'self' data: blob: "+extraOrigins+"; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'")
 		if r.Method == http.MethodHead {
 			return
 		}

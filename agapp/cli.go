@@ -479,50 +479,68 @@ func tryRunCLI(args []string) (handled bool, deeplinkURI string) {
 	}
 	cmd := strings.ToLower(first)
 	rest := args[2:]
+	isKnownCLI := false
+	switch cmd {
+	case "doctor", "check", "quota", "balance", "usage", "nodes", "ping", "keys",
+		"connect", "import", "profile", "statusline", "guard", "banner", "notify",
+		"skin", "skins", "install", "bootstrap", "launch", "open", "hello", "hello-test",
+		"tidy", "--preview-serve", "preview-serve",
+		"claude", "codex", "gemini", "opencode", "pi", "openclaw", "droid", "qwen", "codebuddy", "kimi", "aider",
+		"version", "-v", "--version", "help", "-h", "--help":
+		isKnownCLI = true
+	}
+	if !isKnownCLI {
+		return false, ""
+	}
+	cleanupConsole := attachParentConsoleForCLI()
+	exitCLI := func(code int) {
+		cleanupConsole()
+		os.Exit(code)
+	}
 	switch cmd {
 	case "doctor", "check":
-		os.Exit(cliDoctor(rest))
+		exitCLI(cliDoctor(rest))
 	case "quota", "balance", "usage":
-		os.Exit(cliQuota(rest))
+		exitCLI(cliQuota(rest))
 	case "nodes", "ping":
-		os.Exit(cliNodes(rest))
+		exitCLI(cliNodes(rest))
 	case "keys":
-		os.Exit(cliKeys(rest))
+		exitCLI(cliKeys(rest))
 	case "connect", "import":
-		os.Exit(cliConnect(rest))
+		exitCLI(cliConnect(rest))
 	case "profile":
-		os.Exit(cliProfile(rest))
+		exitCLI(cliProfile(rest))
 	case "statusline":
-		os.Exit(cliStatusline(rest))
+		exitCLI(cliStatusline(rest))
 	case "guard":
-		os.Exit(cliGuard(rest))
+		exitCLI(cliGuard(rest))
 	case "banner":
-		os.Exit(cliBanner(rest))
+		exitCLI(cliBanner(rest))
 	case "notify":
-		os.Exit(cliNotify(rest))
+		exitCLI(cliNotify(rest))
 	case "skin", "skins":
-		os.Exit(cliSkin(rest))
+		exitCLI(cliSkin(rest))
 	case "install", "bootstrap":
 		RegisterBootstrapPlatformHooks(ConfigureSinglePlatformDefault, DetectPlatformExecutable)
-		os.Exit(cliBootstrapInstall(rest))
+		exitCLI(cliBootstrapInstall(rest))
 	case "launch", "open":
 		RegisterBootstrapPlatformHooks(ConfigureSinglePlatformDefault, DetectPlatformExecutable)
-		os.Exit(cliBootstrapLaunch(rest))
+		exitCLI(cliBootstrapLaunch(rest))
 	case "hello", "hello-test":
-		os.Exit(cliBootstrapHello(rest))
+		exitCLI(cliBootstrapHello(rest))
 	case "tidy":
 		RegisterBootstrapPlatformHooks(ConfigureSinglePlatformDefault, DetectPlatformExecutable)
-		os.Exit(cliTidy(rest))
+		exitCLI(cliTidy(rest))
 	case "--preview-serve", "preview-serve":
-		os.Exit(cliPreviewServe(rest))
+		exitCLI(cliPreviewServe(rest))
 	case "claude", "codex", "gemini", "opencode", "pi", "openclaw", "droid", "qwen", "codebuddy", "kimi", "aider":
-		os.Exit(cliLaunchIsolatedAgent(cmd, rest))
+		exitCLI(cliLaunchIsolatedAgent(cmd, rest))
 	case "version", "-v", "--version":
-		fmt.Printf("ohlao %s (%s/%s)\n", version, runtime.GOOS, runtime.GOARCH)
-		os.Exit(0)
+		fmt.Printf("%s %s (%s/%s)\n", cliBinaryName, version, runtime.GOOS, runtime.GOARCH)
+		exitCLI(0)
 	case "help", "-h", "--help":
 		printCLIHelp()
-		os.Exit(0)
+		exitCLI(0)
 	}
 	return false, ""
 }

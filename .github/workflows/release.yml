@@ -29,7 +29,7 @@ jobs:
           npm --prefix frontend run typecheck
           npm --prefix frontend run build
 
-      - name: Build All 6 Platform Binaries & Packages
+      - name: Build All Platform Single-File Binaries & Packages
         working-directory: agapp
         env:
           TAG_NAME: ${{ github.ref_name }}
@@ -37,18 +37,16 @@ jobs:
           VER="${TAG_NAME#v}"
           mkdir -p dist
           CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -H=windowsgui -X main.version=${VER}" -o "dist/TomoDesk-v${VER}-windows-amd64.exe" .
-          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.version=${VER}" -o "dist/tomo-v${VER}-windows-amd64.exe" .
           CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags "-s -w -X main.version=${VER}" -o "dist/tomodesk-v${VER}-darwin-arm64" .
           CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.version=${VER}" -o "dist/tomodesk-v${VER}-darwin-amd64" .
           CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.version=${VER}" -o "dist/tomo-v${VER}-linux-amd64" .
           CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "-s -w -X main.version=${VER}" -o "dist/tomo-v${VER}-linux-arm64" .
 
           cp "dist/TomoDesk-v${VER}-windows-amd64.exe" dist/TomoDesk.exe
-          cp "dist/tomo-v${VER}-windows-amd64.exe" dist/tomo.exe
-          (cd dist && zip -9 "TomoDesk-v${VER}-win-x64.zip" TomoDesk.exe tomo.exe)
+          (cd dist && zip -9 "TomoDesk-v${VER}-win-x64.zip" TomoDesk.exe)
           (cd dist && zip -9 "TomoDesk-v${VER}-mac-arm64.zip" "tomodesk-v${VER}-darwin-arm64")
           (cd dist && zip -9 "TomoDesk-v${VER}-mac-x64.zip" "tomodesk-v${VER}-darwin-amd64")
-          rm -f dist/TomoDesk.exe dist/tomo.exe
+          rm -f dist/TomoDesk.exe
 
           (cd dist && sha256sum * > SHA256SUMS.txt)
 
