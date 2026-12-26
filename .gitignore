@@ -1,5 +1,5 @@
 # Build outputs
-dist/
+/dist/
 *.exe
 *.syso
 web/dist/assets/
