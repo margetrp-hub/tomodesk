@@ -15,7 +15,7 @@ func TestParseOhlaoConnectURI_TrustAndValidation(t *testing.T) {
 	// 核心代码不硬编码；开源默认 scheme 为 tomodesk（见其它用例）。
 	applyVendorEditionForTest(t)
 	setMu.Lock()
-	cfg.Keys = []keyEntry{{ID: "k_vault", Key: "sk-vault-1234567890abcdef", Label: "保险库主力"}}
+	cfg.Keys = []keyEntry{{ID: "k_vault", Key: "sk-vault-1234567890abcdef", Label: "保险库主力"}} // gitleaks:allow
 	cfg.CurrentID = "k_vault"
 	setMu.Unlock()
 

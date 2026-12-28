@@ -2,13 +2,14 @@ package platforms
 
 import (
 	"os"
-
-	"github.com/margetrp-hub/tomodesk/internal/core/appctx"
-	coresettings "github.com/margetrp-hub/tomodesk/internal/core/settings"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/margetrp-hub/tomodesk/internal/core/appctx"
+	coresettings "github.com/margetrp-hub/tomodesk/internal/core/settings"
 )
 
 func TestClientCountMatchesReadmeCopy(t *testing.T) {
@@ -147,8 +148,10 @@ func TestApplyDetectRestoreDSH(t *testing.T) {
 	if err != nil || !strings.Contains(string(credRaw), "version: 1\nrefs:\n  OHLAO_API_KEY: sk-test") {
 		t.Fatalf("credentials not written in new format: %v %s", err, credRaw)
 	}
-	if st, err := os.Stat(filepath.Join(dir, ".credentials.yaml")); err == nil && st.Mode().Perm() != 0o600 {
-		t.Fatalf("credentials perm = %v, want 0600", st.Mode().Perm())
+	if runtime.GOOS != "windows" {
+		if st, err := os.Stat(filepath.Join(dir, ".credentials.yaml")); err == nil && st.Mode().Perm() != 0o600 {
+			t.Fatalf("credentials perm = %v, want 0600", st.Mode().Perm())
+		}
 	}
 	// 旧 settings.yaml 的 OHLAO 段已清理，用户其他内容保留。
 	legacyAfter, err := os.ReadFile(filepath.Join(dir, "settings.yaml"))

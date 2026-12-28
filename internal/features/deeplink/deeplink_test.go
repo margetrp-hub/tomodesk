@@ -36,7 +36,7 @@ func testService(scheme string, snap settings.Settings) *Service {
 
 func TestConnectPrefillVaultAndSchemeFromEdition(t *testing.T) {
 	snap := settings.Settings{
-		Keys:      []settings.KeyEntry{{ID: "k1", Key: "sk-1234567890abcdef", Label: "Main"}},
+		Keys:      []settings.KeyEntry{{ID: "k1", Key: "sk-1234567890abcdef", Label: "Main"}}, // gitleaks:allow
 		CurrentID: "k1",
 	}
 	// 厂商 edition 示例：scheme=ohlao 由 edition 注入，核心不硬编码。
