@@ -7,7 +7,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"net"
 	"net/http"
 	neturl "net/url"
 	"os"
@@ -484,7 +483,7 @@ func tryRunCLI(args []string) (handled bool, deeplinkURI string) {
 	case "doctor", "check", "quota", "balance", "usage", "nodes", "ping", "keys",
 		"connect", "import", "profile", "statusline", "guard", "banner", "notify",
 		"skin", "skins", "install", "bootstrap", "launch", "open", "hello", "hello-test",
-		"tidy", "--preview-serve", "preview-serve",
+		"tidy", "--preview-serve", "preview-serve", "--sidecar-serve", "sidecar-serve",
 		"claude", "codex", "gemini", "opencode", "pi", "openclaw", "droid", "qwen", "codebuddy", "kimi", "aider", "dsh",
 		"version", "-v", "--version", "help", "-h", "--help":
 		isKnownCLI = true
@@ -533,6 +532,8 @@ func tryRunCLI(args []string) (handled bool, deeplinkURI string) {
 		exitCLI(cliTidy(rest))
 	case "--preview-serve", "preview-serve":
 		exitCLI(cliPreviewServe(rest))
+	case "--sidecar-serve", "sidecar-serve":
+		exitCLI(cliSidecarServe(rest))
 	case "claude", "codex", "gemini", "opencode", "pi", "openclaw", "droid", "qwen", "codebuddy", "kimi", "aider", "dsh":
 		exitCLI(cliLaunchIsolatedAgent(cmd, rest))
 	case "version", "-v", "--version":
@@ -557,6 +558,7 @@ func printCLIHelp() {
   ohlao hello [--model 模型] [--json]
                                  发送测试消息检查当前 OHLAO 线路与 KEY 连通性
   ohlao tidy [--apply] [--json]  盘点统一工作目录与多软件配置状态，或一键对齐默认密钥并清理安装包缓存
+  ohlao --sidecar-serve          正式 sidecar 模式（桌面壳守护：stdout 报 URL、stdin EOF 自退、日志落数据目录）
   ohlao doctor [--fix] [--dry-run] [--json|--markdown]
                                  全面诊断 %d 端环境冲突、代理、节点 RTT，或修复常见配置故障
   ohlao quota [--key 名称] [--json]  查询已保存 KEY 的实时余额、套餐与到期信息
@@ -1161,24 +1163,6 @@ func cliLaunchIsolatedAgent(agent string, args []string) int {
 		fmt.Fprintf(os.Stderr, "启动失败: %v\n", err)
 		return 1
 	}
-	return 0
-}
-
-func cliPreviewServe(_ []string) int {
-	_ = os.Setenv("AG_NO_KILL", "1")
-	RegisterBootstrapPlatformHooks(ConfigureSinglePlatformDefault, DetectPlatformExecutable)
-	loadSettings()
-	mux := buildMux()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "listen failed: %v\n", err)
-		return 1
-	}
-	defer ln.Close()
-	defer stopInsightsWorker()
-	addr := ln.Addr().String()
-	fmt.Printf("OHLAO_PREVIEW_URL=http://%s/\n", addr)
-	_ = http.Serve(ln, withSecurity(addr, mux))
 	return 0
 }
 
