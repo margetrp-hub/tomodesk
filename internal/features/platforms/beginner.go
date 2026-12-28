@@ -77,6 +77,8 @@ func NormalizePlatformAlias(raw string) string {
 		return "kimi"
 	case "aider-chat":
 		return "aider"
+	case "dsh-next", "dsh-desktop", "deepseek-harness":
+		return "dsh"
 	default:
 		return id
 	}
@@ -84,7 +86,7 @@ func NormalizePlatformAlias(raw string) string {
 
 func platformSupportsModelCatalog(id string) bool {
 	switch id {
-	case "opencode", "pi", "chatbox", "zed", "openclaw", "droid", "qwen", "codebuddy":
+	case "opencode", "pi", "chatbox", "zed", "openclaw", "droid", "qwen", "codebuddy", "dsh":
 		return true
 	default:
 		return false
@@ -1035,6 +1037,8 @@ func DetectPlatformExecutable(platformID string) string {
 		return detectKimiExecutable()
 	case "aider":
 		return detectAiderExecutable()
+	case "dsh":
+		return detectDSHExecutable()
 	default:
 		return ""
 	}

@@ -485,7 +485,7 @@ func tryRunCLI(args []string) (handled bool, deeplinkURI string) {
 		"connect", "import", "profile", "statusline", "guard", "banner", "notify",
 		"skin", "skins", "install", "bootstrap", "launch", "open", "hello", "hello-test",
 		"tidy", "--preview-serve", "preview-serve",
-		"claude", "codex", "gemini", "opencode", "pi", "openclaw", "droid", "qwen", "codebuddy", "kimi", "aider",
+		"claude", "codex", "gemini", "opencode", "pi", "openclaw", "droid", "qwen", "codebuddy", "kimi", "aider", "dsh",
 		"version", "-v", "--version", "help", "-h", "--help":
 		isKnownCLI = true
 	}
@@ -533,7 +533,7 @@ func tryRunCLI(args []string) (handled bool, deeplinkURI string) {
 		exitCLI(cliTidy(rest))
 	case "--preview-serve", "preview-serve":
 		exitCLI(cliPreviewServe(rest))
-	case "claude", "codex", "gemini", "opencode", "pi", "openclaw", "droid", "qwen", "codebuddy", "kimi", "aider":
+	case "claude", "codex", "gemini", "opencode", "pi", "openclaw", "droid", "qwen", "codebuddy", "kimi", "aider", "dsh":
 		exitCLI(cliLaunchIsolatedAgent(cmd, rest))
 	case "version", "-v", "--version":
 		fmt.Printf("%s %s (%s/%s)\n", cliBinaryName, version, runtime.GOOS, runtime.GOARCH)
@@ -546,7 +546,7 @@ func tryRunCLI(args []string) (handled bool, deeplinkURI string) {
 }
 
 func printCLIHelp() {
-	fmt.Println(`OHLAO 助手 CLI (` + version + `) — 多端统一直连中转站与诊断工具
+	fmt.Printf(`OHLAO 助手 CLI (` + version + `) — 多端统一直连中转站与诊断工具
 
 用法:
   ohlao                          启动图形界面与系统托盘快捷面板
@@ -558,7 +558,7 @@ func printCLIHelp() {
                                  发送测试消息检查当前 OHLAO 线路与 KEY 连通性
   ohlao tidy [--apply] [--json]  盘点统一工作目录与多软件配置状态，或一键对齐默认密钥并清理安装包缓存
   ohlao doctor [--fix] [--dry-run] [--json|--markdown]
-                                 全面诊断 18 端环境冲突、代理、节点 RTT，或修复常见配置故障
+                                 全面诊断 %d 端环境冲突、代理、节点 RTT，或修复常见配置故障
   ohlao quota [--key 名称] [--json]  查询已保存 KEY 的实时余额、套餐与到期信息
   ohlao statusline [--plain]     输出终端实时彩色状态栏（<10ms 30s 缓存，供 Claude Code statusLine 调用）
   ohlao banner [--style 样式] [--hero 角色] [--plain]
@@ -575,8 +575,8 @@ func printCLIHelp() {
                                  导出无密钥开发环境配置模板 (.ohlao-profile.json) 或深链
   ohlao profile import <文件|URL|ohlao://...> [--dry-run] [-y]
                                  预览或导入无密钥开发环境配置模板（自动创建本地配置备份）
-  ohlao <claude|codex|gemini|opencode|openclaw|droid|qwen|codebuddy|kimi|aider|pi> [--key 名称|ID] [--model 模型] [-- 参数...]
-                                 会话级环境变量隔离启动指定 Agent，不污染全局配置文件`)
+  ohlao <claude|codex|gemini|opencode|openclaw|droid|qwen|codebuddy|kimi|aider|dsh|pi> [--key 名称|ID] [--model 模型] [-- 参数...]
+                                 会话级环境变量隔离启动指定 Agent，不污染全局配置文件\n`, len(platformRegistry))
 }
 
 func hasFlag(args []string, flag string) bool {

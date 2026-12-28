@@ -223,6 +223,7 @@ func TestAGThemeSecurityGatesImportExportRemoteSyncAndUninstall(t *testing.T) {
 	// 1. 测试 Export 实时导出标准双模式 .agtheme（显式启用星尘侧栏装饰时含双模式 SVG），并能直接通过 Import 安全回导
 	diyExp := loadSkinDIYConfig()
 	diyExp.ChatColumnStyle = "stardust"
+	diyExp.PetType = "pixel" // 像素桌宠与 3d 看板娘互斥；导出含 pet sprite 需显式启用像素桌宠
 	_, _ = saveSkinDIYConfig(diyExp)
 	wExp := httptest.NewRecorder()
 	apiSkinsAGThemeExport(wExp, httptest.NewRequest(http.MethodGet, "/api/skins/agtheme/export?packId=muse", nil))
@@ -252,8 +253,8 @@ func TestAGThemeSecurityGatesImportExportRemoteSyncAndUninstall(t *testing.T) {
 		{
 			name: "zip-slip",
 			files: map[string][]byte{
-				"../escape.json":       []byte(`{}`),
-				"themes/light.json":    []byte(`{"id":"x","mode":"light","seeds":{"background":"#FFFFFF","foreground":"#111111","primary":"#000000"}}`),
+				"../escape.json":    []byte(`{}`),
+				"themes/light.json": []byte(`{"id":"x","mode":"light","seeds":{"background":"#FFFFFF","foreground":"#111111","primary":"#000000"}}`),
 			},
 		},
 		{
@@ -502,16 +503,16 @@ func TestAGThemeGitHubRepoMetadataSkipBareURLParseAndScriptRejection(t *testing.
 
 	// 2. 验证带 .gitignore / .gitattributes / .editorconfig / .github/workflows/ci.yml / Thumbs.db 的 GitHub 仓库 ZIP 能无损跳过元文件并成功安装（且元文件不落盘）
 	dunhuangZip := buildTestAGThemeZip(t, map[string][]byte{
-		"agy-dunhuang-theme-main/.gitignore":                   []byte("*.log\nnode_modules/\n"),
-		"agy-dunhuang-theme-main/.gitattributes":               []byte("* text=auto\n"),
-		"agy-dunhuang-theme-main/.editorconfig":                []byte("root = true\n"),
-		"agy-dunhuang-theme-main/.github/workflows/check.yml":  []byte("name: check\n"),
-		"agy-dunhuang-theme-main/Thumbs.db":                    []byte("thumb"),
-		"agy-dunhuang-theme-main/LICENSE":                      []byte("MIT License"),
-		"agy-dunhuang-theme-main/plugin.json":                  []byte(`{"name":"agy-dunhuang-theme","displayName":"敦煌飞天","version":"1.0.0"}`),
-		"agy-dunhuang-theme-main/themes/dunhuang-light.json":   []byte(`{"id":"dunhuang-light","label":"敦煌飞天 · 浅","mode":"light","seeds":{"background":"#F6EFE2","foreground":"#2E2118","primary":"#C45A34","primaryForeground":"#FFFFFF"}}`),
-		"agy-dunhuang-theme-main/themes/dunhuang-dark.json":    []byte(`{"id":"dunhuang-dark","label":"敦煌飞天 · 深","mode":"dark","seeds":{"background":"#1B1612","foreground":"#F2E6D0","primary":"#D6A24F","primaryForeground":"#1B1612"}}`),
-		"agy-dunhuang-theme-main/assets/logo.svg":              []byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="24" fill="#C45A34"/></svg>`),
+		"agy-dunhuang-theme-main/.gitignore":                  []byte("*.log\nnode_modules/\n"),
+		"agy-dunhuang-theme-main/.gitattributes":              []byte("* text=auto\n"),
+		"agy-dunhuang-theme-main/.editorconfig":               []byte("root = true\n"),
+		"agy-dunhuang-theme-main/.github/workflows/check.yml": []byte("name: check\n"),
+		"agy-dunhuang-theme-main/Thumbs.db":                   []byte("thumb"),
+		"agy-dunhuang-theme-main/LICENSE":                     []byte("MIT License"),
+		"agy-dunhuang-theme-main/plugin.json":                 []byte(`{"name":"agy-dunhuang-theme","displayName":"敦煌飞天","version":"1.0.0"}`),
+		"agy-dunhuang-theme-main/themes/dunhuang-light.json":  []byte(`{"id":"dunhuang-light","label":"敦煌飞天 · 浅","mode":"light","seeds":{"background":"#F6EFE2","foreground":"#2E2118","primary":"#C45A34","primaryForeground":"#FFFFFF"}}`),
+		"agy-dunhuang-theme-main/themes/dunhuang-dark.json":   []byte(`{"id":"dunhuang-dark","label":"敦煌飞天 · 深","mode":"dark","seeds":{"background":"#1B1612","foreground":"#F2E6D0","primary":"#D6A24F","primaryForeground":"#1B1612"}}`),
+		"agy-dunhuang-theme-main/assets/logo.svg":             []byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="24" fill="#C45A34"/></svg>`),
 	})
 
 	res, err := installAGThemeFromZipBytes(dunhuangZip, "", true)
@@ -537,7 +538,7 @@ func TestAGThemeGitHubRepoMetadataSkipBareURLParseAndScriptRejection(t *testing.
 			"agy-dunhuang-theme-main/.gitignore":                 []byte("*.log\n"),
 			"agy-dunhuang-theme-main/plugin.json":                []byte(`{"name":"evil-gh","version":"1.0.0"}`),
 			"agy-dunhuang-theme-main/themes/dunhuang-light.json": []byte(`{"id":"dunhuang-light","mode":"light","seeds":{"background":"#F6EFE2","foreground":"#2E2118","primary":"#C45A34"}}`),
-			evilFile:                                             []byte("echo pwned"),
+			evilFile: []byte("echo pwned"),
 		})
 		if _, err := installAGThemeFromZipBytes(evilZip, "", true); err == nil {
 			t.Fatalf("expected malicious script %s to be strictly rejected", evilFile)

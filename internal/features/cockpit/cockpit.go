@@ -3,6 +3,7 @@ package cockpit
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"net/http"
@@ -1263,6 +1264,16 @@ func ScanCockpitClientMatrix() []CockpitClientMatrixItem {
 			},
 		},
 		{
+			id:   "dsh",
+			name: "DSH NEXT",
+			mcpFn: func() []string {
+				return extractJSONMCPServerNames(filepath.Join(clientpaths.DSHHomeDir(), "mcp.json"), "mcpServers", "mcp")
+			},
+			rules: []ruleCandidate{
+				{display: "~/.dsh/prompt-inject.md", path: filepath.Join(clientpaths.DSHHomeDir(), "prompt-inject.md")},
+			},
+		},
+		{
 			id:   "opencode",
 			name: "OpenCode",
 			mcpFn: func() []string {
@@ -1282,9 +1293,8 @@ func ScanCockpitClientMatrix() []CockpitClientMatrixItem {
 			mcpList = []string{}
 		}
 		rExists, rFile, rLines := pickClientRulesInfo(sp.rules)
-		skillDir, skillDisp, _ := cockpitClientSkillTarget(sp.id)
-		skillPath := filepath.Join(skillDir, "SKILL.md")
-		skillOK := fileSize(skillPath) > 0
+		skillDir, skillDisp, hasSkillTarget := cockpitClientSkillTarget(sp.id)
+		skillOK := hasSkillTarget && fileSize(filepath.Join(skillDir, "SKILL.md")) > 0
 		out = append(out, CockpitClientMatrixItem{
 			ID:             sp.id,
 			Name:           sp.name,
@@ -1301,15 +1311,27 @@ func ScanCockpitClientMatrix() []CockpitClientMatrixItem {
 	return out
 }
 
+// errSkillNotBundled 表示当前发行版未内置 ohlao-gateway 技能包。
+// SKILL.md 是厂商版（ohlao edition）经 AddonsFS 注入的资产；开源版按设计
+// 保持厂商中立（AddonsFS=nil），因此缺失是预期状态而非服务器故障，
+// 调用方应降级提示而不是返回 500。
+var errSkillNotBundled = errors.New("当前版本未内置 ohlao-gateway 技能包（开源版不含厂商技能资产），无法一键分发；请使用 OHLAO 助手发行版，或在插件页通过 GitHub 链接手动安装 SKILL.md")
+
 func readEmbeddedOhlaoSkill() ([]byte, error) {
 	if host.AddonsFS() == nil {
-		return nil, fmt.Errorf("当前开源版未内置 ohlao-gateway SKILL.md")
+		return nil, errSkillNotBundled
 	}
 	b, err := fs.ReadFile(host.AddonsFS(), cockpitEmbeddedSkillRel)
 	if err != nil || len(bytes.TrimSpace(b)) == 0 {
-		return nil, fmt.Errorf("内置 ohlao-gateway SKILL.md 缺失")
+		return nil, errSkillNotBundled
 	}
 	return b, nil
+}
+
+// ohlaoSkillBundled 报告当前发行版是否内置了可分发的 ohlao-gateway 技能。
+func ohlaoSkillBundled() bool {
+	_, err := readEmbeddedOhlaoSkill()
+	return err == nil
 }
 
 // writeSkillDirSafe 安全写入客户端技能目录；若目标 ohlao-gateway 本身为符号链接或 NTFS 联接点，仅摘除链接本身而不穿透删除源目录。
@@ -1958,11 +1980,13 @@ func buildCockpitContextHints(
 
 	var missingSkillNames []string
 	for _, cm := range clientMatrix {
-		if cm.Installed && !cm.SkillInstalled {
+		// SkillFile 为空 = 该端无可靠技能目录格式（如 DSH），不计入待分发名单。
+		if cm.Installed && !cm.SkillInstalled && cm.SkillFile != "" {
 			missingSkillNames = append(missingSkillNames, cm.Name)
 		}
 	}
-	if len(missingSkillNames) > 0 {
+	// 未内置技能包的发行版（开源版）不推送一键分发提示，避免点了必然失败。
+	if len(missingSkillNames) > 0 && ohlaoSkillBundled() {
 		hints = append(hints, CockpitContextHint{
 			ID:           "sync-ohlao-skill",
 			Severity:     "info",
@@ -2211,6 +2235,17 @@ func HandleCockpitSyncSkill(w http.ResponseWriter, r *http.Request) {
 	syncedNames, syncedIDs, skipped, errs, err := syncOhlaoSkillToClients(targets)
 	w.Header().Set("Content-Type", "application/json")
 	if err != nil {
+		if errors.Is(err, errSkillNotBundled) {
+			// 预期内的发行版差异：409 + 可行动说明，前端会原样展示 error。
+			w.WriteHeader(http.StatusConflict)
+			json.NewEncoder(w).Encode(map[string]any{
+				"ok":           false,
+				"code":         "skill_not_bundled",
+				"error":        err.Error(),
+				"clientMatrix": ScanCockpitClientMatrix(),
+			})
+			return
+		}
 		w.WriteHeader(http.StatusInternalServerError)
 		json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": err.Error()})
 		return

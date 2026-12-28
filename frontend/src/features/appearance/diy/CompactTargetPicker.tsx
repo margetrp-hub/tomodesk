@@ -38,7 +38,7 @@ export function CompactTargetPicker({ compact = false, scopeFilter }: CompactTar
   const [restoring, setRestoring] = useState(false);
 
   const targets = useMemo(() => {
-    const base = (skinsState?.targets ?? []).filter((t) => t.id.toLowerCase() !== 'dsh');
+    const base = skinsState?.targets ?? [];
     if (!scopeFilter) return base;
     if (scopeFilter === 'antigravity-only') {
       return base.filter((t) => t.id === 'antigravity');

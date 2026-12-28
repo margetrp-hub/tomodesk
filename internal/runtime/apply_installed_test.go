@@ -42,7 +42,7 @@ func TestAPIPlatformApplyInstalledSub2APIGroupIsolationAndMatching(t *testing.T)
 		filepath.Join(tmp, ".codex"),
 		filepath.Join(tmp, ".claude"),
 		filepath.Join(tmp, ".gemini"),
-		filepath.Join(tmp, "AppData", "Roaming", "CherryStudio"),
+		cherryUserDataDir(),
 		filepath.Join(tmp, ".config", "magpie"),
 	} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -197,8 +197,8 @@ func TestAPIPlatformApplyInstalledSub2APIGroupIsolationAndMatching(t *testing.T)
 		t.Fatalf("GET /api/state failed: %d", wState.Code)
 	}
 	var st struct {
-		Version   string `json:"version"`
-		Keys      []struct {
+		Version string `json:"version"`
+		Keys    []struct {
 			ID            string `json:"id"`
 			GroupPlatform string `json:"groupPlatform"`
 			GroupName     string `json:"groupName"`

@@ -24,7 +24,7 @@ func isStandaloneDesktopVariantID(norm string) bool {
 
 func isBootstrapCLIAgentID(norm string) bool {
 	switch norm {
-	case "claude", "codex", "gemini", "opencode", "openclaw", "droid", "qwen", "codebuddy", "kimi", "aider", "pi":
+	case "claude", "codex", "gemini", "opencode", "openclaw", "droid", "qwen", "codebuddy", "kimi", "aider", "pi", "dsh":
 		return true
 	default:
 		return false
@@ -32,7 +32,9 @@ func isBootstrapCLIAgentID(norm string) bool {
 }
 
 func IsDesktopGUIPathForCLI(cliAppID, candidate string) bool {
-	low := strings.ToLower(filepath.ToSlash(strings.TrimSpace(candidate)))
+	// 候选路径可能来自注册表/配置等 Windows 风格记录，在任何平台上都要
+	// 先把反斜杠统一成斜杠（filepath.ToSlash 在非 Windows 上不转换反斜杠）。
+	low := strings.ToLower(strings.ReplaceAll(strings.TrimSpace(candidate), "\\", "/"))
 	if low == "" {
 		return false
 	}
@@ -358,7 +360,7 @@ func DetectBootstrapAppExecutable(appID string) string {
 				return vsExe
 			}
 		}
-	case "claude", "codex", "gemini", "opencode", "openclaw", "droid", "qwen", "codebuddy", "kimi", "aider", "pi":
+	case "claude", "codex", "gemini", "opencode", "openclaw", "droid", "qwen", "codebuddy", "kimi", "aider", "pi", "dsh":
 		item, ok := LookupBootstrapCatalogItem(norm)
 		if !ok || item.cliBinName == "" {
 			return ""
@@ -833,7 +835,7 @@ func ExecuteCatalogAppInstall(ctx context.Context, item BootstrapAppCatalogItem,
 		return installRooCodeExtension(ctx, item, update)
 	case "antigravity":
 		return installAntigravityDesktop(ctx, item, update)
-	case "claude", "codex", "gemini", "opencode", "openclaw", "droid", "qwen", "codebuddy", "pi":
+	case "claude", "codex", "gemini", "opencode", "openclaw", "droid", "qwen", "codebuddy", "pi", "dsh":
 		exe, err := installNpmCodingAgent(ctx, item, update)
 		return BootstrapExecOutcome{ExePath: exe}, err
 	case "kimi", "aider":

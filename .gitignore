@@ -2,8 +2,8 @@
 /dist/
 *.exe
 *.syso
-web/dist/assets/
-web/dist/index.html
+# web/dist 是预构建前端产物，入仓供 Go module 下游直接 embed；
+# 新鲜度由 CI 守卫（重建后 git diff --exit-code web/dist）
 frontend/node_modules/
 *.log
 .DS_Store

@@ -64,7 +64,7 @@ func TestBeginnerAll11PlatformsMetadataAndGroups(t *testing.T) {
 	wantIDs := []string{
 		"nisoo", "cherry", "chatbox",
 		"antigravity", "codex", "opencode", "zed", "roo-code",
-		"claude", "gemini", "openclaw", "droid", "qwen", "codebuddy", "kimi", "aider", "magpie", "pi",
+		"claude", "gemini", "openclaw", "droid", "qwen", "codebuddy", "kimi", "aider", "dsh", "magpie", "pi",
 	}
 	if len(platformRegistry) != len(wantIDs) {
 		t.Fatalf("len(platformRegistry) = %d, want %d", len(platformRegistry), len(wantIDs))
@@ -131,11 +131,11 @@ func TestBeginnerAll11PlatformsMetadataAndGroups(t *testing.T) {
 			t.Fatalf("missing required platform ID %q", id)
 		}
 	}
-	if groupCount["chat"] != 3 || groupCount["desktop"] != 5 || groupCount["cli"] != 10 {
+	if groupCount["chat"] != 3 || groupCount["desktop"] != 5 || groupCount["cli"] != 11 {
 		t.Fatalf("unexpected group distribution: %+v", groupCount)
 	}
-	if seen["dsh"] {
-		t.Fatalf("retired platform dsh must not appear in active platformRegistry")
+	if !seen["dsh"] {
+		t.Fatalf("dsh (DSH NEXT) must appear in active platformRegistry")
 	}
 	var codexFound bool
 	for _, m := range platformRegistry {

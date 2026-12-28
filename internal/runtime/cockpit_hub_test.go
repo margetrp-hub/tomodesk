@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/margetrp-hub/tomodesk/internal/features/cockpit"
@@ -26,7 +27,22 @@ func setupCockpitTestEnv(t *testing.T) string {
 	t.Setenv("AG_PLUGINS_DIR", filepath.Join(tmp, ".gemini", "config", "plugins"))
 	t.Setenv("AG_SKILLS_DIR", filepath.Join(tmp, ".gemini", "config", "skills"))
 	t.Setenv("AG_INSTALL_DIR", "")
+	// Unix 版 AppDataDir 认 AG_APPDATA（Windows 版认 APPDATA，resetTestState 已设），
+	// 两边都指向 tmp 下的 Roaming，种子文件路径与快照目标一致。
+	t.Setenv("AG_APPDATA", filepath.Join(tmp, "AppData", "Roaming"))
 	return tmp
+}
+
+// withBundledOhlaoSkill 模拟厂商版经 AddonsFS 注入 ohlao-gateway 技能包。
+func withBundledOhlaoSkill(t *testing.T) {
+	t.Helper()
+	prev := addonsFS
+	addonsFS = fstest.MapFS{
+		"assets/addons/skills/ohlao-gateway/SKILL.md": &fstest.MapFile{
+			Data: []byte("---\nname: ohlao-gateway\ndescription: test skill\n---\n\n# OHLAO Gateway\n"),
+		},
+	}
+	t.Cleanup(func() { addonsFS = prev })
 }
 
 func TestCockpitSnapshotsCreateRestoreDeleteAndRetention(t *testing.T) {
@@ -232,6 +248,7 @@ func TestCockpitCodexTunePreservesCommentsAndSections(t *testing.T) {
 
 func TestCockpitClientMatrixOverviewAndSyncSkill(t *testing.T) {
 	tmp := setupCockpitTestEnv(t)
+	withBundledOhlaoSkill(t)
 
 	// 准备 5 端 MCP 配置与全局规则文件
 	mustWrite := func(p, content string) {
@@ -351,8 +368,8 @@ enabled = false
 	if byClient["opencode"].MCPCount != 2 || byClient["opencode"].RulesLines != 5 {
 		t.Fatalf("unexpected opencode JSONC scan: %+v", byClient["opencode"])
 	}
-	if _, hasDSH := byClient["dsh"]; hasDSH {
-		t.Fatalf("retired client dsh must not appear in cockpit client matrix")
+	if byClient["dsh"].MCPCount != 1 || byClient["dsh"].RulesLines != 3 {
+		t.Fatalf("unexpected dsh scan: %+v", byClient["dsh"])
 	}
 
 	// 一键全端分发 ohlao-gateway Skill
@@ -377,9 +394,47 @@ enabled = false
 	}
 
 	for _, item := range scanCockpitClientMatrix() {
-		if !item.SkillInstalled {
+		// 无技能目标的端（如 DSH，SkillFile 为空）不参与一键分发，不断言。
+		if item.SkillFile != "" && !item.SkillInstalled {
 			t.Fatalf("expected SkillInstalled=true for %s after sync", item.ID)
 		}
+	}
+}
+
+// 开源版未内置 ohlao-gateway 技能包（AddonsFS=nil）时，sync-skill 应降级为
+// 409 + 可行动说明而不是 500，overview 也不应推送必然失败的一键分发提示。
+func TestCockpitSyncSkillNotBundledDegrades(t *testing.T) {
+	setupCockpitTestEnv(t)
+	prev := addonsFS
+	addonsFS = nil
+	t.Cleanup(func() { addonsFS = prev })
+
+	reqSync := httptest.NewRequest(http.MethodPost, "/api/cockpit/sync-skill", bytes.NewBufferString(`{"targets":["all"]}`))
+	recSync := httptest.NewRecorder()
+	apiCockpitSyncSkill(recSync, reqSync)
+	if recSync.Code != http.StatusConflict {
+		t.Fatalf("expected 409 degradation, got %d %s", recSync.Code, recSync.Body.String())
+	}
+	var body struct {
+		OK    bool   `json:"ok"`
+		Code  string `json:"code"`
+		Error string `json:"error"`
+	}
+	if err := json.Unmarshal(recSync.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode sync-skill body: %v", err)
+	}
+	if body.OK || body.Code != "skill_not_bundled" || !strings.Contains(body.Error, "手动安装") {
+		t.Fatalf("unexpected degradation body: %+v", body)
+	}
+
+	reqOv := httptest.NewRequest(http.MethodGet, "/api/cockpit/overview?skipBilling=1", nil)
+	recOv := httptest.NewRecorder()
+	apiCockpitOverview(recOv, reqOv)
+	if recOv.Code != http.StatusOK {
+		t.Fatalf("overview status=%d body=%s", recOv.Code, recOv.Body.String())
+	}
+	if strings.Contains(recOv.Body.String(), "sync-ohlao-skill") {
+		t.Fatalf("overview must not push sync-skill hint when skill is not bundled: %s", recOv.Body.String())
 	}
 }
 

@@ -2,7 +2,7 @@
 
 # TomoDesk (伴桌)
 
-**The open-source desktop companion & control plane for 12+ AI coding tools.**
+**The open-source desktop companion & control plane for 19 AI coding tools.**
 
 Unified Cross-Client Memory Graph · MCP & Secret Guard · Multi-Account Quota · Modular Themes & Open Workshop · 60fps Full-Desktop Pet · Single ~20 MB Go Binary
 
@@ -18,7 +18,7 @@ Most AI coding helper tools stop at swapping API keys or monitoring a single IDE
 
 | Capability | Key Switchers (CCS) | Single-IDE Monitors (Cockpit) | **TomoDesk** |
 | :--- | :---: | :---: | :---: |
-| **12+ AI Clients Key & Official Account Switching** | Partial | Single IDE | **Yes (100% Vendor-Neutral)** |
+| **19 AI Clients Key & Official Account Switching** | Partial | Single IDE | **Yes (100% Vendor-Neutral)** |
 | **Cross-Client Memory, Rules Sync & Knowledge Graph** | — | — | **Yes (Obsidian-style Graph + Shared MCP)** |
 | **Unified MCP Center + Secret Guard CLI (`tomo guard`)** | — | — | **Yes (6-Client MCP + Zero-Leak Guard)** |
 | **Prompt Cache Drop & Multi-Client Usage Diagnostics** | — | — | **Yes (Cache Hit Audit + Markdown Export)** |
@@ -30,7 +30,7 @@ Most AI coding helper tools stop at swapping API keys or monitoring a single IDE
 ## Core Features
 
 1. **Unified Workbench & Official Multi-Account Quota**
-   - Manage official OAuth accounts and any OpenAI / Anthropic / Sub2API / NewAPI compatible endpoint across 12+ installed AI tools.
+   - Manage official OAuth accounts and any OpenAI / Anthropic / Sub2API / NewAPI compatible endpoint across 19 installed AI tools.
    - Real-time quota bars, low-quota alerts, and 1-click safe switching with automatic `.bak` backup & restore.
 2. **Cross-Client Memory & Knowledge Graph**
    - Sync global system rules (`AGENTS.md` / `CLAUDE.md` / `GEMINI.md`) across all installed coding clients in one click.

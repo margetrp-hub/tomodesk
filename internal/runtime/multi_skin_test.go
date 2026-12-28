@@ -736,10 +736,11 @@ func TestElectronASARInjectByteRestoreAndSafetyGates(t *testing.T) {
 		t.Fatalf("restored app.asar is NOT byte-for-byte identical (got %d bytes, want %d bytes)", len(gotAsarBytes), len(origAsarBytes))
 	}
 
-	// 验证 retired dsh 不会出现在活跃皮肤目标列表中
+	// DSH NEXT 已作为客户端接入，但与 aider/kimi 等一样不是皮肤注入目标
+	// （无可靠的主题注入格式依据，不硬凑），故不出现在皮肤目标列表中。
 	for _, tgt := range collectSkinsTargetsState() {
 		if tgt.ID == "dsh" {
-			t.Fatalf("retired target dsh must not appear in collectSkinsTargetsState")
+			t.Fatalf("dsh is not a skin target and must not appear in collectSkinsTargetsState")
 		}
 	}
 

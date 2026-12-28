@@ -845,7 +845,7 @@ export function InsightsPage() {
   }, [loadInsights, search]);
 
   const activeClients = useMemo(() => {
-    const raw = (data?.clients ?? []).filter((c) => c && String(c.id || '').toLowerCase() !== 'dsh');
+    const raw = (data?.clients ?? []).filter((c) => c);
     const visible = raw.filter((c) => c.detected || (Number(c.sessionCount) || 0) > 0 || client === c.id);
     return visible.length > 0 ? visible : raw.slice(0, 6);
   }, [data?.clients, client]);
