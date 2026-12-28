@@ -351,8 +351,8 @@ enabled = false
 	if byClient["opencode"].MCPCount != 2 || byClient["opencode"].RulesLines != 5 {
 		t.Fatalf("unexpected opencode JSONC scan: %+v", byClient["opencode"])
 	}
-	if _, hasDSH := byClient["dsh"]; hasDSH {
-		t.Fatalf("retired client dsh must not appear in cockpit client matrix")
+	if byClient["dsh"].MCPCount != 1 || byClient["dsh"].RulesLines != 3 {
+		t.Fatalf("unexpected dsh scan: %+v", byClient["dsh"])
 	}
 
 	// 一键全端分发 ohlao-gateway Skill

@@ -949,7 +949,7 @@ func TestBootstrapV270All23CatalogItemsDomainsRooCodeAndUvTools(t *testing.T) {
 		}
 	}
 
-	// 2. 校验 GET /api/bootstrap/catalog 完整返回 23 项（3 chat + 8 desktop + 12 cli，无 DSH），零 npmjs.com，零夸张文案
+	// 2. 校验 GET /api/bootstrap/catalog 完整返回 24 项（3 chat + 8 desktop + 13 cli，含 DSH NEXT），零 npmjs.com，零夸张文案
 	rrCat := httptest.NewRecorder()
 	apiBootstrapCatalog(rrCat, httptest.NewRequest(http.MethodGet, "/api/bootstrap/catalog", nil))
 	rawCat := rrCat.Body.String()
@@ -968,13 +968,20 @@ func TestBootstrapV270All23CatalogItemsDomainsRooCodeAndUvTools(t *testing.T) {
 	if err := json.Unmarshal(rrCat.Body.Bytes(), &catResp); err != nil {
 		t.Fatal(err)
 	}
-	if !catResp.OK || len(catResp.Items) != 23 {
-		t.Fatalf("expected 23 catalog items in v2.7.0, got %d", len(catResp.Items))
+	if !catResp.OK || len(catResp.Items) != 24 {
+		t.Fatalf("expected 24 catalog items, got %d", len(catResp.Items))
 	}
+	hasDSH := false
 	for _, it := range catResp.Items {
 		if it.AppID == "dsh" {
-			t.Fatalf("retired item dsh must not appear in bootstrap catalog")
+			hasDSH = true
+			if it.Group != "cli" {
+				t.Fatalf("dsh group=%q, want cli", it.Group)
+			}
 		}
+	}
+	if !hasDSH {
+		t.Fatalf("dsh (DSH NEXT) must appear in bootstrap catalog")
 	}
 
 	wantNewApps := map[string]string{

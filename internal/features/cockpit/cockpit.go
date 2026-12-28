@@ -1263,6 +1263,16 @@ func ScanCockpitClientMatrix() []CockpitClientMatrixItem {
 			},
 		},
 		{
+			id:   "dsh",
+			name: "DSH NEXT",
+			mcpFn: func() []string {
+				return extractJSONMCPServerNames(filepath.Join(clientpaths.DSHHomeDir(), "mcp.json"), "mcpServers", "mcp")
+			},
+			rules: []ruleCandidate{
+				{display: "~/.dsh/prompt-inject.md", path: filepath.Join(clientpaths.DSHHomeDir(), "prompt-inject.md")},
+			},
+		},
+		{
 			id:   "opencode",
 			name: "OpenCode",
 			mcpFn: func() []string {

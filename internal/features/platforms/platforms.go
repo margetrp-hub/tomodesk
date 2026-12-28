@@ -327,6 +327,22 @@ var PlatformRegistry = []PlatformMeta{
 		CanDirectLaunch: true,
 	},
 	{
+		ID:              "dsh",
+		Name:            "DSH NEXT",
+		Group:           "cli",
+		CategoryLabel:   "终端工具",
+		BeginnerBadge:   "命令行 · DeepSeek Harness",
+		PlainIntro:      "DeepSeek Harness 桌面端与终端工具，支持在 settings.yaml 中合并自定义模型供应商",
+		ShortDesc:       "DSH NEXT 编程工具（DeepSeek Harness）",
+		OfficialURL:     "https://github.com/anywhere-labs/dsh-desktop",
+		DesktopURL:      "https://github.com/anywhere-labs/dsh-desktop/releases/latest",
+		SupportsProto:   true,
+		DefaultProto:    "openai",
+		InstallHint:     "可在软件安装页直接安装命令行版本，桌面版见 https://github.com/anywhere-labs/dsh-desktop/releases/latest",
+		CanAutoInstall:  true,
+		CanDirectLaunch: true,
+	},
+	{
 		ID:              "magpie",
 		Name:            "Magpie",
 		Group:           "cli",
@@ -356,6 +372,9 @@ var PlatformRegistry = []PlatformMeta{
 		CanDirectLaunch: true,
 	},
 }
+
+// ClientCount 返回受支持客户端总数，文案与守卫测试以注册表为唯一口径。
+func ClientCount() int { return len(PlatformRegistry) }
 
 type PlatformState struct {
 	ID                 string            `json:"id"`
@@ -647,6 +666,8 @@ func PlatformConfigPrimaryPath(id string) string {
 		return kimiConfigPath()
 	case "aider":
 		return aiderConfigPath()
+	case "dsh":
+		return dshSettingsPath()
 	default:
 		return ""
 	}
@@ -718,6 +739,8 @@ func DetectPlatformInstalled(id string) bool {
 		return detectKimiInstalled()
 	case "aider":
 		return detectAiderInstalled()
+	case "dsh":
+		return detectDSHInstalled()
 	default:
 		return false
 	}
@@ -858,6 +881,8 @@ func DetectPlatformConfigured(id string) (configured bool, hasBak bool, detail s
 		return detectKimiConfigured()
 	case "aider":
 		return detectAiderConfigured()
+	case "dsh":
+		return detectDSHConfigured()
 	}
 	return false, false, ""
 }
@@ -1723,6 +1748,8 @@ func ApplyNonAGPlatform(id, ep, apiKey, keyLabel, proto string, models []string)
 		return applyKimiPlatform(ep, apiKey, defModel)
 	case "aider":
 		return applyAiderPlatform(ep, apiKey, defModel)
+	case "dsh":
+		return applyDSHPlatform(ep, apiKey, defModel, models)
 	}
 	return fmt.Errorf("未知平台: %s", id)
 }
@@ -1792,6 +1819,8 @@ func RestoreNonAGPlatform(id string) error {
 		return restoreKimiPlatform()
 	case "aider":
 		return restoreAiderPlatform()
+	case "dsh":
+		return restoreDSHPlatform()
 	case "claude":
 		p := claudeSettingsPath()
 		if !fsutil.Exists(p) {

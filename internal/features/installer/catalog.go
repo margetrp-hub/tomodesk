@@ -24,7 +24,7 @@ func isStandaloneDesktopVariantID(norm string) bool {
 
 func isBootstrapCLIAgentID(norm string) bool {
 	switch norm {
-	case "claude", "codex", "gemini", "opencode", "openclaw", "droid", "qwen", "codebuddy", "kimi", "aider", "pi":
+	case "claude", "codex", "gemini", "opencode", "openclaw", "droid", "qwen", "codebuddy", "kimi", "aider", "pi", "dsh":
 		return true
 	default:
 		return false
@@ -358,7 +358,7 @@ func DetectBootstrapAppExecutable(appID string) string {
 				return vsExe
 			}
 		}
-	case "claude", "codex", "gemini", "opencode", "openclaw", "droid", "qwen", "codebuddy", "kimi", "aider", "pi":
+	case "claude", "codex", "gemini", "opencode", "openclaw", "droid", "qwen", "codebuddy", "kimi", "aider", "pi", "dsh":
 		item, ok := LookupBootstrapCatalogItem(norm)
 		if !ok || item.cliBinName == "" {
 			return ""
@@ -833,7 +833,7 @@ func ExecuteCatalogAppInstall(ctx context.Context, item BootstrapAppCatalogItem,
 		return installRooCodeExtension(ctx, item, update)
 	case "antigravity":
 		return installAntigravityDesktop(ctx, item, update)
-	case "claude", "codex", "gemini", "opencode", "openclaw", "droid", "qwen", "codebuddy", "pi":
+	case "claude", "codex", "gemini", "opencode", "openclaw", "droid", "qwen", "codebuddy", "pi", "dsh":
 		exe, err := installNpmCodingAgent(ctx, item, update)
 		return BootstrapExecOutcome{ExePath: exe}, err
 	case "kimi", "aider":

@@ -497,7 +497,7 @@ export function bumpWorkshopRevision(): void {
 
 export function applySkinsStateSnapshot(next: SkinsStateFull | null, nextDiy?: SkinDIYConfig): void {
   if (!next) return;
-  const targets = (next.targets ?? []).filter((t) => t.id.toLowerCase() !== 'dsh');
+  const targets = next.targets ?? [];
   const cleaned: SkinsStateFull = { ...next, targets };
   let sel = snapshot.selectedTargets;
   let inited = snapshot.targetsInitialized;
