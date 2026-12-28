@@ -130,7 +130,7 @@ OPENAI_API_KEY = "`+secCodexEnv+`"
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil || !resp.OK {
 		t.Fatalf("decode export failed: %v", err)
 	}
-	if resp.Schema != ohlaoProfileSchemaV1 || !strings.HasPrefix(resp.ShareURI, "ohlao://import-profile?data=") {
+	if resp.Schema != ohlaoProfileSchemaV1 || !strings.HasPrefix(resp.ShareURI, "tomodesk://import-profile?data=") {
 		t.Fatalf("unexpected schema/shareUri: schema=%q uri=%q", resp.Schema, resp.ShareURI)
 	}
 	if resp.Profile.TerminalUX.SoundPack != "mechanical" || resp.Profile.TerminalUX.PromptEngine != "starship" || resp.Profile.TerminalUX.CLIBannerStyle != "arcade" {
@@ -189,10 +189,10 @@ func TestProfileImportSSRFDryRunApplyAndUndo(t *testing.T) {
 
 	// 1. SSRF 防护矩阵测试（非白名单域名、HTTP 明文、内网回环、云元数据、跨站 302 重定向全部拦截）
 	ssrfCases := []string{
-		`{"uri":"ohlao://import-profile?url=http://craft.ohlaoai.com/p.json"}`,
-		`{"uri":"ohlao://import-profile?url=https://127.0.0.1/p.json"}`,
-		`{"uri":"ohlao://import-profile?url=https://169.254.169.254/latest/meta-data"}`,
-		`{"uri":"ohlao://import-profile?url=https://craft.ohlaoai.com.evil.com/p.json"}`,
+		`{"uri":"tomodesk://import-profile?url=http://craft.ohlaoai.com/p.json"}`,
+		`{"uri":"tomodesk://import-profile?url=https://127.0.0.1/p.json"}`,
+		`{"uri":"tomodesk://import-profile?url=https://169.254.169.254/latest/meta-data"}`,
+		`{"uri":"tomodesk://import-profile?url=https://craft.ohlaoai.com.evil.com/p.json"}`,
 		`{"url":"https://user:pass@craft.ohlaoai.com/p.json"}`,
 		`{"url":"https://craft.ohlaoai.com:8080/p.json"}`,
 	}
@@ -258,7 +258,7 @@ func TestProfileImportSSRFDryRunApplyAndUndo(t *testing.T) {
 	})
 	defer func() { cockpit.ProfileHTTPTransport = origTransport }()
 
-	reqRedir := httptest.NewRequest(http.MethodPost, "/api/profile/import", bytes.NewBufferString(`{"uri":"ohlao://import-profile?url=https://craft.ohlaoai.com/redirect-ssrf"}`))
+	reqRedir := httptest.NewRequest(http.MethodPost, "/api/profile/import", bytes.NewBufferString(`{"uri":"tomodesk://import-profile?url=https://craft.ohlaoai.com/redirect-ssrf"}`))
 	recRedir := httptest.NewRecorder()
 	apiProfileImport(recRedir, reqRedir)
 	if recRedir.Code != http.StatusBadRequest {
@@ -266,7 +266,7 @@ func TestProfileImportSSRFDryRunApplyAndUndo(t *testing.T) {
 	}
 
 	// 2. DryRun 预览：返回差异列表，但磁盘与内存不发生任何变更
-	reqDry := httptest.NewRequest(http.MethodPost, "/api/profile/import", bytes.NewBufferString(`{"uri":"ohlao://import-profile?url=https://craft.ohlaoai.com/profiles/obsidian.json","dryRun":true}`))
+	reqDry := httptest.NewRequest(http.MethodPost, "/api/profile/import", bytes.NewBufferString(`{"uri":"tomodesk://import-profile?url=https://craft.ohlaoai.com/profiles/obsidian.json","dryRun":true}`))
 	recDry := httptest.NewRecorder()
 	apiProfileImport(recDry, reqDry)
 	if recDry.Code != http.StatusOK {
@@ -277,7 +277,7 @@ func TestProfileImportSSRFDryRunApplyAndUndo(t *testing.T) {
 	}
 
 	// 3. 正式应用导入：自动创建 CCS 时光机快照并返回 undoToken，保留原本地 KEY 不受污染
-	reqApply := httptest.NewRequest(http.MethodPost, "/api/profile/import", bytes.NewBufferString(`{"uri":"ohlao://import-profile?url=https://craft.ohlaoai.com/profiles/obsidian.json","dryRun":false}`))
+	reqApply := httptest.NewRequest(http.MethodPost, "/api/profile/import", bytes.NewBufferString(`{"uri":"tomodesk://import-profile?url=https://craft.ohlaoai.com/profiles/obsidian.json","dryRun":false}`))
 	recApply := httptest.NewRecorder()
 	apiProfileImport(recApply, reqApply)
 	if recApply.Code != http.StatusOK {
@@ -412,7 +412,7 @@ func TestProfileExportBlocksAllAuditV23BypassVectors(t *testing.T) {
 		t.Fatalf("decode export failed: %v", err)
 	}
 
-	shareDataEnc := strings.TrimPrefix(out.ShareURI, "ohlao://import-profile?data=")
+	shareDataEnc := strings.TrimPrefix(out.ShareURI, "tomodesk://import-profile?data=")
 	shareDecoded, err := base64.RawURLEncoding.DecodeString(shareDataEnc)
 	if err != nil {
 		t.Fatalf("decode shareUri failed: %v", err)

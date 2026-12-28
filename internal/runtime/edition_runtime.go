@@ -22,6 +22,7 @@ var (
 	windowTitle               = "TomoDesk"
 	displayBrandName          = "TomoDesk · 伴桌"
 	cliBinaryName             = "tomo"
+	deepLinkScheme            = "tomodesk"
 	shortcutName              = "TomoDesk.lnk"
 	keychainService           = "cv.nisoogo.tomodesk"
 	singleInstanceMutexName   = `Local\TomoDeskSingleInstanceMutex`
@@ -74,6 +75,8 @@ func ApplyEdition(ed edition.Config) {
 	if ed.CLIBinaryName != "" {
 		cliBinaryName = ed.CLIBinaryName
 	}
+	// Scheme 由 edition 决定；空/非法回退厂商中立默认，绝不回退到某个厂商 scheme。
+	deepLinkScheme = normalizeDeepLinkScheme(ed.DeepLinkScheme)
 	if ed.ShortcutName != "" {
 		shortcutName = ed.ShortcutName
 	}
@@ -182,4 +185,21 @@ func unprotect(enc string) ([]byte, error) {
 
 func isPrivateOrLoopbackHost(host string) bool {
 	return security.IsPrivateOrLoopbackHost(host)
+}
+
+// normalizeDeepLinkScheme validates an edition-provided deeplink scheme
+// (RFC 3986 scheme syntax, lowercased). Empty or invalid values fall back
+// to the vendor-neutral default "tomodesk".
+func normalizeDeepLinkScheme(raw string) string {
+	s := strings.ToLower(strings.TrimSpace(raw))
+	if s == "" || len(s) > 32 {
+		return "tomodesk"
+	}
+	for i, r := range s {
+		ok := (r >= 'a' && r <= 'z') || (i > 0 && ((r >= '0' && r <= '9') || r == '+' || r == '-' || r == '.'))
+		if !ok {
+			return "tomodesk"
+		}
+	}
+	return s
 }

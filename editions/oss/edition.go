@@ -15,6 +15,7 @@ func Edition() edition.Config {
 		WindowTitle:             "TomoDesk",
 		DisplayBrandName:        "TomoDesk · 伴桌",
 		CLIBinaryName:           "tomo",
+		DeepLinkScheme:          "tomodesk",
 		ShortcutName:            "TomoDesk.lnk",
 		KeychainService:         "cv.nisoogo.tomodesk",
 		SingleInstanceMutexName: `Local\TomoDeskSingleInstanceMutex`,

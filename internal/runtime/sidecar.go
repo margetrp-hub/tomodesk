@@ -220,6 +220,8 @@ func cliSidecarServe(_ []string) int {
 	defer stopInsightsWorker()
 	startCostAuditScheduler() // 与 GUI 壳一致的后台调度，preview 不启
 	defer stopCostAuditScheduler()
+	startAlertsEvaluator() // 预警评估：首次延迟 60s，之后每 30min
+	defer stopAlertsEvaluator()
 
 	sigCh := make(chan os.Signal, 2)
 	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)

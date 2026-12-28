@@ -31,6 +31,7 @@ func editionBrandMap() map[string]any {
 		"appName":          windowTitle,
 		"displayName":      displayBrandName,
 		"cliName":          cliBinaryName,
+		"deepLinkScheme":   deepLinkScheme,
 		"homeUrl":          defaultHomeURL,
 		"workshopUrl":      activeWorkshopOrigin(),
 		"defaultWorkshop":  defaultWorkshopOrigin,

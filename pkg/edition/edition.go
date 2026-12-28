@@ -32,12 +32,17 @@ type SponsorConfig struct {
 // Config is the single, strict contract injected by any distribution (OSS TomoDesk
 // or downstream commercial distributions like OHLAO Assistant) into TomoDesk Core.
 type Config struct {
-	ID                      string
-	Version                 string
-	AppName                 string
-	WindowTitle             string
-	DisplayBrandName        string
-	CLIBinaryName           string
+	ID               string
+	Version          string
+	AppName          string
+	WindowTitle      string
+	DisplayBrandName string
+	CLIBinaryName    string
+	// DeepLinkScheme is the custom URL scheme this edition registers for
+	// deeplinks (e.g. the vendor-neutral OSS edition uses "tomodesk";
+	// a downstream distribution sets its own). Core code must never
+	// hardcode a vendor scheme; empty/invalid falls back to "tomodesk".
+	DeepLinkScheme          string
 	ShortcutName            string
 	KeychainService         string
 	SingleInstanceMutexName string

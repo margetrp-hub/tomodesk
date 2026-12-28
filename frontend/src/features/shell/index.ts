@@ -11,3 +11,5 @@ export { CommandPaletteModal } from './CommandPaletteModal';
 export { SettingsModal } from './SettingsModal';
 export { UpdatePromptModal } from './UpdatePromptModal';
 export { DeeplinkModal } from './DeeplinkModal';
+export { NotificationCenter } from './NotificationCenter';
+export { DoctorWizardPanel } from './DoctorWizardPanel';

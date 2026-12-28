@@ -87,3 +87,19 @@ func apiDoctorHealUndo(w http.ResponseWriter, r *http.Request) {
 	ensureCockpitConfigured()
 	cockpit.HandleDoctorHealUndo(w, r)
 }
+
+// Doctor wizard (stage 2): 136-item grouped diagnosis, batch fix and
+// redacted report export. Same session-token auth list as heal
+// (GET paths in apiGetOnlyPaths, fix is default POST).
+func apiDoctorWizard(w http.ResponseWriter, r *http.Request) {
+	ensureCockpitConfigured()
+	cockpit.HandleDoctorWizard(w, r)
+}
+func apiDoctorWizardFix(w http.ResponseWriter, r *http.Request) {
+	ensureCockpitConfigured()
+	cockpit.HandleDoctorWizardFix(w, r)
+}
+func apiDoctorReport(w http.ResponseWriter, r *http.Request) {
+	ensureCockpitConfigured()
+	cockpit.HandleDoctorReport(w, r)
+}

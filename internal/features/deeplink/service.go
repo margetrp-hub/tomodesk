@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/margetrp-hub/tomodesk/internal/core/appctx"
 	"github.com/margetrp-hub/tomodesk/internal/core/fsutil"
@@ -19,20 +20,29 @@ import (
 	"github.com/margetrp-hub/tomodesk/internal/core/textutil"
 )
 
-// ConnectPayload describes a validated pending ohlao://connect?... import request (never auto-persisted without confirmation).
+// ConnectPayload describes a validated pending <scheme>://connect?... prefill
+// request (scheme from edition config; never auto-persisted without user
+// confirmation). The deeplink itself never carries an API key: Key is
+// resolved from the local credential vault at parse time when possible
+// (KeySource="vault"), otherwise NeedsKeyInput is true and the user types
+// the key in the confirmation UI (KeySource="none" until then).
 type ConnectPayload struct {
-	RawURI     string   `json:"rawUri,omitempty"`
-	Key        string   `json:"-"`
-	KeyMask    string   `json:"keyMask"`
-	Label      string   `json:"label"`
-	Endpoint   string   `json:"endpoint"`
-	Host       string   `json:"host"`
-	Apps       []string `json:"apps"`
-	Model      string   `json:"model,omitempty"`
-	Profile    string   `json:"profile,omitempty"`
-	Trusted    bool     `json:"trusted"`
-	TrustNote  string   `json:"trustNote"`
-	ReceivedAt int64    `json:"receivedAt"`
+	RawURI        string   `json:"rawUri,omitempty"`
+	Scheme        string   `json:"scheme"`
+	Key           string   `json:"-"`
+	KeyMask       string   `json:"keyMask"`
+	KeyID         string   `json:"keyId,omitempty"`
+	KeySource     string   `json:"keySource"` // "vault" | "none"
+	NeedsKeyInput bool     `json:"needsKeyInput"`
+	Label         string   `json:"label"`
+	Endpoint      string   `json:"endpoint"`
+	Host          string   `json:"host"`
+	Apps          []string `json:"apps"`
+	Model         string   `json:"model,omitempty"`
+	Profile       string   `json:"profile,omitempty"`
+	Trusted       bool     `json:"trusted"`
+	TrustNote     string   `json:"trustNote"`
+	ReceivedAt    int64    `json:"receivedAt"`
 }
 
 // RuntimeInstance stores active desktop process port and session token for single-instance deeplink forwarding.
@@ -43,7 +53,7 @@ type RuntimeInstance struct {
 	StartedAt int64  `json:"startedAt"`
 }
 
-// AGThemeInstallPayload describes a validated pending ohlao://install-agtheme?... request.
+// AGThemeInstallPayload describes a validated pending <scheme>://install-agtheme?... request.
 type AGThemeInstallPayload struct {
 	Action      string `json:"action"`
 	RawURI      string `json:"rawUri,omitempty"`
@@ -57,29 +67,37 @@ type AGThemeInstallPayload struct {
 
 // Deps supplies narrow feature callbacks needed by deeplink validation and confirmation without upward imports.
 type Deps struct {
-	TrustedOfficialSuffixes         []string
-	AllPlatformIDs                  func() []string
-	PlatformDisplayName             func(pid string) (string, bool)
-	SetPlatformMode                 func(pid, mode string)
-	PlatformProto                   func(pid string) string
-	FetchGatewayModels              func(ep, apiKey string) []string
-	FindMagpieCLI                   func() string
-	ApplyMagpiePlatform             func(ep, reg, apiKey, mode string, includeKey bool) error
-	ApplyNonAGPlatform              func(pid, ep, apiKey, label, proto string, models []string) error
-	SanitizeAGPluginID              func(raw string) string
-	IsAllowedAGThemeRemoteURL       func(raw string) bool
-	ResolveGitHubThemeRepoArchives  func(raw string) ([]string, string, bool, error)
-	DecodeBase64ProfileData         func(raw string) ([]byte, error)
-	ValidateProfileDocument         func(raw []byte) error
-	ValidateWhitelistedProfileURL   func(raw string) (*neturl.URL, error)
-	FocusMainWindow                 func()
-	AllowRunningInstanceForeground  func(pid int)
-	FocusWindowByPID                func(pid int) bool
-	RegisterProtocol                func() error
-	IsProtocolRegistered            func() bool
+	// Scheme returns the edition-configured deeplink scheme (e.g. "tomodesk"
+	// for the vendor-neutral OSS edition). Nil/empty falls back to "tomodesk".
+	Scheme func() string
+	// ResolveExistingKey optionally overrides vault key resolution for a
+	// connect prefill. Nil uses the host settings/vault (see resolveVaultKey).
+	ResolveExistingKey func(endpoint string, trusted bool) (key, keyID string, ok bool)
+	// TrustedOfficialSuffixes returns edition official-site host suffixes
+	// treated as trusted gateway domains (vendor-neutral: empty for OSS).
+	TrustedOfficialSuffixes        func() []string
+	AllPlatformIDs                 func() []string
+	PlatformDisplayName            func(pid string) (string, bool)
+	SetPlatformMode                func(pid, mode string)
+	PlatformProto                  func(pid string) string
+	FetchGatewayModels             func(ep, apiKey string) []string
+	FindMagpieCLI                  func() string
+	ApplyMagpiePlatform            func(ep, reg, apiKey, mode string, includeKey bool) error
+	ApplyNonAGPlatform             func(pid, ep, apiKey, label, proto string, models []string) error
+	SanitizeAGPluginID             func(raw string) string
+	IsAllowedAGThemeRemoteURL      func(raw string) bool
+	ResolveGitHubThemeRepoArchives func(raw string) ([]string, string, bool, error)
+	DecodeBase64ProfileData        func(raw string) ([]byte, error)
+	ValidateProfileDocument        func(raw []byte) error
+	ValidateWhitelistedProfileURL  func(raw string) (*neturl.URL, error)
+	FocusMainWindow                func()
+	AllowRunningInstanceForeground func(pid int)
+	FocusWindowByPID               func(pid int) bool
+	RegisterProtocol               func() error
+	IsProtocolRegistered           func() bool
 }
 
-// Service manages ohlao:// deeplink parsing, pending confirmation state, single-instance forwarding, and HTTP endpoints.
+// Service manages <scheme>:// deeplink parsing, pending confirmation state, single-instance forwarding, and HTTP endpoints.
 type Service struct {
 	host *appctx.Host
 	deps Deps
@@ -93,10 +111,156 @@ type Service struct {
 }
 
 func NewService(host *appctx.Host, deps Deps) *Service {
-	if len(deps.TrustedOfficialSuffixes) == 0 {
-		deps.TrustedOfficialSuffixes = []string{"ohlaoai.com"}
-	}
 	return &Service{host: host, deps: deps}
+}
+
+// Scheme returns the edition-configured deeplink scheme, normalized.
+// The vendor-neutral default is "tomodesk"; downstream editions inject
+// their own via Deps.Scheme (wired from edition.Config.DeepLinkScheme).
+func (s *Service) Scheme() string {
+	if s != nil && s.deps.Scheme != nil {
+		if v := NormalizeScheme(s.deps.Scheme()); v != "" {
+			return v
+		}
+	}
+	if s != nil && s.host != nil && s.host.DeepLinkScheme != nil {
+		if v := NormalizeScheme(s.host.DeepLinkScheme()); v != "" {
+			return v
+		}
+	}
+	return "tomodesk"
+}
+
+// NormalizeScheme validates RFC 3986 scheme syntax; "" means invalid.
+func NormalizeScheme(raw string) string {
+	v := strings.ToLower(strings.TrimSpace(raw))
+	if v == "" || len(v) > 32 {
+		return ""
+	}
+	for i, r := range v {
+		ok := (r >= 'a' && r <= 'z') || (i > 0 && ((r >= '0' && r <= '9') || r == '+' || r == '-' || r == '.'))
+		if !ok {
+			return ""
+		}
+	}
+	return v
+}
+
+// BuildURI builds a deeplink for action with the edition scheme.
+func (s *Service) BuildURI(action string, q neturl.Values) string {
+	u := s.Scheme() + "://" + strings.Trim(action, "/")
+	if len(q) > 0 {
+		u += "?" + q.Encode()
+	}
+	return u
+}
+
+var secretParamNames = map[string]bool{
+	"key": true, "apikey": true, "api_key": true, "api-key": true,
+	"token": true, "access_token": true, "auth": true, "authorization": true,
+	"secret": true, "password": true, "passwd": true, "credential": true,
+	"bearer": true, "session": true, "cookie": true, "private_key": true,
+}
+
+// validateQuery enforces the strict deeplink parameter contract: only
+// whitelisted params, each at most once, and never any secret-bearing
+// param (deeplinks must not carry API keys in plaintext).
+func validateQuery(q neturl.Values, allowed map[string]bool) error {
+	for name, vals := range q {
+		lower := strings.ToLower(name)
+		if secretParamNames[lower] {
+			return fmt.Errorf("深链禁止携带 %s 参数：API Key 不得明文出现在链接中，请改用本地保险库/已登录凭证，或在确认界面手动填写", name)
+		}
+		if !allowed[lower] {
+			return fmt.Errorf("不支持的深链参数: %s", name)
+		}
+		if len(vals) > 1 {
+			return fmt.Errorf("深链参数重复: %s", name)
+		}
+	}
+	return nil
+}
+
+func checkLen(field, v string, max int) error {
+	if utf8.RuneCountInString(v) > max {
+		return fmt.Errorf("%s 超出长度上限（%d）", field, max)
+	}
+	if strings.ContainsAny(v, "\r\n\x00") {
+		return fmt.Errorf("%s 含非法字符", field)
+	}
+	return nil
+}
+
+// parseDeeplinkURL parses raw and enforces scheme + action allowlist.
+func (s *Service) parseDeeplinkURL(raw string, maxLen int, actions map[string]bool) (*neturl.URL, string, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || len(raw) > maxLen || strings.ContainsAny(raw, "\r\n\x00 ") {
+		return nil, "", fmt.Errorf("无效的深链")
+	}
+	u, err := neturl.Parse(raw)
+	if err != nil {
+		return nil, "", fmt.Errorf("无法解析深链: %w", err)
+	}
+	if !strings.EqualFold(u.Scheme, s.Scheme()) {
+		return nil, "", fmt.Errorf("不支持的协议头: %s（本版本仅接受 %s://）", u.Scheme, s.Scheme())
+	}
+	if u.User != nil || u.Fragment != "" {
+		return nil, "", fmt.Errorf("深链禁止携带 userinfo/fragment")
+	}
+	action := strings.ToLower(strings.Trim(strings.TrimSpace(u.Host)+"/"+strings.Trim(u.Path, "/"), "/"))
+	if !actions[action] {
+		return nil, "", fmt.Errorf("不支持的深链动作: %s", action)
+	}
+	return u, action, nil
+}
+
+// resolveVaultKey finds an existing key for a connect prefill: prefer a
+// vault entry whose BaseURL host matches the endpoint, then (only for
+// trusted endpoints) the current key. For untrusted endpoints without a
+// matching entry it deliberately returns nothing, so a stored key is
+// never silently aimed at a third-party node; the UI then asks the user.
+func (s *Service) resolveVaultKey(endpoint string, trusted bool) (string, string, bool) {
+	if s.deps.ResolveExistingKey != nil {
+		return s.deps.ResolveExistingKey(endpoint, trusted)
+	}
+	if s.host == nil || s.host.SettingsSnapshot == nil {
+		return "", "", false
+	}
+	snap := s.host.SettingsSnapshot()
+	epHost := ""
+	if u, err := neturl.Parse(endpoint); err == nil {
+		epHost = strings.ToLower(u.Hostname())
+	}
+	for _, k := range snap.Keys {
+		if strings.TrimSpace(k.Key) == "" || strings.TrimSpace(k.BaseURL) == "" {
+			continue
+		}
+		if u, err := neturl.Parse(strings.TrimSpace(k.BaseURL)); err == nil && strings.EqualFold(u.Hostname(), epHost) {
+			return k.Key, k.ID, true
+		}
+	}
+	if !trusted {
+		return "", "", false
+	}
+	for _, k := range snap.Keys {
+		if k.ID == snap.CurrentID && strings.TrimSpace(k.Key) != "" {
+			return k.Key, k.ID, true
+		}
+	}
+	if s.host.CurrentKey != nil {
+		if cur := strings.TrimSpace(s.host.CurrentKey()); cur != "" {
+			for _, k := range snap.Keys {
+				if k.Key == cur {
+					return k.Key, k.ID, true
+				}
+			}
+			return cur, "", true
+		}
+	}
+	if len(snap.Keys) > 0 && strings.TrimSpace(snap.Keys[0].Key) != "" {
+		return snap.Keys[0].Key, snap.Keys[0].ID, true
+	}
+	return "", "", false
 }
 
 func (s *Service) IsTrustedGatewayEndpoint(raw string) (bool, string) {
@@ -105,9 +269,12 @@ func (s *Service) IsTrustedGatewayEndpoint(raw string) (bool, string) {
 		return false, "非合法 HTTPS 节点地址"
 	}
 	host := strings.ToLower(strings.TrimSpace(u.Hostname()))
-	for _, sfx := range s.deps.TrustedOfficialSuffixes {
-		if host == sfx || strings.HasSuffix(host, "."+sfx) {
-			return true, "OHLAO 官方可信域名"
+	if s.deps.TrustedOfficialSuffixes != nil {
+		for _, sfx := range s.deps.TrustedOfficialSuffixes() {
+			sfx = strings.ToLower(strings.TrimSpace(sfx))
+			if sfx != "" && (host == sfx || strings.HasSuffix(host, "."+sfx)) {
+				return true, "官方可信域名"
+			}
 		}
 	}
 	if s.host != nil && s.host.SettingsSnapshot != nil {
@@ -121,67 +288,90 @@ func (s *Service) IsTrustedGatewayEndpoint(raw string) (bool, string) {
 	return false, fmt.Sprintf("未知第三方域名（%s），请务必确认来源可靠后再导入", host)
 }
 
+// ParseConnectURI validates a <scheme>://connect prefill link. The link
+// may only carry non-sensitive parameters (endpoint/apps/model/label/
+// profile); any key/token parameter is rejected. The API key is resolved
+// from the local vault when possible, else NeedsKeyInput=true.
 func (s *Service) ParseConnectURI(raw string) (*ConnectPayload, error) {
-	raw = strings.TrimSpace(raw)
-	if raw == "" || strings.ContainsAny(raw, "\r\n\x00") {
-		return nil, fmt.Errorf("无效的连接链接")
-	}
-	u, err := neturl.Parse(raw)
+	u, _, err := s.parseDeeplinkURL(raw, 4096, map[string]bool{
+		"": true, "connect": true, "v1/connect": true, "import": true, "v1/import": true,
+	})
 	if err != nil {
-		return nil, fmt.Errorf("无法解析连接链接: %w", err)
+		return nil, err
 	}
-	if !strings.EqualFold(u.Scheme, "ohlao") {
-		return nil, fmt.Errorf("不支持的协议头: %s", u.Scheme)
-	}
-	action := strings.ToLower(strings.Trim(strings.TrimSpace(u.Host)+"/"+strings.Trim(u.Path, "/"), "/"))
-	switch action {
-	case "", "connect", "v1/connect", "import", "v1/import":
-	default:
-		return nil, fmt.Errorf("不支持的深链动作: %s", action)
-	}
-
 	q := u.Query()
-	apiKey := strings.TrimSpace(textutil.FirstNonEmpty(q.Get("key"), q.Get("apiKey"), q.Get("token")))
-	if apiKey == "" {
-		return nil, fmt.Errorf("连接链接缺少 API Key 参数")
-	}
-	if strings.ContainsAny(apiKey, " \t\r\n") || len(apiKey) < 8 || len(apiKey) > 512 {
-		return nil, fmt.Errorf("API Key 格式异常")
+	if err := validateQuery(q, map[string]bool{
+		"endpoint": true, "base": true, "url": true,
+		"apps": true, "app": true,
+		"label": true, "name": true, "group": true,
+		"model": true, "profile": true,
+	}); err != nil {
+		return nil, err
 	}
 
 	epRaw := strings.TrimSpace(textutil.FirstNonEmpty(q.Get("endpoint"), q.Get("base"), q.Get("url")))
 	if epRaw == "" && s.host != nil && s.host.ActiveEndpoint != nil {
-		epRaw = s.host.ActiveEndpoint()
+		epRaw = strings.TrimSpace(s.host.ActiveEndpoint())
 	}
-	if epRaw != "" && !strings.Contains(epRaw, "://") {
-		epRaw = "https://" + epRaw
+	if err := checkLen("endpoint", epRaw, 512); err != nil {
+		return nil, err
 	}
 	epURL, err := neturl.Parse(epRaw)
-	if err != nil || !strings.EqualFold(epURL.Scheme, "https") || strings.TrimSpace(epURL.Host) == "" {
-		return nil, fmt.Errorf("节点地址必须为合法 HTTPS URL")
+	if err != nil || !strings.EqualFold(epURL.Scheme, "https") || strings.TrimSpace(epURL.Host) == "" || epURL.User != nil {
+		return nil, fmt.Errorf("节点地址必须为合法 HTTPS URL（深链 endpoint 仅接受 https://）")
+	}
+	if port := epURL.Port(); port != "" {
+		n := 0
+		for _, r := range port {
+			if r < '0' || r > '9' {
+				return nil, fmt.Errorf("节点地址端口非法")
+			}
+			n = n*10 + int(r-'0')
+		}
+		if n < 1 || n > 65535 {
+			return nil, fmt.Errorf("节点地址端口非法")
+		}
 	}
 	normEP := textutil.NormalizeGatewayURL(epURL.String())
 	trusted, trustNote := s.IsTrustedGatewayEndpoint(normEP)
 
 	label := strings.TrimSpace(textutil.FirstNonEmpty(q.Get("label"), q.Get("name"), q.Get("group")))
-	if len(label) > 64 {
-		label = label[:64]
+	if err := checkLen("label", label, 64); err != nil {
+		return nil, err
 	}
 	if label == "" {
-		label = "一键导入 KEY"
+		label = "快捷连接预填"
 	}
 
-	apps := s.ParseConnectApps(strings.TrimSpace(textutil.FirstNonEmpty(q.Get("apps"), q.Get("app"))))
+	apps, err := s.parseConnectAppsStrict(strings.TrimSpace(textutil.FirstNonEmpty(q.Get("apps"), q.Get("app"))))
+	if err != nil {
+		return nil, err
+	}
 	model := strings.TrimSpace(q.Get("model"))
-	if len(model) > 128 {
-		model = model[:128]
+	if err := checkLen("model", model, 128); err != nil {
+		return nil, err
+	}
+	for _, r := range model {
+		ok := (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') ||
+			r == '.' || r == '_' || r == '-' || r == '/' || r == ':'
+		if !ok {
+			return nil, fmt.Errorf("model 含非法字符")
+		}
 	}
 	prof := strings.ToLower(strings.TrimSpace(q.Get("profile")))
+	if err := checkLen("profile", prof, 32); err != nil {
+		return nil, err
+	}
+	for _, r := range prof {
+		ok := (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-' || r == '_'
+		if !ok {
+			return nil, fmt.Errorf("profile 含非法字符")
+		}
+	}
 
-	return &ConnectPayload{
-		RawURI:     textutil.RedactSecrets(raw),
-		Key:        apiKey,
-		KeyMask:    textutil.MaskKey(apiKey),
+	payload := &ConnectPayload{
+		RawURI:     raw,
+		Scheme:     s.Scheme(),
 		Label:      label,
 		Endpoint:   normEP,
 		Host:       strings.ToLower(epURL.Hostname()),
@@ -191,23 +381,39 @@ func (s *Service) ParseConnectURI(raw string) (*ConnectPayload, error) {
 		Trusted:    trusted,
 		TrustNote:  trustNote,
 		ReceivedAt: time.Now().Unix(),
-	}, nil
+	}
+	if key, keyID, ok := s.resolveVaultKey(normEP, trusted); ok && strings.TrimSpace(key) != "" {
+		payload.Key = key
+		payload.KeyID = keyID
+		payload.KeyMask = textutil.MaskKey(key)
+		payload.KeySource = "vault"
+	} else {
+		payload.KeySource = "none"
+		payload.NeedsKeyInput = true
+	}
+	return payload, nil
 }
 
-func (s *Service) ParseConnectApps(raw string) []string {
+func (s *Service) parseConnectAppsStrict(raw string) ([]string, error) {
 	if raw == "" {
-		return nil
+		return nil, nil
+	}
+	if len(raw) > 512 {
+		return nil, fmt.Errorf("apps 超出长度上限")
 	}
 	if strings.EqualFold(raw, "all") {
 		if s.deps.AllPlatformIDs != nil {
-			return s.deps.AllPlatformIDs()
+			return s.deps.AllPlatformIDs(), nil
 		}
-		return nil
+		return nil, fmt.Errorf("apps=all 不可用（无客户端注册表）")
 	}
 	seen := map[string]bool{}
 	var out []string
 	for _, part := range strings.Split(raw, ",") {
 		p := strings.ToLower(strings.TrimSpace(part))
+		if p == "" {
+			return nil, fmt.Errorf("apps 含空项")
+		}
 		switch p {
 		case "claudecode", "claude-code":
 			p = "claude"
@@ -216,16 +422,30 @@ func (s *Service) ParseConnectApps(raw string) []string {
 		case "ag":
 			p = "antigravity"
 		}
-		ok := true
 		if s.deps.PlatformDisplayName != nil {
-			_, ok = s.deps.PlatformDisplayName(p)
+			if _, ok := s.deps.PlatformDisplayName(p); !ok {
+				return nil, fmt.Errorf("未知目标客户端: %s（apps 必须在客户端注册表内）", part)
+			}
 		}
-		if ok && !seen[p] {
+		if !seen[p] {
 			seen[p] = true
 			out = append(out, p)
 		}
+		if len(out) > 32 {
+			return nil, fmt.Errorf("apps 数量超出上限（32）")
+		}
 	}
-	return out
+	return out, nil
+}
+
+// ParseConnectApps is the lenient legacy wrapper (unknown apps dropped).
+// Deeplink parsing uses parseConnectAppsStrict and rejects unknowns.
+func (s *Service) ParseConnectApps(raw string) []string {
+	apps, err := s.parseConnectAppsStrict(raw)
+	if err != nil {
+		return nil
+	}
+	return apps
 }
 
 func (s *Service) SetPendingConnect(p *ConnectPayload) {
@@ -255,33 +475,28 @@ func (s *Service) ClearPendingConnect() {
 	s.pendingConnectMu.Unlock()
 }
 
-func IsInstallAGThemeURI(raw string) bool {
-	u, err := neturl.Parse(strings.TrimSpace(raw))
-	if err != nil || !strings.EqualFold(u.Scheme, "ohlao") {
-		return false
-	}
-	action := strings.ToLower(strings.Trim(strings.TrimSpace(u.Host)+"/"+strings.Trim(u.Path, "/"), "/"))
-	return action == "install-agtheme" || action == "v1/install-agtheme"
+func (s *Service) IsInstallAGThemeURI(raw string) bool {
+	_, _, err := s.parseDeeplinkURL(raw, 8192, map[string]bool{
+		"install-agtheme": true, "v1/install-agtheme": true,
+	})
+	return err == nil
 }
 
 func (s *Service) ParseInstallAGThemeURI(raw string) (*AGThemeInstallPayload, error) {
-	raw = strings.TrimSpace(raw)
-	if raw == "" || strings.ContainsAny(raw, "\r\n\x00") {
-		return nil, fmt.Errorf("无效的主题安装深链")
-	}
-	u, err := neturl.Parse(raw)
+	u, _, err := s.parseDeeplinkURL(raw, 8192, map[string]bool{
+		"install-agtheme": true, "v1/install-agtheme": true,
+	})
 	if err != nil {
-		return nil, fmt.Errorf("无法解析主题安装深链: %w", err)
+		return nil, err
 	}
-	if !strings.EqualFold(u.Scheme, "ohlao") {
-		return nil, fmt.Errorf("不支持的协议头: %s", u.Scheme)
-	}
-	action := strings.ToLower(strings.Trim(strings.TrimSpace(u.Host)+"/"+strings.Trim(u.Path, "/"), "/"))
-	if action != "install-agtheme" && action != "v1/install-agtheme" {
-		return nil, fmt.Errorf("不支持的深链动作: %s", action)
-	}
-
 	q := u.Query()
+	if err := validateQuery(q, map[string]bool{
+		"url": true, "downloadurl": true, "packageurl": true,
+		"repourl": true, "repo": true, "sha256": true,
+		"pluginid": true, "id": true, "name": true, "title": true,
+	}); err != nil {
+		return nil, err
+	}
 	dlURL := strings.TrimSpace(textutil.FirstNonEmpty(q.Get("url"), q.Get("downloadUrl"), q.Get("packageUrl")))
 	repoURL := strings.TrimSpace(textutil.FirstNonEmpty(q.Get("repoUrl"), q.Get("repo")))
 	sha := strings.ToLower(strings.TrimSpace(q.Get("sha256")))
@@ -290,15 +505,20 @@ func (s *Service) ParseInstallAGThemeURI(raw string) (*AGThemeInstallPayload, er
 		pluginID = s.deps.SanitizeAGPluginID(pluginID)
 	}
 	name := strings.TrimSpace(textutil.FirstNonEmpty(q.Get("name"), q.Get("title")))
-	if len(name) > 80 {
-		name = name[:80]
+	if err := checkLen("name", name, 80); err != nil {
+		return nil, err
+	}
+	for _, v := range []string{dlURL, repoURL} {
+		if err := checkLen("url", v, 2048); err != nil {
+			return nil, err
+		}
 	}
 
 	if sha != "" && !security.IsValidSHA256Hex(sha) {
 		return nil, fmt.Errorf("sha256 参数必须为 64 位十六进制摘要")
 	}
 	if dlURL == "" && repoURL == "" {
-		return nil, fmt.Errorf("ohlao://install-agtheme 缺少 url 或 repoUrl 参数")
+		return nil, fmt.Errorf("%s://install-agtheme 缺少 url 或 repoUrl 参数", s.Scheme())
 	}
 
 	allowed := func(target string) bool {
@@ -399,33 +619,28 @@ func (s *Service) ClearPendingAGThemeInstall() {
 	s.pendingAGThemeMu.Unlock()
 }
 
-func IsImportProfileURI(raw string) bool {
-	u, err := neturl.Parse(strings.TrimSpace(raw))
-	if err != nil || !strings.EqualFold(u.Scheme, "ohlao") {
-		return false
-	}
-	action := strings.ToLower(strings.Trim(strings.TrimSpace(u.Host)+"/"+strings.Trim(u.Path, "/"), "/"))
-	return action == "import-profile" || action == "v1/import-profile"
+func (s *Service) IsImportProfileURI(raw string) bool {
+	// data 载荷可达 256KB 级，长度上限放宽；内容校验在 ParseImportProfileURI。
+	_, _, err := s.parseDeeplinkURL(raw, 512*1024, map[string]bool{
+		"import-profile": true, "v1/import-profile": true,
+	})
+	return err == nil
 }
 
 func (s *Service) ParseImportProfileURI(raw string) (string, error) {
-	raw = strings.TrimSpace(raw)
-	if raw == "" || strings.ContainsAny(raw, "\r\n\x00") {
-		return "", fmt.Errorf("无效的配置快照深链")
-	}
-	u, err := neturl.Parse(raw)
+	u, _, err := s.parseDeeplinkURL(raw, 512*1024, map[string]bool{
+		"import-profile": true, "v1/import-profile": true,
+	})
 	if err != nil {
-		return "", fmt.Errorf("无法解析配置快照深链: %w", err)
+		return "", err
 	}
-	if !strings.EqualFold(u.Scheme, "ohlao") {
-		return "", fmt.Errorf("不支持的协议头: %s", u.Scheme)
-	}
-	action := strings.ToLower(strings.Trim(strings.TrimSpace(u.Host)+"/"+strings.Trim(u.Path, "/"), "/"))
-	if action != "import-profile" && action != "v1/import-profile" {
-		return "", fmt.Errorf("不支持的配置快照动作: %s", action)
-	}
-
 	q := u.Query()
+	if err := validateQuery(q, map[string]bool{"url": true, "data": true}); err != nil {
+		return "", err
+	}
+	if strings.TrimSpace(q.Get("data")) != "" && strings.TrimSpace(q.Get("url")) != "" {
+		return "", fmt.Errorf("import-profile 的 url 与 data 只能二选一")
+	}
 	if dataParam := strings.TrimSpace(q.Get("data")); dataParam != "" {
 		if s.deps.DecodeBase64ProfileData != nil {
 			decoded, derr := s.deps.DecodeBase64ProfileData(dataParam)
@@ -438,7 +653,7 @@ func (s *Service) ParseImportProfileURI(raw string) (string, error) {
 				}
 			}
 		}
-		return "ohlao://import-profile?data=" + dataParam, nil
+		return s.BuildURI("import-profile", neturl.Values{"data": {dataParam}}), nil
 	}
 	if urlParam := strings.TrimSpace(q.Get("url")); urlParam != "" {
 		if s.deps.ValidateWhitelistedProfileURL != nil {
@@ -446,15 +661,15 @@ func (s *Service) ParseImportProfileURI(raw string) (string, error) {
 			if uerr != nil {
 				return "", uerr
 			}
-			return "ohlao://import-profile?url=" + neturl.QueryEscape(validURL.String()), nil
+			return s.BuildURI("import-profile", neturl.Values{"url": {validURL.String()}}), nil
 		}
 		validURL, uerr := security.ValidatePublicHTTPSURL(urlParam)
 		if uerr != nil {
 			return "", uerr
 		}
-		return "ohlao://import-profile?url=" + neturl.QueryEscape(validURL.String()), nil
+		return s.BuildURI("import-profile", neturl.Values{"url": {validURL.String()}}), nil
 	}
-	return "", fmt.Errorf("ohlao://import-profile 缺少 url 或 data 参数")
+	return "", fmt.Errorf("%s://import-profile 缺少 url 或 data 参数", s.Scheme())
 }
 
 func (s *Service) SetPendingProfileImportURI(cleanURI string) {
@@ -580,9 +795,37 @@ func (s *Service) FocusRunningInstance() bool {
 	return false
 }
 
+// ValidateUserEnteredKey checks a key typed by the user in the
+// confirmation UI (never accepted from the deeplink itself).
+func ValidateUserEnteredKey(key string) error {
+	key = strings.TrimSpace(key)
+	if key == "" {
+		return fmt.Errorf("API Key 为空")
+	}
+	if strings.ContainsAny(key, " \t\r\n") || len(key) < 8 || len(key) > 512 {
+		return fmt.Errorf("API Key 格式异常")
+	}
+	return nil
+}
+
 func (s *Service) ApplyConfirmedConnect(p *ConnectPayload, targetApps []string, setAsPrimary bool, useEndpoint bool) (keyID string, applied []string, errs []string) {
 	if p == nil || strings.TrimSpace(p.Key) == "" {
-		return "", nil, []string{"无待导入的连接请求"}
+		return "", nil, []string{"无可用 API Key：保险库中未找到匹配凭证，请在确认界面手动填写后再确认"}
+	}
+	if err := ValidateUserEnteredKey(p.Key); err != nil {
+		return "", nil, []string{err.Error()}
+	}
+	// 先严格校验目标客户端再落盘，避免未知 apps 时已写入凭证池。
+	for _, pid := range targetApps {
+		pid = strings.ToLower(strings.TrimSpace(pid))
+		if pid == "" {
+			return "", nil, []string{"目标客户端含空项"}
+		}
+		if s.deps.PlatformDisplayName != nil {
+			if _, ok := s.deps.PlatformDisplayName(pid); !ok {
+				return "", nil, []string{fmt.Sprintf("未知目标客户端: %s", pid)}
+			}
+		}
 	}
 	existingID := ""
 	s.host.UpdateSettings(func(c *settings.Settings) {
@@ -711,6 +954,7 @@ func (s *Service) HandlePending(w http.ResponseWriter, r *http.Request) {
 		reg = s.deps.IsProtocolRegistered()
 	}
 	_ = json.NewEncoder(w).Encode(map[string]any{
+		"scheme":             s.Scheme(),
 		"pending":            s.GetPendingConnect(),
 		"pendingProfile":     s.GetPendingProfileImportURI(),
 		"pendingAgTheme":     s.GetPendingAGThemeInstall(),
@@ -722,11 +966,11 @@ func (s *Service) HandleReceive(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		URI string `json:"uri"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 600*1024)).Decode(&body); err != nil {
 		http.Error(w, "invalid payload", http.StatusBadRequest)
 		return
 	}
-	if IsImportProfileURI(body.URI) {
+	if s.IsImportProfileURI(body.URI) {
 		cleanURI, err := s.ParseImportProfileURI(body.URI)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
@@ -740,7 +984,7 @@ func (s *Service) HandleReceive(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "pendingProfile": cleanURI})
 		return
 	}
-	if IsInstallAGThemeURI(body.URI) {
+	if s.IsInstallAGThemeURI(body.URI) {
 		agReq, err := s.ParseInstallAGThemeURI(body.URI)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
@@ -773,8 +1017,12 @@ func (s *Service) HandleConfirm(w http.ResponseWriter, r *http.Request) {
 		SetAsPrimary *bool    `json:"setAsPrimary"`
 		UseEndpoint  *bool    `json:"useEndpoint"`
 		AllowUntrust bool     `json:"allowUntrusted"`
+		// APIKey is only for the user typing a key into the confirmation UI
+		// when the vault had no matching credential (NeedsKeyInput). It is
+		// never accepted from the deeplink URL itself.
+		APIKey string `json:"apiKey"`
 	}
-	_ = json.NewDecoder(r.Body).Decode(&body)
+	_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&body)
 	p := s.GetPendingConnect()
 	if p == nil {
 		http.Error(w, "no pending connect request", http.StatusNotFound)
@@ -783,6 +1031,27 @@ func (s *Service) HandleConfirm(w http.ResponseWriter, r *http.Request) {
 	if !p.Trusted && !body.AllowUntrust {
 		http.Error(w, "非官方白名单域名需要显式勾选确认", http.StatusForbidden)
 		return
+	}
+	if strings.TrimSpace(p.Key) == "" {
+		entered := strings.TrimSpace(body.APIKey)
+		if entered == "" {
+			// 保留 pending，让前端预填后引导用户填写，不自动持久化任何东西。
+			w.Header().Set("content-type", "application/json")
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"ok": false, "needsKeyInput": true,
+				"error": "保险库中未找到匹配凭证，请在确认界面填写 API Key 后再确认",
+			})
+			return
+		}
+		if err := ValidateUserEnteredKey(entered); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		p.Key = entered
+		p.KeyMask = textutil.MaskKey(entered)
+		p.KeySource = "user-input"
+		p.NeedsKeyInput = false
 	}
 	setPrimary := true
 	if body.SetAsPrimary != nil {
@@ -800,9 +1069,9 @@ func (s *Service) HandleConfirm(w http.ResponseWriter, r *http.Request) {
 	s.ClearPendingConnect()
 	if s.host != nil && s.host.EmitLog != nil {
 		if len(applied) > 0 {
-			s.host.EmitLog(fmt.Sprintf("已通过 ohlao://connect 导入 %s 并同步 %s", p.Label, strings.Join(applied, " / ")), "ok")
+			s.host.EmitLog(fmt.Sprintf("已通过 %s://connect 导入 %s 并同步 %s", s.Scheme(), p.Label, strings.Join(applied, " / ")), "ok")
 		} else {
-			s.host.EmitLog(fmt.Sprintf("已通过 ohlao://connect 将 %s 存入加密凭证池", p.Label), "ok")
+			s.host.EmitLog(fmt.Sprintf("已通过 %s://connect 将 %s 存入加密凭证池", s.Scheme(), p.Label), "ok")
 		}
 		for _, e := range errs {
 			s.host.EmitLog(e, "err")
@@ -855,7 +1124,7 @@ func (s *Service) HandleProtocolRegister(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if s.host != nil && s.host.EmitLog != nil {
-		s.host.EmitLog("已注册 ohlao:// 快捷连接协议，现在可从官网一键直连助手", "ok")
+		s.host.EmitLog(fmt.Sprintf("已注册 %s:// 快捷连接协议，现在可一键唤起助手预填", s.Scheme()), "ok")
 	}
 	_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "registered": reg})
 }

@@ -11,40 +11,59 @@ import (
 )
 
 func TestParseOhlaoConnectURI_TrustAndValidation(t *testing.T) {
-	// 1. 官方 ohlaoai.com 域名应被标记为可信
-	p, err := parseOhlaoConnectURI("ohlao://connect?key=sk-test1234567890&endpoint=https://api.ohlaoai.com/v1&label=极速组&app=claude,codex,ag")
+	// 厂商 edition 示例（ohlao）：scheme 与可信域名都由 edition 注入，
+	// 核心代码不硬编码；开源默认 scheme 为 tomodesk（见其它用例）。
+	applyVendorEditionForTest(t)
+	setMu.Lock()
+	cfg.Keys = []keyEntry{{ID: "k_vault", Key: "sk-vault-1234567890abcdef", Label: "保险库主力"}}
+	cfg.CurrentID = "k_vault"
+	setMu.Unlock()
+
+	// 1. 官方域名可信；链接不带 Key，Key 从保险库解析
+	p, err := parseOhlaoConnectURI("ohlao://connect?endpoint=https://api.ohlaoai.com/v1&label=极速组&app=claude,codex,ag")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if !p.Trusted {
 		t.Fatalf("expected api.ohlaoai.com to be trusted, note=%s", p.TrustNote)
 	}
-	if p.Endpoint != "https://api.ohlaoai.com" {
-		t.Fatalf("expected normalized endpoint https://api.ohlaoai.com, got %s", p.Endpoint)
-	}
-	if p.Label != "极速组" {
-		t.Fatalf("expected label 极速组, got %s", p.Label)
+	if p.Endpoint != "https://api.ohlaoai.com" || p.Label != "极速组" {
+		t.Fatalf("unexpected payload: %+v", p)
 	}
 	if strings.Join(p.Apps, ",") != "claude,codex,antigravity" {
 		t.Fatalf("unexpected apps: %v", p.Apps)
 	}
+	if p.KeySource != "vault" || p.NeedsKeyInput || p.KeyID != "k_vault" {
+		t.Fatalf("expected vault-resolved key, got source=%s needs=%v id=%s", p.KeySource, p.NeedsKeyInput, p.KeyID)
+	}
 
-	// 2. 未知第三方域名应标记 Trusted=false 并保留提醒
-	p2, err := parseOhlaoConnectURI("ohlao://connect?key=sk-thirdparty1234&endpoint=https://relay.example.org&name=三方")
+	// 2. 未知第三方域名 Trusted=false，且不把保险库 Key 自动对准第三方节点
+	p2, err := parseOhlaoConnectURI("ohlao://connect?endpoint=https://relay.example.org&name=三方")
 	if err != nil {
 		t.Fatalf("unexpected error for third party: %v", err)
 	}
-	if p2.Trusted {
-		t.Fatalf("expected relay.example.org to be untrusted")
+	if p2.Trusted || !p2.NeedsKeyInput || p2.Key != "" {
+		t.Fatalf("expected untrusted + needsKeyInput, got %+v", p2)
 	}
 
-	// 3. 非 HTTPS 协议必须拒绝
-	if _, err := parseOhlaoConnectURI("ohlao://connect?key=sk-abc123456&endpoint=http://api.ohlaoai.com"); err == nil {
+	// 3. 非 HTTPS endpoint 必须拒绝
+	if _, err := parseOhlaoConnectURI("ohlao://connect?endpoint=http://api.ohlaoai.com"); err == nil {
 		t.Fatalf("expected http endpoint to be rejected")
 	}
-	// 4. 缺少 key 必须拒绝
-	if _, err := parseOhlaoConnectURI("ohlao://connect?endpoint=https://api.ohlaoai.com"); err == nil {
-		t.Fatalf("expected missing key to be rejected")
+	// 4. 链接携带明文 Key 必须拒绝并引导保险库
+	if _, err := parseOhlaoConnectURI("ohlao://connect?key=sk-abc123456&endpoint=https://api.ohlaoai.com"); err == nil || !strings.Contains(err.Error(), "保险库") {
+		t.Fatalf("expected plaintext key param to be rejected with vault guidance, got %v", err)
+	}
+	for _, bad := range []string{
+		"ohlao://connect?token=abc&endpoint=https://api.ohlaoai.com",
+		"ohlao://connect?endpoint=https://api.ohlaoai.com&bogus=1",
+		"ohlao://connect?endpoint=https://api.ohlaoai.com&apps=not-a-client",
+		"ohlao://evil-action?endpoint=https://api.ohlaoai.com",
+		"tomodesk://connect?endpoint=https://api.ohlaoai.com", // 与本 edition scheme 不符
+	} {
+		if _, err := parseOhlaoConnectURI(bad); err == nil {
+			t.Fatalf("expected %q to be rejected", bad)
+		}
 	}
 }
 
@@ -52,35 +71,49 @@ func TestDeeplinkConfirmGate_RejectsUntrustedWithoutConsent(t *testing.T) {
 	tmp := t.TempDir()
 	t.Setenv("APPDATA", tmp)
 	t.Setenv("AG_APPDATA", tmp)
+	setMu.Lock()
+	cfg.Keys = nil
+	cfg.CurrentID = ""
+	setMu.Unlock()
 
-	p, err := parseOhlaoConnectURI("ohlao://connect?key=sk-untrusted-123456&endpoint=https://evil.example.net&label=外部")
+	// 开源默认 scheme=tomodesk；链接无 Key，保险库无匹配 -> 预填待填
+	p, err := parseOhlaoConnectURI("tomodesk://connect?endpoint=https://evil.example.net&label=外部")
 	if err != nil {
 		t.Fatalf("parse failed: %v", err)
+	}
+	if !p.NeedsKeyInput {
+		t.Fatalf("expected needsKeyInput, got %+v", p)
 	}
 	setPendingConnect(p)
 	defer clearPendingConnect()
 
 	mux := buildMux()
 	h := withSecurity("127.0.0.1:9999", mux)
-
-	// 未显式勾选 allowUntrusted 时应返回 403
-	req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:9999/api/deeplink/confirm", bytes.NewBufferString(`{"apps":[],"allowUntrusted":false}`))
-	req.Host = "127.0.0.1:9999"
-	req.Header.Set("X-AG-Token", sessionToken)
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, req)
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("expected 403 without allowUntrusted, got %d (%s)", rec.Code, rec.Body.String())
+	doConfirm := func(body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:9999/api/deeplink/confirm", bytes.NewBufferString(body))
+		req.Host = "127.0.0.1:9999"
+		req.Header.Set("X-AG-Token", sessionToken)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
 	}
 
-	// 勾选 allowUntrusted=true 后允许导入
-	req2 := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:9999/api/deeplink/confirm", bytes.NewBufferString(`{"apps":[],"allowUntrusted":true,"useEndpoint":false}`))
-	req2.Host = "127.0.0.1:9999"
-	req2.Header.Set("X-AG-Token", sessionToken)
-	rec2 := httptest.NewRecorder()
-	h.ServeHTTP(rec2, req2)
+	// 未显式勾选 allowUntrusted 时应返回 403
+	if rec := doConfirm(`{"apps":[],"allowUntrusted":false}`); rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 without allowUntrusted, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	// 已勾选但未填 Key：400 needsKeyInput，pending 保留、不落盘
+	rec := doConfirm(`{"apps":[],"allowUntrusted":true,"useEndpoint":false}`)
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "needsKeyInput") {
+		t.Fatalf("expected 400 needsKeyInput, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	if getPendingConnect() == nil {
+		t.Fatalf("pending must be retained while awaiting key input")
+	}
+	// 用户在确认界面填 Key 后允许导入并存入保险库
+	rec2 := doConfirm(`{"apps":[],"allowUntrusted":true,"useEndpoint":false,"apiKey":"sk-user-entered-1234567890"}`)
 	if rec2.Code != http.StatusOK {
-		t.Fatalf("expected 200 with allowUntrusted=true, got %d (%s)", rec2.Code, rec2.Body.String())
+		t.Fatalf("expected 200 with user-entered key, got %d (%s)", rec2.Code, rec2.Body.String())
 	}
 	var out map[string]any
 	_ = json.Unmarshal(rec2.Body.Bytes(), &out)
@@ -186,30 +219,30 @@ func TestImportProfileDeeplinkPreviewOnlyGate(t *testing.T) {
 	defer clearPendingProfileImportURI()
 
 	// 1. 白名单域名 craft.ohlaoai.com 允许生成待预览 URI，但绝不自动修改本地 skin-diy.json
-	validURI := "ohlao://import-profile?url=https%3A%2F%2Fcraft.ohlaoai.com%2Fapi%2Fv1%2Fitems%2Fohlao-profile-quickstart%2Fdownload"
+	validURI := "tomodesk://import-profile?url=https%3A%2F%2Fcraft.ohlaoai.com%2Fapi%2Fv1%2Fitems%2Fohlao-profile-quickstart%2Fdownload"
 	cleanURI, err := parseOhlaoImportProfileURI(validURI)
 	if err != nil {
 		t.Fatalf("expected valid craft.ohlaoai.com profile deeplink, got err=%v", err)
 	}
-	if !strings.HasPrefix(cleanURI, "ohlao://import-profile?url=") {
+	if !strings.HasPrefix(cleanURI, "tomodesk://import-profile?url=") {
 		t.Fatalf("unexpected canonical URI: %s", cleanURI)
 	}
 
 	// 2. 非白名单域名必须拒绝（防 SSRF）
-	if _, err := parseOhlaoImportProfileURI("ohlao://import-profile?url=https://evil.example.com/p.json"); err == nil {
+	if _, err := parseOhlaoImportProfileURI("tomodesk://import-profile?url=https://evil.example.com/p.json"); err == nil {
 		t.Fatalf("expected untrusted host to be rejected")
 	}
 
 	// 3. 含疑似密钥的 base64url data 载荷必须直接拦截
 	secretPayload := `{"schema":"ohlao-profile-v1","name":"bad","diy":{"customCss":"` + "sk-" + "live1234567890abcdef" + `"}}`
 	badB64 := strings.TrimRight(base64RawURLEncodeForTest([]byte(secretPayload)), "=")
-	if _, err := parseOhlaoImportProfileURI("ohlao://import-profile?data=" + badB64); err == nil {
+	if _, err := parseOhlaoImportProfileURI("tomodesk://import-profile?data=" + badB64); err == nil {
 		t.Fatalf("expected profile deeplink containing secret token to be rejected")
 	}
 
 	// 4. 通过 /api/deeplink/receive 接收合法 data 深链仅登记 pendingProfile，不落盘修改 skin-diy.json
 	goodPayload := `{"schema":"ohlao-profile-v1","name":"极速起飞预览","theme":{"activePack":"nord"},"diy":{"packId":"nord","soundPack":"arcade"}}`
-	goodURI := "ohlao://import-profile?data=" + base64RawURLEncodeForTest([]byte(goodPayload))
+	goodURI := "tomodesk://import-profile?data=" + base64RawURLEncodeForTest([]byte(goodPayload))
 
 	mux := buildMux()
 	h := withSecurity("127.0.0.1:9999", mux)
@@ -227,7 +260,7 @@ func TestImportProfileDeeplinkPreviewOnlyGate(t *testing.T) {
 		t.Fatalf("expected pendingProfileImportURI to be stored for frontend dry-run preview")
 	}
 	if exists(skinDIYFilePath()) {
-		t.Fatalf("receiving ohlao://import-profile MUST NOT auto-apply or write skin-diy.json before user confirmation")
+		t.Fatalf("receiving tomodesk://import-profile MUST NOT auto-apply or write skin-diy.json before user confirmation")
 	}
 
 	// 5. CLI profile export --uri & import --dry-run 往返验证
@@ -311,7 +344,7 @@ func TestDeeplinkInstallAGThemeReceivePendingAndSecurityGate(t *testing.T) {
 	h := withSecurity(host, buildMux())
 
 	// 1. 合法 craft.ohlaoai.com .agtheme 链接应返回 200 并入队 pendingAgTheme（不静默下载）
-	goodURI := "ohlao://install-agtheme?url=https%3A%2F%2Fcraft.ohlaoai.com%2Fmedia%2Fworkshop-packages%2Ftest.agtheme&name=%E6%A0%96%E7%99%BD%E5%B7%A5%E4%BD%9C%E5%AE%A4"
+	goodURI := "tomodesk://install-agtheme?url=https%3A%2F%2Fcraft.ohlaoai.com%2Fmedia%2Fworkshop-packages%2Ftest.agtheme&name=%E6%A0%96%E7%99%BD%E5%B7%A5%E4%BD%9C%E5%AE%A4"
 	reqGood := httptest.NewRequest(http.MethodPost, "http://"+host+"/api/deeplink/receive", bytes.NewBufferString(`{"uri":"`+goodURI+`"}`))
 	reqGood.Host = host
 	reqGood.Header.Set("X-AG-Token", sessionToken)
@@ -340,7 +373,7 @@ func TestDeeplinkInstallAGThemeReceivePendingAndSecurityGate(t *testing.T) {
 	}
 
 	// 2. 合法裸 GitHub 仓库链接同样支持并规范到 repoUrl
-	ghURI := "ohlao://install-agtheme?url=https%3A%2F%2Fgithub.com%2Fitwanger%2Fagy-dunhuang-theme"
+	ghURI := "tomodesk://install-agtheme?url=https%3A%2F%2Fgithub.com%2Fitwanger%2Fagy-dunhuang-theme"
 	reqGH := httptest.NewRequest(http.MethodPost, "http://"+host+"/api/deeplink/receive", bytes.NewBufferString(`{"uri":"`+ghURI+`"}`))
 	reqGH.Host = host
 	reqGH.Header.Set("X-AG-Token", sessionToken)
@@ -365,10 +398,10 @@ func TestDeeplinkInstallAGThemeReceivePendingAndSecurityGate(t *testing.T) {
 
 	// 4. 非白名单域名 / 非法 sha256 必须严格返回 400
 	for _, bad := range []string{
-		"ohlao://install-agtheme?url=https%3A%2F%2Fevil.example%2Fpwn.agtheme",
-		"ohlao://install-agtheme?url=http%3A%2F%2F169.254.169.254%2Flatest",
-		"ohlao://install-agtheme?url=https%3A%2F%2Fcraft.ohlaoai.com%2Fa.agtheme&sha256=abc",
-		"ohlao://install-agtheme",
+		"tomodesk://install-agtheme?url=https%3A%2F%2Fevil.example%2Fpwn.agtheme",
+		"tomodesk://install-agtheme?url=http%3A%2F%2F169.254.169.254%2Flatest",
+		"tomodesk://install-agtheme?url=https%3A%2F%2Fcraft.ohlaoai.com%2Fa.agtheme&sha256=abc",
+		"tomodesk://install-agtheme",
 	} {
 		reqBad := httptest.NewRequest(http.MethodPost, "http://"+host+"/api/deeplink/receive", bytes.NewBufferString(`{"uri":"`+bad+`"}`))
 		reqBad.Host = host

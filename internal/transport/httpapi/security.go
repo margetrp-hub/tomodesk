@@ -13,6 +13,7 @@ type SecurityConfig struct {
 	SessionToken    string
 	GetOnlyPaths    map[string]bool
 	GetOrPostPaths  map[string]bool
+	GetOrPutPaths   map[string]bool
 	QueryTokenPaths map[string]bool
 }
 
@@ -65,6 +66,11 @@ func WithSecurity(cfg SecurityConfig, next http.Handler) http.Handler {
 				}
 			case cfg.GetOrPostPaths[r.URL.Path]:
 				if r.Method != http.MethodGet && r.Method != http.MethodPost {
+					http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+					return
+				}
+			case cfg.GetOrPutPaths[r.URL.Path]:
+				if r.Method != http.MethodGet && r.Method != http.MethodPut {
 					http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 					return
 				}

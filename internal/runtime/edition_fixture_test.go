@@ -34,6 +34,7 @@ func applyVendorEditionForTest(t *testing.T) {
 		WindowTitle:             windowTitle,
 		DisplayBrandName:        displayBrandName,
 		CLIBinaryName:           cliBinaryName,
+		DeepLinkScheme:          deepLinkScheme,
 		ShortcutName:            shortcutName,
 		KeychainService:         keychainService,
 		SingleInstanceMutexName: singleInstanceMutexName,
@@ -99,6 +100,7 @@ func applyVendorEditionForTest(t *testing.T) {
 		WindowTitle:             windowTitle,
 		DisplayBrandName:        displayBrandName,
 		CLIBinaryName:           cliBinaryName,
+		DeepLinkScheme:          "ohlao", // 厂商 edition 示例：scheme 由 edition 决定
 		ShortcutName:            shortcutName,
 		KeychainService:         keychainService,
 		SingleInstanceMutexName: singleInstanceMutexName,

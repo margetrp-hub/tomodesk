@@ -87,6 +87,46 @@ export async function apiPost<T = unknown>(
   return data as T;
 }
 
+export async function apiPut<T = unknown>(path: string, body?: unknown): Promise<T> {
+  const res = await fetch(path, {
+    method: 'PUT',
+    headers: buildHeaders({ 'Content-Type': 'application/json' }),
+    body: body === undefined ? '{}' : JSON.stringify(body),
+  });
+  const text = await res.text();
+  let data: unknown = null;
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = { ok: res.ok, raw: text };
+    }
+  }
+  if (!res.ok) {
+    const errMsg =
+      (data && typeof data === 'object' && 'error' in data && typeof (data as { error: unknown }).error === 'string'
+        ? (data as { error: string }).error
+        : text) || `HTTP ${res.status}`;
+    throw new Error(errMsg);
+  }
+  return data as T;
+}
+
+/** Download an authed GET endpoint (e.g. doctor report) as a file. */
+export async function apiDownload(path: string, filename: string): Promise<void> {
+  const res = await fetch(path, { method: 'GET', headers: buildHeaders() });
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}`);
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export interface SseLogEvent {
   text: string;
   level?: 'ok' | 'err' | 'warn' | 'dim' | 'info';
