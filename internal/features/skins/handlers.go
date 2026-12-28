@@ -196,6 +196,16 @@ func HandleSkinsDIYApply(w http.ResponseWriter, r *http.Request) {
 		candidateDIY.PackID = strings.TrimSpace(env.PackID)
 	}
 
+	// 显式提交 mascotEnabled 但未提交 petType 时，同步 petType，避免继承的
+	// petType=3d 在 Normalize 中把显式关闭的看板娘重新打开（反之亦然）。
+	if enabled, present, petTypePresent := rawJSONMascotEnabledOverride(rawBody); present && !petTypePresent && !env.Reset {
+		if !enabled {
+			candidateDIY.PetType = "off"
+		} else if candidateDIY.PetType == "off" || candidateDIY.PetType == "" {
+			candidateDIY.PetType = "3d"
+		}
+	}
+
 	hasMascotKeys := rawJSONHasAnyMascotKey(rawBody)
 	var nextDIY SkinDIYConfig
 	if env.Reset || !hasExplicitScopes {

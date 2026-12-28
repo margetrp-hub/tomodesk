@@ -32,7 +32,9 @@ func isBootstrapCLIAgentID(norm string) bool {
 }
 
 func IsDesktopGUIPathForCLI(cliAppID, candidate string) bool {
-	low := strings.ToLower(filepath.ToSlash(strings.TrimSpace(candidate)))
+	// 候选路径可能来自注册表/配置等 Windows 风格记录，在任何平台上都要
+	// 先把反斜杠统一成斜杠（filepath.ToSlash 在非 Windows 上不转换反斜杠）。
+	low := strings.ToLower(strings.ReplaceAll(strings.TrimSpace(candidate), "\\", "/"))
 	if low == "" {
 		return false
 	}

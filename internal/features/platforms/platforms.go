@@ -332,7 +332,7 @@ var PlatformRegistry = []PlatformMeta{
 		Group:           "cli",
 		CategoryLabel:   "终端工具",
 		BeginnerBadge:   "命令行 · DeepSeek Harness",
-		PlainIntro:      "DeepSeek Harness 桌面端与终端工具，支持在 settings.yaml 中合并自定义模型供应商",
+		PlainIntro:      "DeepSeek Harness 桌面端与终端工具，支持在 cordis.patch.yml 中合并自定义模型供应商",
 		ShortDesc:       "DSH NEXT 编程工具（DeepSeek Harness）",
 		OfficialURL:     "https://github.com/anywhere-labs/dsh-desktop",
 		DesktopURL:      "https://github.com/anywhere-labs/dsh-desktop/releases/latest",
@@ -667,7 +667,7 @@ func PlatformConfigPrimaryPath(id string) string {
 	case "aider":
 		return aiderConfigPath()
 	case "dsh":
-		return dshSettingsPath()
+		return dshPatchPath()
 	default:
 		return ""
 	}

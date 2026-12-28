@@ -12,13 +12,14 @@
 | ohlao-assistant | edition.go 已写 3.9.0，分发清单停在 3.5.2 | **保持 3.9.0**，只回填清单 | 3.9.0 尚未正式分发（清单仍 3.5.2）；发版前先查 `https://craft.ohlaoai.com/updates/assistant/latest.json` 确认线上版本，若 3.9.0 已外发则改升 3.10.0 并同步改 `editions/ohlao/edition.go` |
 
 tomodesk 发版时同步把 `editions/oss/edition.go` 的 `Version` 改为 `1.5.0`（含注释里的 ldflags 示例）。
+2026-12-28 已查线上 `latest.json`：仍为 **3.5.2**（2026-12-25 发布），3.9.0 未外发，保持 3.9.0 成立。
 
 ## 1. 合并前（可由 Muse 代劳，等所有者点头）
 
-- [ ] tomodesk PR #1 全量测试对比：`go vet ./...`、`go test ./...`，与改前失败清单逐项对账（runtime 包有既有失败，见 PR 说明，不得新增）
-- [ ] 前端：`npm --prefix frontend run check:layers && npm --prefix frontend run typecheck && npm --prefix frontend run build`，重建后 `git status --porcelain -- web/dist` 为空
-- [ ] ohlao-assistant 内置技能文案更新：`editions/ohlao/assets/addons/skills/ohlao-gateway/SKILL.md` 仍写「18-client / 23 catalog items」，改 19 端 / 24 项
-- [ ] DSH NEXT 真机联调（另线进行）：真实 DSH NEXT 桌面端写入 OHLAO 供应商后能拉模型、能发请求、restore 后无损
+- [x] tomodesk PR #1 全量测试（2026-12-28）：`go vet ./...` 通过，`go test ./...` **全仓 0 失败**。runtime 17 个既有失败已逐个判定清零：真 bug 2 处（Windows 路径在非 Windows 上未识别为桌面 GUI 路径；显式 mascotEnabled=false 被继承的 petType=3d 覆盖）、厂商 edition 假设 8 处改注入测试夹具、平台路径假设 6 处改平台感知。未删测试、未把厂商行为塞回开源版
+- [x] 前端（2026-12-28）：check:layers / typecheck / build 全过，重建后 web/dist 内容与已提交一致。注意 esbuild 资产文件名 [hash] 与构建目录路径相关（内容逐字节相同、哈希名不同，已实测），CI 新鲜度守卫必须用 §2 的归一化比对，不能用 git status 直接判
+- [x] ohlao-assistant 文案（2026-12-28）：内置 SKILL.md 与 package-zips.py 客户说明的 18 端/23 项已改 19 端/24 项（名单补 DSH NEXT 等），并加 edition 守卫测试防再漂移，已推 ohlao-assistant PR #1 分支
+- [x] DSH NEXT 真机联调（2026-12-28 本机完成）：桌面端 v2.0.29-next + 同版 dsh CLI + 本地 mock，请求链全通；联调发现配置落点错误（settings.yaml 桌面端不导入）已修为 home 级 cordis.patch.yml + 新版凭据格式并复验（apply 幂等、桌面启动不改写、restore 逐字节无损）。仍未验：GUI 内手动发消息、真实 OHLAO 上游（请求体 max_completion_tokens 上游 sub2api 代码已确认接受并转换，无需 compat 开关）、Win/Mac
 - [ ] Win/Mac GUI 冒烟：Windows 双击启动、托盘、WebView2 渲染；macOS 未签名包右键打开（无 Apple 证书，先未签名预览）
 
 ## 2. CI 新鲜度守卫手动入仓（必须所有者亲自做）
@@ -29,15 +30,86 @@ GitHub App 无 workflows 权限，守卫片段无法由 Muse 推送。所有者�
 ```yaml
       - name: Verify committed web/dist is fresh
         run: |
-          if [ -n "$(git status --porcelain -- web/dist)" ]; then
-            echo "::error::web/dist 已过期：请本地运行 npm --prefix frontend run build 后提交更新的 web/dist"
-            git status --porcelain -- web/dist
-            exit 1
-          fi
-          test -f web/dist/index.html
+          python3 - <<'PY'
+          #!/usr/bin/env python3
+          """Verify committed web/dist matches a fresh frontend build.
+
+          esbuild's [hash] in asset filenames is path-dependent: identical content
+          built in a different directory gets a different hash suffix (verified
+          2026-12-28: same bytes, main-OTIGNFNR.js vs main-32S55CZW.js). A plain
+          `git status --porcelain -- web/dist` freshness guard therefore false-positives
+          in CI. This guard compares normalized names + content hashes instead:
+          asset filenames have their -HASH suffix stripped and index.html asset
+          references are normalized the same way before hashing.
+          """
+          import hashlib
+          import pathlib
+          import re
+          import subprocess
+          import sys
+
+          HASH_SUFFIX = re.compile(r"-[A-Z0-9]{8}(?=\.)")
+          HASH_REF = re.compile(r"(-)[A-Z0-9]{8}(\.)")
+
+
+          def normalize_name(name: str) -> str:
+              return HASH_SUFFIX.sub("", name)
+
+
+          def content_key(name: str, data: bytes) -> str:
+              if name.endswith("index.html"):
+                  data = HASH_REF.sub(r"\1HASH\2", data.decode("utf-8")).encode("utf-8")
+              return hashlib.sha256(data).hexdigest()
+
+
+          def committed_dist() -> dict:
+              out = subprocess.run(
+                  ["git", "ls-tree", "-r", "--name-only", "HEAD", "web/dist"],
+                  capture_output=True, text=True, check=True,
+              ).stdout.splitlines()
+              result = {}
+              for path in out:
+                  if path.endswith(".gitkeep"):
+                      continue
+                  data = subprocess.run(
+                      ["git", "show", f"HEAD:{path}"], capture_output=True, check=True
+                  ).stdout
+                  result[normalize_name(path)] = content_key(path, data)
+              return result
+
+
+          def built_dist(root: pathlib.Path) -> dict:
+              result = {}
+              for p in sorted(root.rglob("*")):
+                  if p.is_file() and p.name != ".gitkeep":
+                      rel = "web/dist/" + p.relative_to(root).as_posix()
+                      result[normalize_name(rel)] = content_key(rel, p.read_bytes())
+              return result
+
+
+          def main() -> int:
+              root = pathlib.Path("web/dist")
+              if not (root / "index.html").exists():
+                  print("::error::web/dist/index.html missing after frontend build")
+                  return 1
+              committed = committed_dist()
+              built = built_dist(root)
+              if committed == built:
+                  print("web/dist is fresh (normalized content match)")
+                  return 0
+              print("::error::web/dist 已过期：请本地运行 npm --prefix frontend run build 后提交更新的 web/dist")
+              for key in sorted(set(committed) | set(built)):
+                  if committed.get(key) != built.get(key):
+                      print(f"  differs: {key}")
+              return 1
+
+
+          if __name__ == "__main__":
+              sys.exit(main())
+          PY
 ```
 
-该片段已在本地等价实跑验证：dist 新鲜时退出 0，人为改动 dist 后退出 1 并报过期。
+该守卫已在本地实跑验证：跨目录重建（资产哈希名不同、内容相同）判定新鲜，人为篡改内容判定过期。原先拟用的 `git status --porcelain -- web/dist` 版本会因 esbuild [hash] 路径相关而在 CI 误报，勿用。
 入仓后等 CI 在 PR #1 上跑绿再合并。回滚：删掉该 step 即可，不影响产物。
 
 ## 3. tomodesk 合并与发版（必须所有者亲自做）
@@ -53,13 +125,13 @@ GitHub App 无 workflows 权限，守卫片段无法由 Muse 推送。所有者�
 
 1. [ ] `go.mod`：`require github.com/margetrp-hub/tomodesk v1.5.0`，删除 `replace => ../tomodesk` 及相关注释，`go mod tidy`
 2. [ ] `build.ps1`：同级 clone 强制可放宽——无 `../tomodesk/frontend` 时改为校验 module 内 `web/dist/index.html` 存在（embed 守卫保留）；有同级 clone 时仍优先本地构建前端
-3. [ ] 干净目录验证（无同级 tomodesk）：`go build ./cmd/ohlao` 后 `--preview-serve` 返回真实 index（HTTP 200），`--version` 显示目标版本
+3. [x] 干净目录预演（2026-12-28 本机）：go.mod 改 require v1.5.0、replace 指向本地新版 tomodesk 模拟发版后 module 消费，`go build ./cmd/ohlao` 成功，`--version` 显示 ohlao 3.9.0，help 显示「全面诊断 19 端」，`--preview-serve` 返回真实 index（HTTP 200）。正式执行仍等 tomodesk tag 后去掉 replace
 4. [ ] 合并 ohlao-assistant PR #1
 - 回滚点：合并前随时可弃分支；合并后若 module 拉取异常，临时恢复 replace 指向本地 tomodesk 构建。
 
 ## 5. 正式构建与分发清单回填（构建可代劳，上传所有者亲自）
 
-1. [ ] 全目标构建打包：`powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Target all -Package`
+1. [x] 全目标构建打包预演（2026-12-28 本机 pwsh）：`build.ps1 -Target all -Package` 全过——Win/macOS 双架构/Linux 双架构产物、三 ZIP、SHA256SUMS、四类清单自动刷新到 v3.9.0，`update-manifests.py --verify` 通过，ZIP 内使用说明为 19 款/24 项。预演产物与哈希不提交、不上传；正式构建在 merge/tag 后重跑。原命令：`powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Target all -Package`
    （Linux 上已用 pwsh 7.4.6 实跑 `-ManifestsOnly` 与 `-Target linux -Package` 通过；
    Windows 目标与 shim 的 `-H=windowsgui` 链接在 Linux 交叉编译可完成，但产物需在 Windows 真机启动验证）
 2. [ ] 校验清单：`python .\packaging\update-manifests.py --verify`，确认 winget/scoop/homebrew 四类清单版本与哈希均为新版真实产物
@@ -72,8 +144,8 @@ GitHub App 无 workflows 权限，守卫片段无法由 Muse 推送。所有者�
 
 | 项 | 状态 | 验收方法 |
 | --- | --- | --- |
-| DSH NEXT 真机联调 | 另线实测中 | 真实桌面端：接入 → 拉模型 → 发请求 → restore 无损 |
+| DSH NEXT 真机联调 | 本机已验（Linux 桌面端+CLI+mock） | 剩余：GUI 手动发消息、真实上游 Key 一步验（设置→模型见 OHLAO → 新会话发「你好」）、Win/Mac 桌面端 |
 | Windows GUI | 未验 | 真机双击 `OHLAO 助手.exe`：窗口、托盘、19 端列表、sync-skill 分发到已装客户端 |
 | macOS GUI | 未验 | 未签名包右键打开；Gatekeeper 提示符合预期即通过（无证书阶段） |
-| CI 守卫实际运行 | 本地等价验证通过 | 守卫入仓后看 PR #1 的 CI 是否绿；故意改一行前端源码不重建 dist，CI 应红 |
+| CI 守卫实际运行 | 本地验证通过（归一化守卫，见 §2） | 守卫入仓后看 PR #1 的 CI 是否绿；故意改一行前端源码不重建 dist，CI 应红 |
 | build.ps1 Windows PowerShell 5.1 | Linux pwsh 7.4.6 已实跑关键路径 | Windows 上 `powershell -File .\build.ps1 -Target all -Package` 全量跑一次（注意 5.1 默认编码与脚本内中文文件名的兼容） |

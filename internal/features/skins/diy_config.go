@@ -874,6 +874,34 @@ func SkinDIYFilePath() string {
 	return filepath.Join(SkinDataRootDir(), "skin-diy.json")
 }
 
+// rawJSONMascotEnabledOverride 提取请求中显式提交的 mascotEnabled（顶层或 diy 子对象），
+// 并报告是否同时显式提交了 petType。显式开关与继承的 petType 冲突时以显式开关为准。
+func rawJSONMascotEnabledOverride(raw []byte) (enabled bool, present bool, petTypePresent bool) {
+	var m map[string]json.RawMessage
+	if json.Unmarshal(raw, &m) != nil {
+		return false, false, false
+	}
+	check := func(obj map[string]json.RawMessage) {
+		if v, ok := obj["mascotEnabled"]; ok {
+			var bv bool
+			if json.Unmarshal(v, &bv) == nil {
+				enabled, present = bv, true
+			}
+		}
+		if _, ok := obj["petType"]; ok {
+			petTypePresent = true
+		}
+	}
+	check(m)
+	if subRaw, ok := m["diy"]; ok && len(subRaw) > 2 {
+		var sub map[string]json.RawMessage
+		if json.Unmarshal(subRaw, &sub) == nil {
+			check(sub)
+		}
+	}
+	return enabled, present, petTypePresent
+}
+
 func rawJSONHasAnyMascotKey(raw []byte) bool {
 	if len(bytes.TrimSpace(raw)) == 0 {
 		return false

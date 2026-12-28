@@ -12,6 +12,7 @@ import (
 )
 
 func TestAddonsCrossClientSkillsAndChromeDevToolsMCPPreserveComments(t *testing.T) {
+	applyVendorEditionForTest(t)
 	tmp := resetTestState(t)
 	t.Setenv("AG_SKILLS_DIR", "")
 	t.Setenv("AG_PLUGINS_DIR", "")

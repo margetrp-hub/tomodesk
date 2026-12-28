@@ -1,8 +1,10 @@
 package runtime
 
 import (
+	"archive/tar"
 	"archive/zip"
 	"bytes"
+	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -111,6 +113,7 @@ func TestProbeNodesGatewayStrict(t *testing.T) {
 }
 
 func TestShimEndpointAndAutoUpdateLifecycle(t *testing.T) {
+	applyVendorEditionForTest(t)
 	tmp := t.TempDir()
 	t.Setenv("AG_NO_KILL", "1")
 	tokFile := filepath.Join(tmp, "home", ".gemini", "jetski-standalone-oauth-token")
@@ -129,7 +132,7 @@ func TestShimEndpointAndAutoUpdateLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	origLSContent := []byte("official-ls-binary-content")
-	if err := os.WriteFile(filepath.Join(binDir, "language_server.exe"), origLSContent, 0o644); err != nil {
+	if err := os.WriteFile(lsPathForTest(fakeDir), origLSContent, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	origUpdContent := []byte("provider: generic\nurl: https://official.example/manifest/\n")
@@ -144,11 +147,11 @@ func TestShimEndpointAndAutoUpdateLifecycle(t *testing.T) {
 	if !changed {
 		t.Fatalf("expected applyShim to report changed=true on first install")
 	}
-	if gotOrig, err := os.ReadFile(filepath.Join(binDir, "language_server.orig.exe")); err != nil || !bytes.Equal(gotOrig, origLSContent) {
-		t.Fatalf("expected language_server.orig.exe preserved, err=%v", err)
+	if gotOrig, err := os.ReadFile(origLSPathForTest(fakeDir)); err != nil || !bytes.Equal(gotOrig, origLSContent) {
+		t.Fatalf("expected original language_server preserved, err=%v", err)
 	}
-	if gotShim, err := os.ReadFile(filepath.Join(binDir, "language_server.exe")); err != nil || !bytes.Equal(gotShim, shimBytes()) {
-		t.Fatalf("expected language_server.exe replaced with shim, err=%v", err)
+	if gotShim, err := os.ReadFile(lsPathForTest(fakeDir)); err != nil || !bytes.Equal(gotShim, shimBytes()) {
+		t.Fatalf("expected language_server replaced with shim, err=%v", err)
 	}
 
 	cfgChanged, err := writeGatewayConfig(fakeDir, "https://api.ohlaoai.com", "sk-test-token-123")
@@ -250,30 +253,51 @@ func TestShimEndpointAndAutoUpdateLifecycle(t *testing.T) {
 }
 
 func TestEnsureNode22DownloadVerifyAndExtract(t *testing.T) {
-	var zipBuf bytes.Buffer
-	zw := zip.NewWriter(&zipBuf)
-	f, err := zw.Create("node-v22.14.0-win-x64/node.exe")
-	if err != nil {
-		t.Fatal(err)
-	}
+	// 归档格式按平台：Windows 为 zip（node.exe），Unix 为 tar.gz（bin/node）。
+	suffix := nodeArchiveSuffix()
+	archiveName := "node-v22.14.0" + suffix
 	fakeNodeBin := []byte("MZ-fake-node22-binary-payload")
-	if _, err := f.Write(fakeNodeBin); err != nil {
-		t.Fatal(err)
+	var archiveBuf bytes.Buffer
+	if strings.HasSuffix(suffix, ".zip") {
+		zw := zip.NewWriter(&archiveBuf)
+		f, err := zw.Create("node-v22.14.0-win-x64/node.exe")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.Write(fakeNodeBin); err != nil {
+			t.Fatal(err)
+		}
+		if err := zw.Close(); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		gz := gzip.NewWriter(&archiveBuf)
+		tw := tar.NewWriter(gz)
+		entry := strings.TrimSuffix(archiveName, ".tar.gz") + "/bin/node"
+		if err := tw.WriteHeader(&tar.Header{Name: entry, Mode: 0o755, Size: int64(len(fakeNodeBin))}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tw.Write(fakeNodeBin); err != nil {
+			t.Fatal(err)
+		}
+		if err := tw.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if err := gz.Close(); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if err := zw.Close(); err != nil {
-		t.Fatal(err)
-	}
-	zipBytes := zipBuf.Bytes()
-	sum := sha256.Sum256(zipBytes)
+	archiveBytes := archiveBuf.Bytes()
+	sum := sha256.Sum256(archiveBytes)
 	hexSum := hex.EncodeToString(sum[:])
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/SHASUMS256.txt":
 			w.Write([]byte("deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef  node-v22.14.0-linux-x64.tar.xz\n"))
-			w.Write([]byte(hexSum + "  node-v22.14.0-win-x64.zip\n"))
-		case "/node-v22.14.0-win-x64.zip":
-			w.Write(zipBytes)
+			w.Write([]byte(hexSum + "  " + archiveName + "\n"))
+		case "/" + archiveName:
+			w.Write(archiveBytes)
 		default:
 			w.WriteHeader(404)
 		}
@@ -284,7 +308,7 @@ func TestEnsureNode22DownloadVerifyAndExtract(t *testing.T) {
 	if err != nil {
 		t.Fatalf("resolveNode22Zip failed: %v", err)
 	}
-	if fname != "node-v22.14.0-win-x64.zip" || gotSum != hexSum || zipURL != srv.URL+"/node-v22.14.0-win-x64.zip" {
+	if fname != archiveName || gotSum != hexSum || zipURL != srv.URL+"/"+archiveName {
 		t.Fatalf("unexpected resolve result: url=%s fname=%s sha=%s", zipURL, fname, gotSum)
 	}
 
@@ -306,7 +330,7 @@ func TestEnsureNode22DownloadVerifyAndExtract(t *testing.T) {
 	}
 	gotBin, err := os.ReadFile(dest)
 	if err != nil || !bytes.Equal(gotBin, fakeNodeBin) {
-		t.Fatalf("extracted node.exe mismatch: err=%v len=%d", err, len(gotBin))
+		t.Fatalf("extracted node binary mismatch: err=%v len=%d", err, len(gotBin))
 	}
 	if p := findNode(); p != dest {
 		t.Fatalf("expected findNode() = %s, got %s", dest, p)
@@ -314,6 +338,7 @@ func TestEnsureNode22DownloadVerifyAndExtract(t *testing.T) {
 }
 
 func TestEmbeddedDefaultConfig(t *testing.T) {
+	applyVendorEditionForTest(t)
 	setMu.Lock()
 	oldCfg := cfg
 	cfg = settings{}
@@ -463,6 +488,7 @@ func TestFetchKeyBillingNormalization(t *testing.T) {
 }
 
 func TestSwitchOfficialModePreservesKeysAndRestoresLS(t *testing.T) {
+	applyVendorEditionForTest(t)
 	tmp := t.TempDir()
 	t.Setenv("AG_NO_KILL", "1")
 	tokFile := filepath.Join(tmp, "home", ".gemini", "jetski-standalone-oauth-token")
@@ -475,7 +501,7 @@ func TestSwitchOfficialModePreservesKeysAndRestoresLS(t *testing.T) {
 		t.Fatal(err)
 	}
 	origLS := []byte("official-ls-v1.11.0")
-	if err := os.WriteFile(filepath.Join(binDir, "language_server.exe"), origLS, 0o644); err != nil {
+	if err := os.WriteFile(lsPathForTest(fakeDir), origLS, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	origUpd := []byte("provider: generic\nurl: https://official.example/manifest/\n")
@@ -509,12 +535,12 @@ func TestSwitchOfficialModePreservesKeysAndRestoresLS(t *testing.T) {
 	if err != nil || !changed {
 		t.Fatalf("disableGatewayForOfficial failed: changed=%v err=%v", changed, err)
 	}
-	gotLS, err := os.ReadFile(filepath.Join(binDir, "language_server.exe"))
+	gotLS, err := os.ReadFile(lsPathForTest(fakeDir))
 	if err != nil || !bytes.Equal(gotLS, origLS) {
 		t.Fatalf("expected original LS restored, err=%v", err)
 	}
-	if exists(filepath.Join(binDir, "language_server.orig.exe")) {
-		t.Fatalf("expected language_server.orig.exe removed")
+	if exists(origLSPathForTest(fakeDir)) {
+		t.Fatalf("expected original language_server backup removed")
 	}
 	if exists(filepath.Join(binDir, "ag-gateway.txt")) {
 		t.Fatalf("expected ag-gateway.txt removed")
@@ -706,6 +732,7 @@ func TestRedactSecretsAndPinWhitelist(t *testing.T) {
 
 	tmpAppData := t.TempDir()
 	t.Setenv("APPDATA", tmpAppData)
+	t.Setenv("AG_APPDATA", tmpAppData)
 	setMu.Lock()
 	oldCfg := cfg
 	cfg.Endpoints = []string{"https://api.ohlaoai.com", "https://cn.ohlaoai.com"}
@@ -754,12 +781,13 @@ func TestRedactSecretsAndPinWhitelist(t *testing.T) {
 func TestSaveLoadSettingsConcurrentMapSafetyAndReset(t *testing.T) {
 	tmpAppData := t.TempDir()
 	t.Setenv("APPDATA", tmpAppData)
+	t.Setenv("AG_APPDATA", tmpAppData)
 
 	setMu.Lock()
 	oldCfg := cloneSettingsLocked()
 	cfg = settings{
-		Endpoint: "https://api.ohlaoai.com",
-		Keys:     []keyEntry{{ID: "k1", Key: "test_placeholder", Label: "primary"}},
+		Endpoint:  "https://api.ohlaoai.com",
+		Keys:      []keyEntry{{ID: "k1", Key: "test_placeholder", Label: "primary"}},
 		CurrentID: "k1",
 	}
 	setMu.Unlock()
@@ -1249,6 +1277,7 @@ func TestDomainSplitWorkshopAndNisooCV(t *testing.T) {
 }
 
 func TestLegacySettingsAutoMergeOhlaoaiNodesAndPinRegister(t *testing.T) {
+	applyVendorEditionForTest(t)
 	tmp := t.TempDir()
 	t.Setenv("AG_APPDATA", tmp)
 	t.Setenv("APPDATA", tmp)
@@ -1382,7 +1411,3 @@ func TestLegacySettingsAutoMergeOhlaoaiNodesAndPinRegister(t *testing.T) {
 		t.Fatalf("pure loopback registerUrls must not be polluted, got %#v", localRegs)
 	}
 }
-
-
-
-

@@ -70,6 +70,7 @@ func TestValidateCustomSub2APISiteURLSSRFAndNormalization(t *testing.T) {
 }
 
 func TestAPISitesCustomLifecycleAndAccountHubIntegration(t *testing.T) {
+	applyVendorEditionForTest(t)
 	resetTestState(t)
 	secured := withSecurity("127.0.0.1:0", buildMux())
 

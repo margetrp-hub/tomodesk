@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -168,8 +169,16 @@ func TestInsightsMultiClientAndExtraDirs(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(codexA, "rollout-a.jsonl"), []byte(codexLine("codex-a", "From CODEX_HOME")), 0o644)
 	_ = os.WriteFile(filepath.Join(codexB, "rollout-b.jsonl"), []byte(codexLine("codex-b", "From default .codex")), 0o644)
 
-	// 2. Roo Code / Cline task in VS Code globalStorage
-	rooDir := filepath.Join(tmpAppData, "Code", "User", "globalStorage", "rooveterinaryinc.roo-cline", "tasks", "roo-task-1")
+	// 2. Roo Code / Cline task in VS Code globalStorage（路径按平台：Win %APPDATA%，
+	// macOS ~/Library/Application Support，Linux ~/.config）
+	editorBase := tmpAppData
+	switch runtime.GOOS {
+	case "darwin":
+		editorBase = filepath.Join(tmpHome, "Library", "Application Support")
+	case "linux":
+		editorBase = filepath.Join(tmpHome, ".config")
+	}
+	rooDir := filepath.Join(editorBase, "Code", "User", "globalStorage", "rooveterinaryinc.roo-cline", "tasks", "roo-task-1")
 	_ = os.MkdirAll(rooDir, 0o755)
 	_ = os.WriteFile(filepath.Join(rooDir, "ui_messages.json"), []byte(`[
 		{"ts":1798180000000,"say":"text","text":"Fix sidebar layout"},

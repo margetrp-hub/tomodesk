@@ -105,16 +105,17 @@ func assertNoSecretLeak(t *testing.T, contextName, content string, secrets ...st
 }
 
 func TestAccountSSRFWhitelistAndRedirectBlock(t *testing.T) {
+	applyVendorEditionForTest(t)
 	setupAccountTestEnv(t)
 
 	// 官方白名单 HTTPS 站点均应放行并规范化
 	allowed := map[string]string{
-		"https://ohlaoai.com":       "https://ohlaoai.com",
-		"https://ohlaoai.com/":      "https://ohlaoai.com",
-		"HTTPS://OHLAOAI.COM/":      "https://ohlaoai.com",
-		"https://cn.ohlaoai.com":    "https://cn.ohlaoai.com",
-		"https://cn.ohlaoai.com/":   "https://cn.ohlaoai.com",
-		"https://ohlaoai.com:443/":  "https://ohlaoai.com",
+		"https://ohlaoai.com":      "https://ohlaoai.com",
+		"https://ohlaoai.com/":     "https://ohlaoai.com",
+		"HTTPS://OHLAOAI.COM/":     "https://ohlaoai.com",
+		"https://cn.ohlaoai.com":   "https://cn.ohlaoai.com",
+		"https://cn.ohlaoai.com/":  "https://cn.ohlaoai.com",
+		"https://ohlaoai.com:443/": "https://ohlaoai.com",
 	}
 	for in, want := range allowed {
 		got, err := validateAccountSiteURL(in)
@@ -1211,12 +1212,12 @@ func TestAccountFlexInt64AndGroupUnbindRegression(t *testing.T) {
 	)
 
 	var (
-		mu              sync.Mutex
-		lastCreateBody  map[string]any
-		lastUpdatePath  string
-		lastUpdateBody  map[string]any
-		lastImportPath  string
-		lastDeletePath  string
+		mu             sync.Mutex
+		lastCreateBody map[string]any
+		lastUpdatePath string
+		lastUpdateBody map[string]any
+		lastImportPath string
+		lastDeletePath string
 	)
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

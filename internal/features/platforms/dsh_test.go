@@ -33,57 +33,81 @@ func TestClientCountMatchesReadmeCopy(t *testing.T) {
 	}
 }
 
-func TestPatchDSHSettingsYAMLRoundTrip(t *testing.T) {
-	orig := "llm-pi-ai:\n  providers:\n    bailian:\n      api: openai-completions\n      baseURL: https://example.com/v1\n      apiKeyEnv: BAILIAN_API_KEY\n      models:\n        - id: qwen3.7-plus\nagent-default-model:\n  provider: bailian\n  model: qwen3.7-plus\n"
-	patched := patchDSHSettingsYAML(orig, "https://api.ohlaoai.com", "gpt-5.3-codex", []string{"gpt-5.3-codex", "claude-sonnet-4-6"}, false)
+func TestPatchDSHPatchYAMLRoundTrip(t *testing.T) {
+	// 用户已有条目：其他供应商 insert + 自己的 agent-default-model。
+	orig := "- insert:\n    - id: llm-pi-ai-bailian\n      name: '@deepseek-ai/dsh-llm-pi-ai/provider'\n      config:\n        provider: bailian\n        apiKeyEnv: BAILIAN_API_KEY\n        api: openai-completions\n        baseURL: https://example.com/v1\n- id: agent-default-model\n  config:\n    provider: bailian\n    model: qwen3.7-plus\n"
+	patched := patchDSHPatchYAML(orig, "https://api.ohlaoai.com", "gpt-5.3-codex", []string{"gpt-5.3-codex", "claude-sonnet-4-6"}, false)
 	for _, want := range []string{
-		"bailian:", "BAILIAN_API_KEY", // 其他供应商保留
-		"    ohlao:", "apiKeyEnv: OHLAO_API_KEY", "api: openai-completions",
-		"baseURL: https://api.ohlaoai.com/v1",
+		"llm-pi-ai-bailian", "BAILIAN_API_KEY", // 其他供应商保留
+		"- insert:", "- id: llm-pi-ai-ohlao",
+		"name: '@deepseek-ai/dsh-llm-pi-ai/provider'",
+		"provider: ohlao", "displayName: OHLAO", "apiKeyEnv: OHLAO_API_KEY",
+		"api: openai-completions", "baseURL: https://api.ohlaoai.com/v1",
 		"- id: gpt-5.3-codex", "- id: claude-sonnet-4-6",
-		"agent-default-model:\n  provider: ohlao\n  model: gpt-5.3-codex",
+		"- id: agent-default-model\n  config:\n    provider: ohlao\n    model: gpt-5.3-codex",
 	} {
 		if !strings.Contains(patched, want) {
-			t.Fatalf("patched settings missing %q:\n%s", want, patched)
+			t.Fatalf("patched cordis.patch.yml missing %q:\n%s", want, patched)
 		}
 	}
-	if strings.Count(patched, "llm-pi-ai:") != 1 || strings.Count(patched, "    ohlao:") != 1 {
-		t.Fatalf("duplicate sections in patched settings:\n%s", patched)
+	if strings.Count(patched, "llm-pi-ai-ohlao") != 1 {
+		t.Fatalf("duplicate ohlao insert entries:\n%s", patched)
 	}
-	// 幂等：重复 apply 不产生重复 ohlao 子块
-	again := patchDSHSettingsYAML(patched, "https://api.ohlaoai.com", "gpt-5.3-codex", []string{"gpt-5.3-codex"}, false)
-	if strings.Count(again, "    ohlao:") != 1 {
-		t.Fatalf("re-apply duplicated ohlao provider:\n%s", again)
+	// OHLAO 条目在用户条目之后，默认模型覆盖才生效。
+	if strings.Index(patched, "provider: bailian\n    model:") > strings.Index(patched, "provider: ohlao\n    model:") {
+		t.Fatalf("ohlao default-model entry must come after user's:\n%s", patched)
 	}
-	// 还原：ohlao 移除、bailian 保留、默认模型段（指向 ohlao）移除
-	restored := patchDSHSettingsYAML(patched, "", "", nil, true)
-	if strings.Contains(restored, "ohlao") {
-		t.Fatalf("restored settings still mention ohlao:\n%s", restored)
+	// 幂等：重复 apply 不产生重复条目，结果稳定。
+	again := patchDSHPatchYAML(patched, "https://api.ohlaoai.com", "gpt-5.3-codex", []string{"gpt-5.3-codex", "claude-sonnet-4-6"}, false)
+	if again != patched {
+		t.Fatalf("re-apply not idempotent:\nfirst:\n%s\nsecond:\n%s", patched, again)
 	}
-	if !strings.Contains(restored, "bailian:") {
-		t.Fatalf("restored settings lost bailian provider:\n%s", restored)
-	}
-}
-
-func TestPatchDSHSettingsYAMLEmptyAndRemove(t *testing.T) {
-	patched := patchDSHSettingsYAML("", "https://api.ohlaoai.com", "deepseek-chat", []string{"deepseek-chat"}, false)
-	if !strings.Contains(patched, "llm-pi-ai:\n  providers:\n    ohlao:") {
-		t.Fatalf("empty settings patch wrong:\n%s", patched)
-	}
-	if got := patchDSHSettingsYAML(patched, "", "", nil, true); strings.TrimSpace(got) != "" {
-		t.Fatalf("remove from scratch settings should leave empty, got:\n%s", got)
+	// 还原：OHLAO 两条移除，用户条目（含其默认模型）无损保留。
+	restored := patchDSHPatchYAML(patched, "", "", nil, true)
+	if restored != orig {
+		t.Fatalf("restore not lossless:\nwant:\n%s\ngot:\n%s", orig, restored)
 	}
 }
 
-func TestPatchDSHCredentialsYAML(t *testing.T) {
+func TestPatchDSHPatchYAMLEmptyAndRemove(t *testing.T) {
+	for _, empty := range []string{"", "[]\n"} {
+		patched := patchDSHPatchYAML(empty, "https://api.ohlaoai.com", "deepseek-chat", []string{"deepseek-chat"}, false)
+		if !strings.Contains(patched, "- id: llm-pi-ai-ohlao") || strings.Contains(patched, "[]") {
+			t.Fatalf("empty patch %q wrong:\n%s", empty, patched)
+		}
+		if got := patchDSHPatchYAML(patched, "", "", nil, true); strings.TrimSpace(got) != "" {
+			t.Fatalf("remove from scratch patch should leave empty, got:\n%s", got)
+		}
+	}
+}
+
+func TestPatchDSHCredentialsYAMLNewFormat(t *testing.T) {
+	// 旧扁平格式：写入时迁移为 version:1 + refs:，其他密钥保留。
 	orig := "BAILIAN_API_KEY: sk-bailian\nOHLAO_API_KEY: sk-old\n"
 	next := patchDSHCredentialsYAML(orig, "sk-new", false)
-	if !strings.Contains(next, "BAILIAN_API_KEY: sk-bailian") || !strings.Contains(next, "OHLAO_API_KEY: sk-new") || strings.Contains(next, "sk-old") {
-		t.Fatalf("credentials patch wrong:\n%s", next)
+	for _, want := range []string{"version: 1", "refs:", "  BAILIAN_API_KEY: sk-bailian", "  OHLAO_API_KEY: sk-new"} {
+		if !strings.Contains(next, want) {
+			t.Fatalf("credentials patch missing %q:\n%s", want, next)
+		}
+	}
+	if strings.Contains(next, "sk-old") || strings.Contains(next, "\nOHLAO_API_KEY:") {
+		t.Fatalf("credentials patch kept flat/old entry:\n%s", next)
+	}
+	// 新格式幂等。
+	if again := patchDSHCredentialsYAML(next, "sk-new", false); again != next {
+		t.Fatalf("credentials re-apply not idempotent:\n%s\n---\n%s", next, again)
 	}
 	removed := patchDSHCredentialsYAML(next, "", true)
-	if strings.Contains(removed, "OHLAO_API_KEY") || !strings.Contains(removed, "BAILIAN_API_KEY") {
+	if strings.Contains(removed, "OHLAO_API_KEY") || !strings.Contains(removed, "  BAILIAN_API_KEY: sk-bailian") {
 		t.Fatalf("credentials remove wrong:\n%s", removed)
+	}
+	// 客户端已迁移的新格式文件也能正确还原（联调发现的失配场景）。
+	migrated := "version: 1\nrefs:\n  OHLAO_API_KEY: sk-x\n"
+	if got := patchDSHCredentialsYAML(migrated, "", true); strings.TrimSpace(got) != "" {
+		t.Fatalf("remove sole migrated credential should leave empty, got:\n%s", got)
+	}
+	if !dshCredentialsHasKey(migrated) || !dshCredentialsHasKey("OHLAO_API_KEY: sk-x\n") {
+		t.Fatalf("hasKey must accept both credential formats")
 	}
 }
 
@@ -97,6 +121,14 @@ func TestApplyDetectRestoreDSH(t *testing.T) {
 		DefaultEndpoint: func() string { return "https://api.ohlaoai.com" },
 		AppName:         func() string { return "OHLAO" },
 	}, Deps{})
+	// 旧版残留：settings.yaml 里有 OHLAO 段 + 用户其他内容。
+	legacy := "llm-pi-ai:\n  providers:\n    ohlao:\n      api: openai-completions\n      baseURL: https://api.ohlaoai.com/v1\n      apiKeyEnv: OHLAO_API_KEY\nagent-default-model:\n  provider: ohlao\n  model: gpt-5.3-codex\nui:\n  theme: dark\n"
+	if err := os.WriteFile(filepath.Join(dir, "settings.yaml"), []byte(legacy), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if configured, _, detail := detectDSHConfigured(); configured || !strings.Contains(detail, "待迁移") {
+		t.Fatalf("legacy-only config must report migration needed, configured=%v detail=%q", configured, detail)
+	}
 	if err := applyDSHPlatform("https://api.ohlaoai.com", "sk-test", "gpt-5.3-codex", []string{"gpt-5.3-codex"}); err != nil {
 		t.Fatal(err)
 	}
@@ -107,17 +139,40 @@ func TestApplyDetectRestoreDSH(t *testing.T) {
 	if !configured {
 		t.Fatalf("dsh should be configured, detail=%q", detail)
 	}
+	patchRaw, err := os.ReadFile(filepath.Join(dir, "cordis.patch.yml"))
+	if err != nil || !strings.Contains(string(patchRaw), "- id: llm-pi-ai-ohlao") {
+		t.Fatalf("cordis.patch.yml not written: %v %s", err, patchRaw)
+	}
 	credRaw, err := os.ReadFile(filepath.Join(dir, ".credentials.yaml"))
-	if err != nil || !strings.Contains(string(credRaw), "OHLAO_API_KEY: sk-test") {
-		t.Fatalf("credentials not written: %v %s", err, credRaw)
+	if err != nil || !strings.Contains(string(credRaw), "version: 1\nrefs:\n  OHLAO_API_KEY: sk-test") {
+		t.Fatalf("credentials not written in new format: %v %s", err, credRaw)
 	}
 	if st, err := os.Stat(filepath.Join(dir, ".credentials.yaml")); err == nil && st.Mode().Perm() != 0o600 {
 		t.Fatalf("credentials perm = %v, want 0600", st.Mode().Perm())
+	}
+	// 旧 settings.yaml 的 OHLAO 段已清理，用户其他内容保留。
+	legacyAfter, err := os.ReadFile(filepath.Join(dir, "settings.yaml"))
+	if err != nil || strings.Contains(string(legacyAfter), "ohlao") || !strings.Contains(string(legacyAfter), "theme: dark") {
+		t.Fatalf("legacy settings not cleaned losslessly: %v %s", err, legacyAfter)
+	}
+	// 重复 apply 幂等。
+	if err := applyDSHPlatform("https://api.ohlaoai.com", "sk-test", "gpt-5.3-codex", []string{"gpt-5.3-codex"}); err != nil {
+		t.Fatal(err)
+	}
+	patchRaw2, _ := os.ReadFile(filepath.Join(dir, "cordis.patch.yml"))
+	if string(patchRaw2) != string(patchRaw) {
+		t.Fatalf("second apply changed patch file:\n%s\n---\n%s", patchRaw, patchRaw2)
 	}
 	if err := restoreDSHPlatform(); err != nil {
 		t.Fatal(err)
 	}
 	if configured, _, _ := detectDSHConfigured(); configured {
 		t.Fatalf("dsh should not be configured after restore")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "cordis.patch.yml")); !os.IsNotExist(err) {
+		t.Fatalf("cordis.patch.yml should be removed after restore from scratch, err=%v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".credentials.yaml")); !os.IsNotExist(err) {
+		t.Fatalf(".credentials.yaml should be removed after restore from scratch, err=%v", err)
 	}
 }

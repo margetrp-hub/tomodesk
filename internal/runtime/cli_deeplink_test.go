@@ -117,6 +117,7 @@ func TestBuildIsolatedAgentEnv(t *testing.T) {
 }
 
 func TestScanEnvConflictsAndOhlaoSkillAddon(t *testing.T) {
+	applyVendorEditionForTest(t)
 	t.Setenv("ANTHROPIC_API_KEY", "sk-conflict-12345678")
 	t.Setenv("HTTPS_PROXY", "http://127.0.0.1:7890")
 	conflicts, proxyWarns := scanEnvConflicts()
