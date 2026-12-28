@@ -30,8 +30,7 @@ export function sortPlatformsByTier(
   const uninstalled: PlatformInfo[] = [];
 
   for (const p of platforms) {
-    const k = p.id.toLowerCase();
-    if (orderMap.has(k) || p.installed || p.configured) {
+    if (p.installed || p.configured) {
       primary.push(p);
     } else {
       uninstalled.push(p);

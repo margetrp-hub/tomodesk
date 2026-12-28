@@ -712,17 +712,17 @@ func DetectPlatformInstalled(id string) bool {
 	case "antigravity":
 		return host.ResolveAGDir() != ""
 	case "claude":
-		return DetectPlatformExecutable("claude") != "" || fsutil.Exists(filepath.Dir(claudeSettingsPath())) || fsutil.Exists(filepath.Join(clientpaths.HomeDir(), ".claude.json"))
+		return DetectPlatformExecutable("claude") != ""
 	case "codex":
-		return DetectPlatformExecutable("codex") != "" || fsutil.Exists(codexHomeDir()) || (host.PlatformLocalAppDir("Codex") != "" && fsutil.Exists(host.PlatformLocalAppDir("Codex")))
+		return DetectPlatformExecutable("codex") != ""
 	case "gemini":
-		return DetectPlatformExecutable("gemini") != "" || fsutil.Exists(filepath.Join(geminiDir(), "settings.json")) || fsutil.Exists(filepath.Join(geminiDir(), ".env"))
+		return DetectPlatformExecutable("gemini") != ""
 	case "opencode":
-		return DetectPlatformExecutable("opencode") != "" || fsutil.Exists(filepath.Dir(opencodeConfigPath())) || (host.PlatformLocalAppDir("ai.opencode.desktop") != "" && fsutil.Exists(host.PlatformLocalAppDir("ai.opencode.desktop")))
+		return DetectPlatformExecutable("opencode") != ""
 	case "magpie":
-		return DetectPlatformExecutable("magpie") != "" || fsutil.Exists(filepath.Dir(magpieProvidersPath())) || (host.PlatformLocalAppDir("magpie") != "" && fsutil.Exists(host.PlatformLocalAppDir("magpie"))) || fsutil.Exists("/Applications/Magpie.app")
+		return DetectPlatformExecutable("magpie") != "" || fsutil.Exists("/Applications/Magpie.app")
 	case "pi":
-		return DetectPlatformExecutable("pi") != "" || fsutil.Exists(filepath.Join(clientpaths.HomeDir(), ".pi")) || fsutil.Exists(piAgentDir())
+		return DetectPlatformExecutable("pi") != ""
 	case "zed":
 		return detectZedInstalled()
 	case "roo-code":

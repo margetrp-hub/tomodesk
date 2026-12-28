@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -24,6 +25,11 @@ func setupWizardTestEnv(t *testing.T) string {
 	tmp := t.TempDir()
 	t.Setenv("HOME", tmp)
 	t.Setenv("USERPROFILE", tmp)
+	t.Setenv("LOCALAPPDATA", filepath.Join(tmp, "AppData", "Local"))
+	t.Setenv("APPDATA", filepath.Join(tmp, "AppData", "Roaming"))
+	t.Setenv("ProgramFiles", filepath.Join(tmp, "ProgramFiles"))
+	t.Setenv("ProgramFiles(x86)", filepath.Join(tmp, "ProgramFilesX86"))
+	t.Setenv("PATH", filepath.Join(tmp, "mock-bin"))
 	t.Setenv("DSH_HOME", filepath.Join(tmp, ".dsh"))
 	t.Setenv("CODEX_HOME", filepath.Join(tmp, ".codex"))
 	t.Setenv("PI_CODING_AGENT_DIR", filepath.Join(tmp, ".pi", "agent"))
@@ -83,6 +89,24 @@ func setupWizardTestEnv(t *testing.T) string {
 		platforms.Configure(&appctx.Host{}, platforms.Deps{})
 	})
 	return tmp
+}
+
+func installMockWizardCLI(t *testing.T, tmp string, names ...string) {
+	t.Helper()
+	binDir := filepath.Join(tmp, "mock-bin")
+	if err := os.MkdirAll(binDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	suffix := ""
+	if runtime.GOOS == "windows" {
+		suffix = ".cmd"
+	}
+	for _, name := range names {
+		p := filepath.Join(binDir, name+suffix)
+		if err := os.WriteFile(p, []byte("#!/bin/sh\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
 
 // wizardTestEnv 在 fake host 之上注入探活/版本 mock，避免真实网络与 CLI 执行。
@@ -223,6 +247,7 @@ func TestDoctorWizardDSHLegacyLocationFix(t *testing.T) {
 // JSON 真损坏：命中 syntax error -> 备份后重置并重新接入 -> 复检 ok + 备份含原文。
 func TestDoctorWizardBrokenJSONFix(t *testing.T) {
 	tmp := setupWizardTestEnv(t)
+	installMockWizardCLI(t, tmp, "claude")
 	env := wizardTestEnv(tmp)
 	broken := "{\n  \"env\": {\"ANTHROPIC_AUTH_TOKEN\": \"" + wizardFakeKey + "\",\n  \"permissions\": \n}\n"
 	writeWizardFixture(t, filepath.Join(tmp, ".claude", "settings.json"), broken)
@@ -255,6 +280,7 @@ func TestDoctorWizardBrokenJSONFix(t *testing.T) {
 // JSON BOM/尾逗号：精准修复保留原内容，不重置。
 func TestDoctorWizardJSONBOMTrailingCommaFix(t *testing.T) {
 	tmp := setupWizardTestEnv(t)
+	installMockWizardCLI(t, tmp, "gemini")
 	env := wizardTestEnv(tmp)
 	content := append([]byte{0xEF, 0xBB, 0xBF},
 		[]byte("{\n  \"theme\": \"Default\",\n  \"security\": {\"auth\": {\"selectedType\": \"gemini-api-key\",},},\n}\n")...)
@@ -283,7 +309,7 @@ func TestDoctorWizardJSONBOMTrailingCommaFix(t *testing.T) {
 // endpoint mock 不通 / Key mock 401 / 403：判定与手动指引，不可自动修复。
 func TestDoctorWizardProbeEndpointAndKey(t *testing.T) {
 	tmp := setupWizardTestEnv(t)
-	// claude 已安装（.claude 目录存在）。
+	installMockWizardCLI(t, tmp, "claude")
 	writeWizardFixture(t, filepath.Join(tmp, ".claude", "settings.json"), "{}\n")
 
 	env := wizardTestEnv(tmp)
@@ -335,6 +361,7 @@ func TestDoctorWizardProbeEndpointAndKey(t *testing.T) {
 // 版本太旧：注入基线 + 版本探针 mock。
 func TestDoctorWizardVersionTooOld(t *testing.T) {
 	tmp := setupWizardTestEnv(t)
+	installMockWizardCLI(t, tmp, "claude")
 	writeWizardFixture(t, filepath.Join(tmp, ".claude", "settings.json"), "{}\n")
 	env := wizardTestEnv(tmp)
 	env.MinVersions = map[string]string{"claude": "2.0.0"}
@@ -367,6 +394,7 @@ func TestDoctorWizardVersionTooOld(t *testing.T) {
 // 不含 Key 明文、不含完整 home 路径，endpoint 仅保留 host。
 func TestDoctorReportRedaction(t *testing.T) {
 	tmp := setupWizardTestEnv(t)
+	installMockWizardCLI(t, tmp, "claude")
 	env := wizardTestEnv(tmp)
 	// 配置里埋假 Key（claude 已接入形态 + dsh 凭据）。
 	writeWizardFixture(t, filepath.Join(tmp, ".claude", "settings.json"),
@@ -486,6 +514,7 @@ func TestDoctorWizardHandlers(t *testing.T) {
 // YAML 损坏（Tab 缩进）：命中 syntax error -> 备份后重置并重新接入 -> 复检 ok。
 func TestDoctorWizardBrokenYAMLFix(t *testing.T) {
 	tmp := setupWizardTestEnv(t)
+	installMockWizardCLI(t, tmp, "aider")
 	env := wizardTestEnv(tmp)
 	writeWizardFixture(t, filepath.Join(tmp, ".aider.conf.yml"),
 		"model: openai/gpt-5\nopenai-api-base:\n\t- broken-tab-indent\n")
@@ -540,6 +569,7 @@ func TestDoctorWizardGlobalHealFix(t *testing.T) {
 // 批量修复：未配置端 apply + 已正常项跳过，逐项前后状态齐全。
 func TestDoctorWizardBatchFixConfigured(t *testing.T) {
 	tmp := setupWizardTestEnv(t)
+	installMockWizardCLI(t, tmp, "claude")
 	env := wizardTestEnv(tmp)
 	writeWizardFixture(t, filepath.Join(tmp, ".claude", "settings.json"), `{"permissions":{"allow":["Read"]}}`)
 	res := DiagnoseDoctorWizard(env)

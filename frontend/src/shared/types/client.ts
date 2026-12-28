@@ -36,6 +36,7 @@ export interface PlatformInfo {
   supportsProto?: boolean;
   claudeSlots?: ClaudeSlots;
   configPath?: string;
+  executablePath?: string;
   detail?: string;
   plainIntro?: string;
   shortDesc?: string;

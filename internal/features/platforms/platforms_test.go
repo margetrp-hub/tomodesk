@@ -1,6 +1,8 @@
 package platforms
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/margetrp-hub/tomodesk/internal/core/appctx"
@@ -62,5 +64,37 @@ func TestPlatformModeWithInjectedHost(t *testing.T) {
 	SetPlatformMode("claude", "official")
 	if !saved || PlatformMode("claude") != "official" {
 		t.Fatalf("SetPlatformMode failed: saved=%v mode=%q", saved, PlatformMode("claude"))
+	}
+}
+
+func TestUninstalledClientWithResidueConfigNotDetected(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("HOME", home)
+	t.Setenv("LOCALAPPDATA", filepath.Join(home, "LocalAppData"))
+	t.Setenv("APPDATA", filepath.Join(home, "AppData"))
+	t.Setenv("PATH", filepath.Join(home, "empty-bin"))
+	t.Setenv("AG_OPENCLAW_BIN", "")
+	t.Setenv("AG_QWEN_BIN", "")
+	Configure(&appctx.Host{
+		AppName: func() string { return "OHLAO" },
+	}, Deps{})
+
+	// Simulate leftover config residue after uninstalling OpenClaw & Qwen
+	for _, rel := range []string{".openclaw/openclaw.json", ".qwen/settings.json"} {
+		p := filepath.Join(home, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("{}"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if DetectPlatformInstalled("openclaw") {
+		t.Fatalf("openclaw must not be detected installed from leftover ~/.openclaw config alone")
+	}
+	if DetectPlatformInstalled("qwen") {
+		t.Fatalf("qwen must not be detected installed from leftover ~/.qwen config alone")
 	}
 }

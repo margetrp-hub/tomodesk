@@ -121,9 +121,15 @@ func managedCLIBinDirs() []string {
 		add(filepath.Join(local, "OHLAO", "npm-global"))
 	}
 	if ad := strings.TrimSpace(sysutil.AppDataDir()); ad != "" {
+		appName := "OHLAO"
+		if host != nil && host.AppName != nil {
+			if v := strings.TrimSpace(host.AppName()); v != "" {
+				appName = v
+			}
+		}
 		add(filepath.Join(ad, "npm"))
-		add(filepath.Join(ad, host.AppName(), "npm-global"))
-		add(filepath.Join(ad, host.AppName(), "node"))
+		add(filepath.Join(ad, appName, "npm-global"))
+		add(filepath.Join(ad, appName, "node"))
 	}
 	if h := clientpaths.HomeDir(); h != "" {
 		add(filepath.Join(h, ".local", "share", "ohlao", "runtime", "npm-global", "bin"))
@@ -231,17 +237,7 @@ func detectNisooExecutable() string {
 }
 
 func DetectNisooInstalled() bool {
-	if detectNisooExecutable() != "" {
-		return true
-	}
-	if fsutil.Exists("/Applications/Nisoo.app") {
-		return true
-	}
-	dir := nisooDataDir()
-	return fsutil.Exists(filepath.Join(dir, "erdai-agent-core.sqlite3")) ||
-		fsutil.Exists(filepath.Join(dir, "desktop-mode.json")) ||
-		fsutil.Exists(filepath.Join(dir, "managed-credentials.env")) ||
-		fsutil.Exists(filepath.Join(dir, "ohlao-provider.json"))
+	return detectNisooExecutable() != "" || fsutil.Exists("/Applications/Nisoo.app")
 }
 
 // formatNisooManagedEnvValue 对齐 nisoo/go/credential_config.go 的 formatManagedEnvValue 编码规则。
@@ -580,18 +576,7 @@ func detectCherryExecutable() string {
 }
 
 func DetectCherryInstalled() bool {
-	if detectCherryExecutable() != "" {
-		return true
-	}
-	if fsutil.Exists("/Applications/Cherry Studio.app") || fsutil.Exists(cherryUserDataDir()) {
-		return true
-	}
-	if ad := strings.TrimSpace(sysutil.AppDataDir()); ad != "" {
-		if fsutil.Exists(filepath.Join(ad, "Microsoft", "Windows", "Start Menu", "Programs", "Cherry Studio.lnk")) {
-			return true
-		}
-	}
-	return false
+	return detectCherryExecutable() != "" || fsutil.Exists("/Applications/Cherry Studio.app")
 }
 
 // buildCherryStudioImportURI 生成 Cherry Studio 官方标准 v=1 供应商一键导入深链。
@@ -725,18 +710,7 @@ func detectChatboxExecutable() string {
 }
 
 func detectChatboxInstalled() bool {
-	if detectChatboxExecutable() != "" {
-		return true
-	}
-	if fsutil.Exists("/Applications/Chatbox.app") || fsutil.Exists(filepath.Dir(chatboxConfigPath())) {
-		return true
-	}
-	if ad := strings.TrimSpace(sysutil.AppDataDir()); ad != "" {
-		if fsutil.Exists(filepath.Join(ad, "Microsoft", "Windows", "Start Menu", "Programs", "Chatbox.lnk")) {
-			return true
-		}
-	}
-	return false
+	return detectChatboxExecutable() != "" || fsutil.Exists("/Applications/Chatbox.app")
 }
 
 const ChatboxOhlaoProviderID = "custom-provider-ohlao"
@@ -978,6 +952,7 @@ func DetectPlatformExecutable(platformID string) string {
 		var cands []string
 		if local := localAppDataRoot(); local != "" {
 			cands = append(cands,
+				filepath.Join(local, "Programs", "@opencode-aidesktop", "OpenCode.exe"),
 				filepath.Join(local, "Programs", "OpenCode", "OpenCode.exe"),
 				filepath.Join(local, "ai.opencode.desktop", "OpenCode.exe"),
 			)
@@ -988,22 +963,39 @@ func DetectPlatformExecutable(platformID string) string {
 		}
 		return findManagedOrPathCLI("opencode", ".cmd", ".exe")
 	case "claude":
-		return findManagedOrPathCLI("claude", ".cmd", ".exe")
+		if p := findManagedOrPathCLI("claude", ".cmd", ".exe"); p != "" {
+			return p
+		}
+		var cands []string
+		if local := localAppDataRoot(); local != "" {
+			cands = append(cands,
+				filepath.Join(local, "Microsoft", "WindowsApps", "claude-desktop.exe"),
+				filepath.Join(local, "Programs", "Claude", "Claude.exe"),
+			)
+		}
+		cands = append(cands, "/Applications/Claude.app/Contents/MacOS/Claude")
+		return firstExistingFile(cands...)
 	case "codex":
+		if p := findManagedOrPathCLI("codex", ".cmd", ".exe"); p != "" {
+			return p
+		}
 		var cands []string
 		if local := localAppDataRoot(); local != "" {
 			cands = append(cands,
 				filepath.Join(local, "Programs", "Codex", "Codex.exe"),
 			)
+			if msixHits, err := filepath.Glob(filepath.Join(local, "Microsoft", "WindowsApps", "OpenAI.Codex_*", "chatgpt-desktop.exe")); err == nil {
+				cands = append(cands, msixHits...)
+			}
+			if msixHits, err := filepath.Glob(filepath.Join(local, "Microsoft", "WindowsApps", "OpenAI.Codex_*", "Codex.exe")); err == nil {
+				cands = append(cands, msixHits...)
+			}
 		}
 		if pf := strings.TrimSpace(os.Getenv("ProgramFiles")); pf != "" {
 			cands = append(cands, filepath.Join(pf, "Codex", "Codex.exe"))
 		}
 		cands = append(cands, "/Applications/Codex.app/Contents/MacOS/Codex")
-		if hit := firstExistingFile(cands...); hit != "" {
-			return hit
-		}
-		return findManagedOrPathCLI("codex", ".cmd", ".exe")
+		return firstExistingFile(cands...)
 	case "gemini":
 		return findManagedOrPathCLI("gemini", ".cmd", ".exe")
 	case "magpie":
@@ -1014,6 +1006,7 @@ func DetectPlatformExecutable(platformID string) string {
 		if local := localAppDataRoot(); local != "" {
 			cands = append(cands,
 				filepath.Join(local, "Programs", "Magpie", "Magpie.exe"),
+				filepath.Join(local, "Programs", "Magpie Desktop", "Magpie.exe"),
 				filepath.Join(local, "magpie", "Magpie.exe"),
 			)
 		}

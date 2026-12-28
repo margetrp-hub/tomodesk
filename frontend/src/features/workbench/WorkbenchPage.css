@@ -368,6 +368,81 @@
   text-overflow: ellipsis;
 }
 
+/* Compact Cross-Hub Capability Summary Strip */
+.wb-summary-strip {
+  margin-top: 2px;
+}
+
+.wb-summary-row {
+  padding: 9px 14px;
+  gap: 10px;
+}
+
+.wb-summary-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+  flex-wrap: wrap;
+}
+
+.wb-summary-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ui-text);
+  white-space: nowrap;
+  flex-shrink: 0;
+  min-width: 86px;
+}
+
+.wb-summary-chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.wb-quick-chip {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-soft);
+  color: var(--ui-muted);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+
+.wb-quick-chip:hover {
+  border-color: var(--ui-accent);
+  color: var(--ui-text);
+}
+
+.wb-quick-chip.is-on {
+  border-color: var(--ui-success-border);
+  background: color-mix(in srgb, var(--ui-success-soft) 72%, var(--ui-surface));
+  color: var(--ui-text);
+}
+
+.wb-summary-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
 @media (max-width: 860px) {
   .wb-plat-head { gap: 8px; }
   .wb-plat-title { font-size: 15.5px; }

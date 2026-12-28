@@ -38,6 +38,31 @@ func TestAPIPlatformApplyInstalledSub2APIGroupIsolationAndMatching(t *testing.T)
 	setMu.Unlock()
 
 	// 模拟已安装端：codex, claude, gemini, cherry, magpie(无CLI)；pi 保持未安装
+	mockBinDir := filepath.Join(tmp, "mock-bin")
+	if err := os.MkdirAll(mockBinDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", mockBinDir)
+	cliSuffix := ""
+	if runtime.GOOS == "windows" {
+		cliSuffix = ".cmd"
+	}
+	for _, cli := range []string{"codex", "claude", "gemini"} {
+		if err := os.WriteFile(filepath.Join(mockBinDir, cli+cliSuffix), []byte("#!/bin/sh\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, exePath := range []string{
+		filepath.Join(tmp, "AppData", "Local", "Programs", "cherry-studio", "Cherry Studio.exe"),
+		filepath.Join(tmp, "AppData", "Local", "Programs", "Magpie Desktop", "Magpie.exe"),
+	} {
+		if err := os.MkdirAll(filepath.Dir(exePath), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(exePath, []byte("MZ-mock"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
 	for _, dir := range []string{
 		filepath.Join(tmp, ".codex"),
 		filepath.Join(tmp, ".claude"),

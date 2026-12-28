@@ -168,31 +168,6 @@ export function CompactTargetPicker({ compact = false, scopeFilter }: CompactTar
             </span>
           )}
         </div>
-
-        <div className="ctp-right">
-          {hasDesktopTargets && (
-            <label
-              className="ctp-electron-toggle"
-              title="开启后允许向桌面壳层写入样式，并自动保存 .bak-ohlao 原始备份"
-            >
-              <input
-                type="checkbox"
-                checked={includeElectron}
-                onChange={(e) => setIncludeElectron(e.target.checked)}
-              />
-              <span>桌面壳层</span>
-            </label>
-          )}
-          <UiButton
-            variant="outline"
-            size="sm"
-            loading={restoring}
-            onClick={() => void handleRestore()}
-          >
-            {!restoring && <RotateCcw size={13} strokeWidth={1.9} />}
-            <span>一键还原所选端</span>
-          </UiButton>
-        </div>
       </div>
 
       {expanded && (
@@ -216,9 +191,30 @@ export function CompactTargetPicker({ compact = false, scopeFilter }: CompactTar
                 清空
               </button>
             </div>
-            <span style={{ fontSize: 12, color: 'var(--ui-muted)' }}>
-              仅展示支持当前项的客户端，未勾选端保持原状
-            </span>
+            <div className="ctp-right">
+              {hasDesktopTargets && (
+                <label
+                  className="ctp-electron-toggle"
+                  title="开启后允许向桌面壳层写入样式，并自动保存 .bak-ohlao 原始备份"
+                >
+                  <input
+                    type="checkbox"
+                    checked={includeElectron}
+                    onChange={(e) => setIncludeElectron(e.target.checked)}
+                  />
+                  <span>桌面壳层</span>
+                </label>
+              )}
+              <UiButton
+                variant="outline"
+                size="sm"
+                loading={restoring}
+                onClick={() => void handleRestore()}
+              >
+                {!restoring && <RotateCcw size={13} strokeWidth={1.9} />}
+                <span>一键还原所选端</span>
+              </UiButton>
+            </div>
           </div>
 
           <div className="ctp-chip-grid" role="group" aria-label="目标客户端勾选列表">

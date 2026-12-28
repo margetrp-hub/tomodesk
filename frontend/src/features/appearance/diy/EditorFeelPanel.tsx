@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { RotateCcw, Trash2, Type } from 'lucide-react';
+import { ChevronDown, ChevronUp, Code2, RotateCcw, Trash2, Type } from 'lucide-react';
 import { UiBadge, UiButton } from '@ai-design-system/react/core';
 import { useApp } from '@/store/AppContext';
 import { DEFAULT_DIY, useSkinsStudio } from './diyStore';
@@ -31,6 +31,7 @@ export function EditorFeelPanel() {
   } = useSkinsStudio();
 
   const [syncWinTerm, setSyncWinTerm] = useState(true);
+  const [cssOpen, setCssOpen] = useState(() => Boolean(diy.customCss?.trim()));
   const [busy, setBusy] = useState(false);
 
   const handleApplyEditor = async () => {
@@ -241,19 +242,32 @@ export function EditorFeelPanel() {
           </div>
         </div>
 
-        <div className="diy-field">
-          <label className="diy-field-label" htmlFor="editorCustomCss">
-            <span>安全自定义 CSS</span>
-            <span className="diy-field-meta">后端自动防注入清洗</span>
-          </label>
-          <textarea
-            id="editorCustomCss"
-            className="diy-textarea"
-            rows={3}
-            value={diy.customCss || ''}
-            placeholder="/* 例如微调代码块行高或侧栏描边 */"
-            onChange={(e) => patchDiyDraft({ customCss: e.target.value })}
-          />
+        <div className="diy-disclosure">
+          <button
+            type="button"
+            className="diy-disclosure-sum"
+            aria-expanded={cssOpen}
+            onClick={() => setCssOpen((v) => !v)}
+          >
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+              <Code2 size={14} strokeWidth={1.9} />
+              <span>自定义 CSS（进阶）</span>
+              {diy.customCss?.trim() && <UiBadge variant="quiet" tone="info">已填写</UiBadge>}
+            </span>
+            {cssOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+          </button>
+          {cssOpen && (
+            <div className="diy-disclosure-body">
+              <textarea
+                id="editorCustomCss"
+                className="diy-textarea"
+                rows={3}
+                value={diy.customCss || ''}
+                placeholder="/* 例如微调代码块行高或侧栏描边 */"
+                onChange={(e) => patchDiyDraft({ customCss: e.target.value })}
+              />
+            </div>
+          )}
         </div>
       </section>
     </div>

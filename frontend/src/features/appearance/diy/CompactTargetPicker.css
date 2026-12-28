@@ -1,15 +1,15 @@
 /* CompactTargetPicker — Single-line collapsible target bar (replaces 140px client wall) */
 
 .ctp-wrap {
-  border: 1px solid var(--ui-border);
-  border-radius: 10px;
-  background: var(--ui-surface);
+  border: 1px solid color-mix(in srgb, var(--ui-border) 82%, transparent);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--ui-soft) 45%, var(--ui-surface));
   flex-shrink: 0;
 }
 
 .ctp-bar {
-  min-height: 40px;
-  padding: 6px 10px;
+  min-height: 34px;
+  padding: 4px 8px;
   display: flex;
   align-items: center;
   justify-content: space-between;

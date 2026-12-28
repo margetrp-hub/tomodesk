@@ -1,32 +1,25 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Blocks,
-  Brain,
   Cloud,
   Download,
   ExternalLink,
   FolderOpen,
   Gauge,
-  KeyRound,
   Play,
   Plus,
   Search,
-  Sparkles,
   Wrench,
   Zap,
 } from 'lucide-react';
 import { UiButton, UiEmptyState } from '@ai-design-system/react/core';
 import { PlatformLogo } from '@/shared/ui/PlatformLogo';
-import { ClientZonePluginsTab } from './zone/ClientZonePluginsTab';
-import { ClientZoneMemoryTab } from './zone/ClientZoneMemoryTab';
-import { ClientZoneCustomizeTab } from './zone/ClientZoneCustomizeTab';
+import { ClientZoneSummaryStrip } from './zone/ClientZoneSummaryStrip';
 import { apiGet, apiPost, cleanHost, openExternalUrl } from '@/lib/api';
-import { getAvailableZoneTabs, getClientCapabilities, sortPlatformsByTier } from '@/lib/platformOrder';
+import { getClientCapabilities, sortPlatformsByTier } from '@/lib/platformOrder';
 import { useApp } from '@/store/AppContext';
 import type {
   AuditReport,
   BillingResponse,
-  ClientZoneTabId,
   CostAuditStateResponse,
   IQMonitorEntry,
   KeyEntry,
@@ -91,8 +84,6 @@ export function WorkbenchPage() {
   const {
     state,
     selectedPlatform,
-    clientZoneTab,
-    setClientZoneTab,
     platformOrder,
     refreshState,
     openCcsKeyModal,
@@ -198,17 +189,6 @@ export function WorkbenchPage() {
     () => getClientCapabilities(activePlat?.id ?? ''),
     [activePlat?.id],
   );
-
-  const availableZoneTabs = useMemo(
-    () => getAvailableZoneTabs(activeCaps),
-    [activeCaps],
-  );
-
-  useEffect(() => {
-    if (!availableZoneTabs.some((t) => t.id === clientZoneTab)) {
-      setClientZoneTab('keys');
-    }
-  }, [availableZoneTabs, clientZoneTab, setClientZoneTab]);
 
   const matchedSyncCount = useMemo(() => {
     let count = 0;
@@ -488,13 +468,6 @@ export function WorkbenchPage() {
   const isAG = activePlat?.id === 'antigravity';
   const hasLegacyTheme = Boolean(state?.theme || state?.themeDone);
 
-  const ZONE_TAB_ICON: Record<ClientZoneTabId, typeof KeyRound> = {
-    keys: KeyRound,
-    plugins: Blocks,
-    memory: Brain,
-    customize: Sparkles,
-  };
-
   return (
     <main className="ohlao-inset-pane" aria-label={activePlat ? `${activePlat.name} 专区` : '工具专区'}>
         {!activePlat ? (
@@ -522,7 +495,7 @@ export function WorkbenchPage() {
                     <span>一键安装</span>
                   </UiButton>
                 ) : (
-                  activePlat.id !== 'antigravity' && (
+                  activePlat.id !== 'antigravity' && Boolean(activePlat.executablePath) && (
                     <UiButton variant="outline" size="sm" onClick={() => void handleLaunchClient(activePlat)}>
                       <ExternalLink size={13} />
                       <span>打开软件</span>
@@ -548,29 +521,6 @@ export function WorkbenchPage() {
                 </UiButton>
               </div>
             </div>
-
-            {/* Client Zone Horizontal Sub-Tabs (strictly showing capabilities this tool supports) */}
-            {availableZoneTabs.length > 1 && (
-              <div className="cz-zone-tabs" role="tablist" aria-label={`${activePlat.name} 专区导航`}>
-                {availableZoneTabs.map(({ id, label }) => {
-                  const Icon = ZONE_TAB_ICON[id];
-                  const active = clientZoneTab === id;
-                  return (
-                    <button
-                      key={id}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      className={`cz-zone-tab${active ? ' active' : ''}`}
-                      onClick={() => setClientZoneTab(id)}
-                    >
-                      <Icon size={13} strokeWidth={1.9} />
-                      <span>{label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
 
             {/* Uninstalled quick setup banner when browsing an uninstalled tool */}
             {!activePlat.installed && !activePlat.configured && (
@@ -602,27 +552,6 @@ export function WorkbenchPage() {
               </div>
             )}
 
-            {clientZoneTab === 'plugins' && (
-              <ClientZonePluginsTab
-                platform={activePlat}
-                mcpClientId={activeCaps.mcpClientId}
-                guardClientId={activeCaps.guardClientId}
-              />
-            )}
-
-            {clientZoneTab === 'memory' && activeCaps.memoryClientId && (
-              <ClientZoneMemoryTab
-                platform={activePlat}
-                memoryClientId={activeCaps.memoryClientId}
-              />
-            )}
-
-            {clientZoneTab === 'customize' && (
-              <ClientZoneCustomizeTab platform={activePlat} caps={activeCaps} />
-            )}
-
-            {clientZoneTab === 'keys' && (
-              <>
             {/* Single-line minimal toolbar */}
             <div className="wb-toolbar">
               <div className="wb-toolbar-left">
@@ -935,6 +864,9 @@ export function WorkbenchPage() {
               <span style={{ flexShrink: 0 }}>自动保留 .bak-ohlao 备份</span>
             </div>
 
+            {/* Compact single-strip cross-hub capability summary */}
+            <ClientZoneSummaryStrip platform={activePlat} caps={activeCaps} />
+
             {/* Antigravity dedicated launch + collapsed maintenance disclosure */}
             {isAG && (
               <div className="wb-ag-section">
@@ -1093,8 +1025,6 @@ export function WorkbenchPage() {
                   </div>
                 </details>
               </div>
-            )}
-              </>
             )}
           </>
         )}

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   Check,
   ChevronDown,
   ChevronUp,
@@ -8,8 +9,8 @@ import {
   GitBranch,
   Image,
   Layers,
+  MoreHorizontal,
   Palette,
-  Plus,
   RefreshCw,
   RotateCcw,
   Search,
@@ -25,7 +26,6 @@ import {
 import { UiBadge, UiButton, UiEmptyState } from '@ai-design-system/react/core';
 import { UiGlowBorder } from '@ai-design-system/react/effects';
 import { apiGet, apiPost, authedUrl, openExternalUrl } from '@/lib/api';
-import { CollapsibleSidebar, type SidebarNavItem } from '@/features/shell';
 import { CompactTargetPicker, type TargetScopeFilter } from './diy/CompactTargetPicker';
 import { SkinApplyReceiptBar } from './diy/SkinApplyReceiptBar';
 import { WallpapersPanel } from './diy/WallpapersPanel';
@@ -235,8 +235,6 @@ export function AppearancePage() {
   const {
     diyItem,
     setDiyItem,
-    sidebarCollapsed,
-    toggleSidebarCollapsed,
     pushToast,
     appendLog,
     setWorkshopPublishOpen,
@@ -266,10 +264,30 @@ export function AppearancePage() {
   );
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const moreMenuRef = useRef<HTMLDivElement>(null);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [themeTab, setThemeTab] = useState<ThemeSourceTab>('installed');
   const [workshopFilter, setWorkshopFilter] = useState<WorkshopFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [paletteTuneOpen, setPaletteTuneOpen] = useState(false);
+
+  useEffect(() => {
+    if (!moreMenuOpen) return;
+    const onDocDown = (e: MouseEvent) => {
+      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
+        setMoreMenuOpen(false);
+      }
+    };
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMoreMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onDocDown);
+    document.addEventListener('keydown', onEsc);
+    return () => {
+      document.removeEventListener('mousedown', onDocDown);
+      document.removeEventListener('keydown', onEsc);
+    };
+  }, [moreMenuOpen]);
 
   const [catalog, setCatalog] = useState<AgThemeCatalogResp | null>(null);
   const [catalogLoading, setCatalogLoading] = useState(false);
@@ -347,29 +365,18 @@ export function AppearancePage() {
     });
   }, [allCommunityItems, installedPluginIds, workshopFilter, searchQuery]);
 
-  const navItems = useMemo<SidebarNavItem[]>(() => {
+  const equippedDotMap = useMemo<Record<string, boolean>>(() => {
     const scopes = skinsState?.activeScopes ?? {};
-    const hasPet = (diy.petType === '3d' && diy.mascotEnabled) || diy.petType === 'pixel';
-    return APPEARANCE_MODULES.map((def) => {
-      const Icon = def.icon;
-      let dotTone: SidebarNavItem['dotTone'] = '';
-      if (def.id === 'themes' && (liveSkinTheme || scopes.theme || skinsState?.activePack)) dotTone = 'ok';
-      if (def.id === 'wallpapers' && (liveWallpaper?.src || skinsState?.activeWallpaperId || diy.wallpaperUrl)) dotTone = 'ok';
-      if (def.id === 'pet' && hasPet) dotTone = 'ok';
-      if (def.id === 'editor' && (scopes.editor || diy.fontFamily || diy.smoothCursor)) dotTone = 'ok';
-      if (def.id === 'splash-sound' && (diy.splashEnabled || (diy.soundEnabled && diy.soundPack !== 'off'))) dotTone = 'ok';
-      if (def.id === 'ag-sidebar' && diy.chatColumnStyle && diy.chatColumnStyle !== 'none') dotTone = 'ok';
-      if (def.id === 'cli-hud' && (hooksState?.statusline?.enabled || (diy.promptEngine && diy.promptEngine !== 'off'))) dotTone = 'ok';
-
-      return {
-        id: def.id,
-        group: def.group,
-        label: def.label,
-        sub: def.sub,
-        icon: <Icon size={14} strokeWidth={1.9} />,
-        dotTone,
-      };
-    });
+    const hasPet = (diy.petType === '3d' && Boolean(diy.mascotEnabled)) || diy.petType === 'pixel';
+    return {
+      themes: Boolean(liveSkinTheme || scopes.theme || skinsState?.activePack),
+      wallpapers: Boolean(liveWallpaper?.src || skinsState?.activeWallpaperId || diy.wallpaperUrl),
+      pet: hasPet,
+      editor: Boolean(scopes.editor || diy.fontFamily || diy.smoothCursor),
+      'splash-sound': Boolean(diy.splashEnabled || (diy.soundEnabled && diy.soundPack !== 'off')),
+      'ag-sidebar': Boolean(diy.chatColumnStyle && diy.chatColumnStyle !== 'none'),
+      'cli-hud': Boolean(hooksState?.statusline?.enabled || (diy.promptEngine && diy.promptEngine !== 'off')),
+    };
   }, [skinsState, hooksState, diy, liveSkinTheme, liveWallpaper]);
 
   // Equipped orthogonal slot summary
@@ -724,156 +731,200 @@ export function AppearancePage() {
     { id: 'cli-hud', label: '终端扩展', val: activeTerminalLabel || '未配', equipped: Boolean(activeTerminalLabel) },
   ];
 
+  const slotTitleById = useMemo(
+    () => new Map(equippedSlots.map((s) => [s.id, `${s.label}：${s.val}`])),
+    [equippedSlots],
+  );
+  const isTerminalSubModule = activeModule.group === '终端专属';
+  const equippedRemovable = equippedSlots.filter((s) => s.equipped);
+
   return (
     <main className="ohlao-inset-pane" aria-label={activeModule.label}>
+      {/* Single flattened top bar */}
       <div className="hub-topbar">
         <div className="hub-topbar-title">
           <Sparkles size={16} strokeWidth={1.9} />
-          <span>全桌面桌宠 & 全局外观</span>
+          <span>外观与桌宠</span>
         </div>
+
         <div className="hub-seg-nav" role="tablist" aria-label="全局外观导航">
           {APPEARANCE_MODULES.filter((m) => m.group === '全端通用').map((m) => {
             const Icon = m.icon;
             const active = activeModule.id === m.id;
+            const hasActive = equippedDotMap[m.id];
             return (
               <button
                 key={m.id}
                 type="button"
                 role="tab"
                 aria-selected={active}
+                title={slotTitleById.get(m.id) || m.label}
                 className={`hub-seg-btn${active ? ' active' : ''}`}
                 onClick={() => setDiyItem(m.id)}
               >
                 <Icon size={13} strokeWidth={1.9} />
-                <span>{m.id === 'pet' ? '全桌面桌宠' : m.label}</span>
+                <span>{m.label}</span>
+                {hasActive && <span className="ohlao-dot ok" aria-hidden="true" />}
               </button>
             );
           })}
         </div>
-        <UiButton
-          variant="primary"
-          size="sm"
-          title="将主题、壁纸、桌宠、字体、开屏或终端配置上传至创意工坊"
-          onClick={() => setWorkshopPublishOpen(true)}
-        >
-          <Upload size={13} strokeWidth={1.9} />
-          <span>上传投稿至工坊</span>
-        </UiButton>
-      </div>
-        <div className="diy-stage-head">
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minWidth: 0, flexWrap: 'wrap' }}>
-            <h2 className="diy-stage-title">
-              <span>{activeModule.label}</span>
-              <UiBadge variant="quiet" tone={activeModule.group === '终端专属' ? 'info' : 'neutral'}>
-                {activeModule.scopeBadge || activeModule.group}
-              </UiBadge>
-            </h2>
-            {activeModule.id === 'themes' && (
-              <div className="app-tab-group" role="tablist" aria-label="主题来源切换">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={themeTab === 'installed'}
-                  className={`app-tab-btn${themeTab === 'installed' ? ' active' : ''}`}
-                  onClick={() => setThemeTab('installed')}
-                >
-                  <Layers size={13} strokeWidth={1.9} />
-                  <span>已安装 ({totalInstalledThemes})</span>
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={themeTab === 'workshop'}
-                  className={`app-tab-btn${themeTab === 'workshop' ? ' active' : ''}`}
-                  onClick={() => setThemeTab('workshop')}
-                >
-                  <Store size={13} strokeWidth={1.9} />
-                  <span>创意工坊 ({allCommunityItems.length})</span>
-                </button>
+
+        <div className="app-topbar-actions">
+          <UiButton
+            variant="ghost"
+            size="sm"
+            loading={refreshingAll}
+            title="刷新主题目录与同步状态"
+            aria-label="刷新"
+            onClick={() => void handleRefreshAll()}
+          >
+            {!refreshingAll && <RefreshCw size={13} strokeWidth={1.9} />}
+          </UiButton>
+          <UiButton
+            variant="outline"
+            size="sm"
+            title="将主题、壁纸、桌宠或终端配置投稿至创意工坊"
+            onClick={() => setWorkshopPublishOpen(true)}
+          >
+            <Upload size={13} strokeWidth={1.9} />
+            <span>投稿工坊</span>
+          </UiButton>
+          <div className="app-more-wrap" ref={moreMenuRef}>
+            <UiButton
+              variant={isTerminalSubModule || moreMenuOpen ? 'outline' : 'ghost'}
+              size="sm"
+              aria-expanded={moreMenuOpen}
+              aria-haspopup="menu"
+              title="终端专属模块与已装扮管理"
+              onClick={() => setMoreMenuOpen((v) => !v)}
+            >
+              <MoreHorizontal size={14} strokeWidth={2} />
+            </UiButton>
+            {moreMenuOpen && (
+              <div className="app-more-menu" role="menu">
+                <div className="app-more-label">终端专属</div>
+                {APPEARANCE_MODULES.filter((m) => m.group === '终端专属').map((m) => {
+                  const Icon = m.icon;
+                  const active = activeModule.id === m.id;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      role="menuitem"
+                      className={`app-more-item${active ? ' is-active' : ''}`}
+                      onClick={() => {
+                        setDiyItem(m.id);
+                        setMoreMenuOpen(false);
+                      }}
+                    >
+                      <Icon size={13} strokeWidth={1.9} />
+                      <span>{m.label}</span>
+                      {equippedDotMap[m.id] && <span className="ohlao-dot ok" />}
+                    </button>
+                  );
+                })}
+                {equippedRemovable.length > 0 && (
+                  <>
+                    <div className="app-more-sep" />
+                    <div className="app-more-label">快速卸下当前装扮</div>
+                    {equippedRemovable.map((slot) => (
+                      <button
+                        key={slot.id}
+                        type="button"
+                        role="menuitem"
+                        className="app-more-item"
+                        onClick={() => {
+                          setMoreMenuOpen(false);
+                          void handleUnequipSlot(slot.id);
+                        }}
+                      >
+                        <X size={13} strokeWidth={2} />
+                        <span>卸下{slot.label}（{slot.val}）</span>
+                      </button>
+                    ))}
+                  </>
+                )}
+                {(liveSkinTheme || liveWallpaper) && (
+                  <>
+                    <div className="app-more-sep" />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="app-more-item"
+                      onClick={() => {
+                        applyLiveSkinTheme(null);
+                        applyLiveWallpaper(null);
+                        setMoreMenuOpen(false);
+                        pushToast({ text: '已恢复默认外观', tone: 'ok' });
+                      }}
+                    >
+                      <RotateCcw size={13} strokeWidth={1.9} />
+                      <span>恢复默认外观</span>
+                    </button>
+                  </>
+                )}
               </div>
             )}
           </div>
-
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-            {(liveSkinTheme || liveWallpaper) && (
-              <UiButton
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  applyLiveSkinTheme(null);
-                  applyLiveWallpaper(null);
-                  pushToast({ text: '已恢复默认外观', tone: 'ok' });
-                }}
-              >
-                <RotateCcw size={13} strokeWidth={1.9} />
-                <span>恢复默认</span>
-              </UiButton>
-            )}
-            <UiButton variant="ghost" size="sm" loading={refreshingAll} onClick={() => void handleRefreshAll()}>
-              {!refreshingAll && <RefreshCw size={13} strokeWidth={1.9} />}
-              <span>刷新</span>
-            </UiButton>
-            <UiButton variant="outline" size="sm" onClick={() => setWorkshopPublishOpen(true)}>
-              <Plus size={13} strokeWidth={2} />
-              <span>上传分享</span>
-            </UiButton>
-          </div>
         </div>
+      </div>
 
-        {/* Top Orthogonal Equipped Slot Bar: free A / A+B / A+B+C composition */}
-        <div className="app-slot-bar" aria-label="当前自由搭配槽位">
-          <span className="app-slot-bar-label">自由组合</span>
-          {equippedSlots.map((slot) => (
-            <span
-              key={slot.id}
-              className={`app-slot-chip${slot.equipped ? ' is-equipped' : ''}${activeModule.id === slot.id ? ' is-current' : ''}`}
-            >
-              <button
-                type="button"
-                className="app-slot-jump"
-                onClick={() => setDiyItem(slot.id)}
-                title={`切换到「${slot.label}」模块`}
-              >
-                <span>{slot.label}:</span>
-                <strong>{slot.val}</strong>
-              </button>
-              {slot.equipped && (
-                <button
-                  type="button"
-                  className="app-slot-x"
-                  title={`仅卸下${slot.label}`}
-                  aria-label={`卸下${slot.label}`}
-                  onClick={() => void handleUnequipSlot(slot.id)}
-                >
-                  <X size={11} strokeWidth={2.2} />
-                </button>
-              )}
-            </span>
-          ))}
+      {isTerminalSubModule && (
+        <div className="app-submod-bar">
+          <UiButton variant="ghost" size="sm" onClick={() => setDiyItem('themes')}>
+            <ArrowLeft size={13} strokeWidth={2} />
+            <span>返回</span>
+          </UiButton>
+          <span className="app-submod-title">{activeModule.label}</span>
+          {activeModule.scopeBadge && (
+            <UiBadge variant="quiet" tone="info">{activeModule.scopeBadge}</UiBadge>
+          )}
         </div>
+      )}
 
-        {activeModule.pickerScope && <CompactTargetPicker scopeFilter={activeModule.pickerScope} />}
-        <SkinApplyReceiptBar items={lastReceipt} />
+      {activeModule.pickerScope && <CompactTargetPicker scopeFilter={activeModule.pickerScope} />}
+      <SkinApplyReceiptBar items={lastReceipt} />
 
-        <div className="diy-stage-body">
+      <div className="diy-stage-body">
           {/* Module 1: 主题（统一卡片口径：所有社区 .agtheme + 全部经典配色同格同卡） */}
           {activeModule.id === 'themes' && themeTab === 'installed' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12, paddingBottom: 14 }}>
               <div className="app-toolbar">
-                <div className="app-search-wrap">
-                  <Search size={14} className="app-search-icon" />
-                  <input
-                    type="text"
-                    className="app-search-inp"
-                    value={searchQuery}
-                    placeholder="搜索全部已装主题（.agtheme / OHLAO 经典 / 开源）…"
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                  />
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', flex: 1 }}>
+                  <div className="app-tab-group" role="tablist" aria-label="主题来源切换">
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={themeTab === 'installed'}
+                      className="app-tab-btn active"
+                      onClick={() => setThemeTab('installed')}
+                    >
+                      <Layers size={13} strokeWidth={1.9} />
+                      <span>已安装 ({totalInstalledThemes})</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={false}
+                      className="app-tab-btn"
+                      onClick={() => setThemeTab('workshop')}
+                    >
+                      <Store size={13} strokeWidth={1.9} />
+                      <span>创意工坊 ({allCommunityItems.length})</span>
+                    </button>
+                  </div>
+                  <div className="app-search-wrap">
+                    <Search size={14} className="app-search-icon" />
+                    <input
+                      type="text"
+                      className="app-search-inp"
+                      value={searchQuery}
+                      placeholder="搜索已装主题…"
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                    />
+                  </div>
                 </div>
-                <UiButton variant="outline" size="sm" onClick={() => setThemeTab('workshop')}>
-                  <Store size={13} strokeWidth={1.9} />
-                  <span>去工坊挑更多主题</span>
-                </UiButton>
               </div>
 
               <div className="app-gallery-grid">
@@ -1138,6 +1189,28 @@ export function AppearancePage() {
 
               <div className="app-toolbar">
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', flex: 1 }}>
+                  <div className="app-tab-group" role="tablist" aria-label="主题来源切换">
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={false}
+                      className="app-tab-btn"
+                      onClick={() => setThemeTab('installed')}
+                    >
+                      <Layers size={13} strokeWidth={1.9} />
+                      <span>已安装 ({totalInstalledThemes})</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={true}
+                      className="app-tab-btn active"
+                      onClick={() => setThemeTab('workshop')}
+                    >
+                      <Store size={13} strokeWidth={1.9} />
+                      <span>创意工坊 ({allCommunityItems.length})</span>
+                    </button>
+                  </div>
                   <div className="app-search-wrap">
                     <Search size={14} className="app-search-icon" />
                     <input

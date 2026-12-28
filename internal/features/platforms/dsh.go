@@ -42,11 +42,19 @@ func detectDSHExecutable() string {
 			return custom
 		}
 	}
-	return findManagedOrPathCLI("dsh", ".cmd", ".exe")
+	if p := findManagedOrPathCLI("dsh", ".cmd", ".exe"); p != "" {
+		return p
+	}
+	var cands []string
+	if local := localAppDataRoot(); local != "" {
+		cands = append(cands, filepath.Join(local, "Programs", "DSH NEXT", "DSH NEXT.exe"))
+	}
+	cands = append(cands, "/Applications/DSH NEXT.app/Contents/MacOS/DSH NEXT")
+	return firstExistingFile(cands...)
 }
 
 func detectDSHInstalled() bool {
-	return detectDSHExecutable() != "" || fsutil.Exists(dshHomeDir())
+	return detectDSHExecutable() != "" || (strings.TrimSpace(os.Getenv("DSH_HOME")) != "" && fsutil.Exists(dshHomeDir()))
 }
 
 // yamlTopLevelKey 返回顶层键名（无缩进、形如 `key:`），非顶层键返回 ""。

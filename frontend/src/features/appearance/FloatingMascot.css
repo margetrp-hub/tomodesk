@@ -26,6 +26,7 @@
 /* Collapsed mini pill: [avatar ● 呼出 哈吉米] */
 .ohlao-pet-collapsed-pill {
   pointer-events: auto;
+  touch-action: none;
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -39,13 +40,17 @@
   font-family: inherit;
   font-size: 12px;
   font-weight: 600;
-  cursor: pointer;
-  transition: transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1), border-color 160ms ease;
+  cursor: grab;
+  transition: border-color 160ms ease, background-color 160ms ease;
 }
 
 .ohlao-pet-collapsed-pill:hover {
-  transform: translateY(-2px) scale(1.02);
   border-color: var(--pet-accent, var(--ui-accent));
+  background: var(--ui-surface);
+}
+
+.ohlao-pet-dock.is-dragging .ohlao-pet-collapsed-pill {
+  cursor: grabbing;
 }
 
 .ohlao-pet-collapsed-avatar {
@@ -59,6 +64,7 @@
 /* Organic Cloud Speech Bubble + Tilted Name Sticker */
 .ohlao-pet-cloud-wrap {
   position: relative;
+  touch-action: none;
   min-width: 214px;
   max-width: 296px;
   padding-top: 9px;
@@ -216,11 +222,12 @@
 /* Circular Portrait Orb + Hover Dance + Click Bounce */
 .ohlao-pet-stage {
   position: relative;
+  touch-action: none;
   width: 96px;
   height: 96px;
   display: grid;
   place-items: center;
-  cursor: pointer;
+  cursor: grab;
 }
 
 .ohlao-pet-avatar-orb {

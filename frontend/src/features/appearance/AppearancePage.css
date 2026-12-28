@@ -747,6 +747,143 @@
   flex-shrink: 0;
 }
 
+.app-topbar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.app-more-wrap {
+  position: relative;
+}
+
+.app-more-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 40;
+  min-width: 224px;
+  padding: 6px;
+  border-radius: 10px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-surface);
+  box-shadow: var(--ui-shadow-md);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.app-more-label {
+  padding: 4px 8px 2px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ui-muted);
+}
+
+.app-more-sep {
+  height: 1px;
+  margin: 4px 2px;
+  background: color-mix(in srgb, var(--ui-border) 75%, transparent);
+}
+
+.app-more-item {
+  width: 100%;
+  min-height: 30px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ui-text);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 140ms ease;
+}
+
+.app-more-item:hover {
+  background: var(--ui-soft);
+}
+
+.app-more-item.is-active {
+  background: color-mix(in srgb, var(--ui-accent) 10%, var(--ui-soft));
+  font-weight: 600;
+}
+
+.app-more-item .ohlao-dot {
+  margin-left: auto;
+}
+
+.app-submod-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0 6px;
+  flex-shrink: 0;
+}
+
+.app-submod-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ui-text);
+}
+
+.app-receipt-bar.is-compact {
+  padding: 6px 10px;
+  gap: 8px;
+}
+
+.app-receipt-summary-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.app-receipt-ok-ico {
+  color: var(--ui-success);
+  flex-shrink: 0;
+}
+
+.app-receipt-sub {
+  font-size: 12px;
+  color: var(--ui-muted);
+}
+
+.app-receipt-summary-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.app-receipt-toggle {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-surface);
+  color: var(--ui-muted);
+  font-family: inherit;
+  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  transition: border-color 140ms ease, color 140ms ease;
+}
+
+.app-receipt-toggle:hover {
+  border-color: var(--ui-accent);
+  color: var(--ui-text);
+}
+
 .app-card-guide-inline {
   display: flex;
   align-items: center;

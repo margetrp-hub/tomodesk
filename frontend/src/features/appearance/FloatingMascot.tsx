@@ -466,9 +466,15 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
         : '';
 
   const startDrag = (e: React.PointerEvent<HTMLElement>) => {
-    if ((e.target as HTMLElement).closest('button')) return;
+    if (e.button !== 0) return;
+    const hitBtn = (e.target as HTMLElement).closest('button');
+    if (hitBtn && hitBtn !== e.currentTarget) return;
     if (!overlayMode) {
-      e.currentTarget.setPointerCapture(e.pointerId);
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // ignore capture errors
+      }
     }
     dragRef.current = {
       startX: e.clientX,
@@ -478,6 +484,19 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
       moved: false,
     };
     setDragging(true);
+  };
+
+  const cancelDrag = (e: React.PointerEvent<HTMLElement>) => {
+    if (!dragRef.current) return;
+    dragRef.current = null;
+    setDragging(false);
+    if (!overlayMode) {
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      } catch {
+        // ignore
+      }
+    }
   };
 
   const moveDrag = (e: React.PointerEvent<HTMLElement>) => {
@@ -597,10 +616,17 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
         <button
           type="button"
           className="ohlao-pet-collapsed-pill"
-          title={`呼出 ${activePersona.name}（可拖动）`}
+          title={`点击呼出 ${activePersona.name} · 按住拖动位置`}
           onPointerDown={startDrag}
           onPointerMove={moveDrag}
           onPointerUp={(e) => endDrag(e, () => toggleCollapsed(false))}
+          onPointerCancel={cancelDrag}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              toggleCollapsed(false);
+            }
+          }}
         >
           {imgSrc && <img className="ohlao-pet-collapsed-avatar" src={imgSrc} alt={activePersona.name} draggable={false} />}
           <span className={`ohlao-pet-status-dot${mood === 'working' ? ' is-working' : ''}`} />
@@ -614,6 +640,7 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
             onPointerDown={startDrag}
             onPointerMove={moveDrag}
             onPointerUp={(e) => endDrag(e, handlePoke)}
+            onPointerCancel={cancelDrag}
           >
             <div className="ohlao-pet-name-sticker">
               <span className={`ohlao-pet-status-dot${mood === 'working' ? ' is-working' : ''}`} />
@@ -660,6 +687,7 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
             onPointerDown={startDrag}
             onPointerMove={moveDrag}
             onPointerUp={(e) => endDrag(e, handlePoke)}
+            onPointerCancel={cancelDrag}
           >
             {burstTick > 0 && (
               <div key={burstTick} className="ohlao-pet-burst" aria-hidden="true">

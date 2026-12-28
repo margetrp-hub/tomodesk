@@ -571,13 +571,7 @@ func detectZedExecutable() string {
 }
 
 func detectZedInstalled() bool {
-	if detectZedExecutable() != "" {
-		return true
-	}
-	if fsutil.Exists("/Applications/Zed.app") || fsutil.Exists(zedSettingsPath()) {
-		return true
-	}
-	return false
+	return detectZedExecutable() != "" || fsutil.Exists("/Applications/Zed.app")
 }
 
 func applyZedPlatform(ep, apiKey, defaultModel string, models []string) error {
@@ -843,12 +837,10 @@ func detectRooCodeExecutable() string {
 }
 
 func detectRooCodeInstalled() bool {
-	if detectRooCodeExecutable() != "" || fsutil.Exists(rooCodeProfilePath()) {
-		return true
-	}
 	for _, extRoot := range []string{
 		filepath.Join(clientpaths.HomeDir(), ".vscode", "extensions"),
 		filepath.Join(clientpaths.HomeDir(), ".cursor", "extensions"),
+		filepath.Join(clientpaths.HomeDir(), ".antigravity", "extensions"),
 	} {
 		entries, err := os.ReadDir(extRoot)
 		if err != nil {
@@ -861,7 +853,7 @@ func detectRooCodeInstalled() bool {
 			}
 		}
 	}
-	return len(rooCodeEditorSettingsTargets()) > 0
+	return false
 }
 
 func applyRooCodePlatform(ep, apiKey, defaultModel, proto string, models []string) error {
@@ -1053,7 +1045,7 @@ func detectOpenClawExecutable() string {
 }
 
 func detectOpenClawInstalled() bool {
-	return detectOpenClawExecutable() != "" || fsutil.Exists(openclawConfigPath()) || fsutil.Exists(openclawHomeDir())
+	return detectOpenClawExecutable() != ""
 }
 
 func applyOpenClawPlatform(ep, apiKey, defaultModel string, models []string) error {
@@ -1212,7 +1204,7 @@ func detectDroidExecutable() string {
 }
 
 func detectDroidInstalled() bool {
-	return detectDroidExecutable() != "" || fsutil.Exists(droidSettingsPath()) || fsutil.Exists(droidHomeDir())
+	return detectDroidExecutable() != ""
 }
 
 func isDroidOhlaoModelItem(pm map[string]any) bool {
@@ -1368,7 +1360,7 @@ func detectQwenExecutable() string {
 }
 
 func detectQwenInstalled() bool {
-	return detectQwenExecutable() != "" || fsutil.Exists(qwenSettingsPath()) || fsutil.Exists(qwenHomeDir())
+	return detectQwenExecutable() != ""
 }
 
 func isQwenOhlaoProviderItem(pm map[string]any) bool {
@@ -1575,7 +1567,7 @@ func detectCodeBuddyExecutable() string {
 }
 
 func detectCodeBuddyInstalled() bool {
-	return detectCodeBuddyExecutable() != "" || fsutil.Exists(codebuddyModelsPath()) || fsutil.Exists(codebuddyConfigDir())
+	return detectCodeBuddyExecutable() != ""
 }
 
 func isCodeBuddyOhlaoVendor(pm map[string]any) bool {
@@ -1749,7 +1741,7 @@ func detectKimiExecutable() string {
 }
 
 func detectKimiInstalled() bool {
-	return detectKimiExecutable() != "" || fsutil.Exists(kimiConfigPath()) || fsutil.Exists(kimiHomeDir())
+	return detectKimiExecutable() != ""
 }
 
 func isKimiOhlaoTOMLSection(header string) bool {
@@ -1977,7 +1969,7 @@ func detectAiderExecutable() string {
 }
 
 func detectAiderInstalled() bool {
-	return detectAiderExecutable() != "" || fsutil.Exists(aiderConfigPath())
+	return detectAiderExecutable() != ""
 }
 
 func formatAiderYAMLScalar(v string) string {
