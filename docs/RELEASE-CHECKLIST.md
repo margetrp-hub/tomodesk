@@ -149,3 +149,11 @@ GitHub App 无 workflows 权限，守卫片段无法由 Muse 推送。所有者�
 | macOS GUI | 未验 | 未签名包右键打开；Gatekeeper 提示符合预期即通过（无证书阶段） |
 | CI 守卫实际运行 | 本地验证通过（归一化守卫，见 §2） | 守卫入仓后看 PR #1 的 CI 是否绿；故意改一行前端源码不重建 dist，CI 应红 |
 | build.ps1 Windows PowerShell 5.1 | Linux pwsh 7.4.6 已实跑关键路径 | Windows 上 `powershell -File .\build.ps1 -Target all -Package` 全量跑一次（注意 5.1 默认编码与脚本内中文文件名的兼容） |
+
+## 7. Tauri 2 + Rust 壳阶段 1（与现 Go 壳并行，2026-12-28）
+
+- 核心 sidecar 模式：tomodesk PR #2（`feat/sidecar-mode-20261228`，stacked on PR #1，先合 #1 再 retarget main）：`--sidecar-serve` 随机端口、stdout 三行协议（`OHLAO_PREVIEW_URL`/`OHLAO_SIDECAR_URL`/`OHLAO_SIDECAR_LOG`）、stdin EOF 自退、日志落现数据目录，见 `docs/sidecar-mode.md`。
+- Rust 壳：ohlao-assistant PR #2（`feat/tauri-shell-20261228`，基于 main，`desktop-tauri/` 新增，不动现发布链）：主窗口/托盘/关窗到托盘/Ctrl+Alt+O/单实例/sidecar 守护（探活+崩溃重启上限 3 次+超限错误页）/退出先关 stdin 优雅退出、进程组与 Windows Job Object 兜底。identifier 定版 `com.ohlao.assistant`，**发布后不可改**。
+- 并行分发：现 Go 壳单文件继续为默认分发；Rust 壳产物（Win NSIS/便携 zip、Linux deb/AppImage）作为并行包提供，数据目录与现壳一致，用户可互换启动不丢数据。合并顺序：tomodesk PR #1 → PR #2 → ohlao-assistant PR #1（发布链）与 PR #2（Rust 壳）互不阻塞，可任意序。
+- 本机已验（Linux Xvfb+dbus）：真实 UI、托盘、热键注册、单实例唤起、关窗到托盘、kill 核心自动重启、关壳 stdin EOF 核心退出码 0 零残留、核心缺失错误页。未验：Win/Mac 真机 GUI（托盘点击/热键触发/Job Object 强杀回收/WebView2 渲染）、NSIS 安装卸载、AppImage 干净桌面启动——真机冒烟清单见 ohlao-assistant PR #2 说明。
+- 阶段 2 待办：桌宠窗（4 个 Bind 改 Tauri command）、deeplink、自启动、通知、Mac 未签名预览包；阶段 3：updater 决策（留核心 selfupdate 或迁官方 updater+签名密钥）、默认分发切 Tauri、Go 壳退役。
