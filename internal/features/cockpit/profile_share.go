@@ -36,6 +36,17 @@ const (
 	profileUndoTTL              = 10 * time.Minute
 )
 
+// deepLinkScheme returns the edition-configured deeplink scheme via Host
+// (vendor-neutral default "tomodesk"; downstream editions inject their own).
+func deepLinkScheme() string {
+	if host != nil && host.DeepLinkScheme != nil {
+		if s := strings.ToLower(strings.TrimSpace(host.DeepLinkScheme())); s != "" {
+			return s
+		}
+	}
+	return "tomodesk"
+}
+
 var (
 	allowedProfileImportHosts = map[string]bool{
 		"craft.ohlaoai.com": true,
@@ -978,7 +989,7 @@ func BuildExportProfileBundle(name, description string) (OhlaoSharedProfile, []b
 	return prof, rawJSON, nil
 }
 
-// ---------- 3. 白名单远端拉取 / ohlao://import-profile 解析（严格防 SSRF） ----------
+// ---------- 3. 白名单远端拉取 / <scheme>://import-profile 解析（严格防 SSRF） ----------
 
 func ValidateWhitelistedProfileURL(rawURL string) (*neturl.URL, error) {
 	s := strings.TrimSpace(rawURL)
@@ -1209,12 +1220,17 @@ func ResolveIncomingProfileBytes(rawBody []byte) (OhlaoSharedProfile, bool, erro
 	case strings.TrimSpace(wrapper.URI) != "":
 		uriStr := strings.TrimSpace(wrapper.URI)
 		u, perr := neturl.Parse(uriStr)
-		if perr != nil || !strings.EqualFold(u.Scheme, "ohlao") {
-			return OhlaoSharedProfile{}, wrapper.DryRun, fmt.Errorf("仅支持 ohlao://import-profile 协议链接")
+		if perr != nil || !strings.EqualFold(u.Scheme, deepLinkScheme()) {
+			return OhlaoSharedProfile{}, wrapper.DryRun, fmt.Errorf("仅支持 %s://import-profile 协议链接", deepLinkScheme())
 		}
 		targetAction := strings.ToLower(strings.Trim(u.Host+u.Path, "/"))
 		if targetAction != "import-profile" {
-			return OhlaoSharedProfile{}, wrapper.DryRun, fmt.Errorf("不支持的 ohlao:// 动作: %s", targetAction)
+			return OhlaoSharedProfile{}, wrapper.DryRun, fmt.Errorf("不支持的 %s:// 动作: %s", deepLinkScheme(), targetAction)
+		}
+		for name := range u.Query() {
+			if name != "url" && name != "data" {
+				return OhlaoSharedProfile{}, wrapper.DryRun, fmt.Errorf("不支持的深链参数: %s", name)
+			}
 		}
 		q := u.Query()
 		if dataParam := strings.TrimSpace(q.Get("data")); dataParam != "" {
@@ -1222,7 +1238,7 @@ func ResolveIncomingProfileBytes(rawBody []byte) (OhlaoSharedProfile, bool, erro
 		} else if urlParam := strings.TrimSpace(q.Get("url")); urlParam != "" {
 			profileBytes, err = fetchWhitelistedProfileBytes(urlParam)
 		} else {
-			return OhlaoSharedProfile{}, wrapper.DryRun, fmt.Errorf("ohlao://import-profile 缺少 url 或 data 参数")
+			return OhlaoSharedProfile{}, wrapper.DryRun, fmt.Errorf("%s://import-profile 缺少 url 或 data 参数", deepLinkScheme())
 		}
 		if err != nil {
 			return OhlaoSharedProfile{}, wrapper.DryRun, err
@@ -1745,7 +1761,7 @@ func HandleProfileExport(w http.ResponseWriter, r *http.Request) {
 	shareURI := ""
 	compactJSON, cerr := json.Marshal(prof)
 	if cerr == nil && len(compactJSON) <= 32768 {
-		shareURI = "ohlao://import-profile?data=" + base64.RawURLEncoding.EncodeToString(compactJSON)
+		shareURI = deepLinkScheme() + "://import-profile?data=" + base64.RawURLEncoding.EncodeToString(compactJSON)
 	}
 
 	_ = json.NewEncoder(w).Encode(map[string]any{

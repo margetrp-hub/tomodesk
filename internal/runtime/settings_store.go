@@ -608,6 +608,7 @@ func readFileString(p string) string { return fsutil.ReadFileString(p) }
 
 func openLog() {
 	os.MkdirAll(filepath.Join(appData(), appName), 0o700)
+	rotateLogIfLarge(logPath(), appLogMaxBytes)
 	if f, err := os.OpenFile(logPath(), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600); err == nil {
 		logFile = f
 	}

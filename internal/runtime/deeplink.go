@@ -21,6 +21,16 @@ var (
 func getDeeplinkService() *deeplink.Service {
 	deeplinkSvcOnce.Do(func() {
 		deeplinkSvc = deeplink.NewService(runtimeHost, deeplink.Deps{
+			Scheme: func() string { return deepLinkScheme },
+			TrustedOfficialSuffixes: func() []string {
+				hosts := make([]string, 0, len(editionOfficialAccountSites))
+				for _, raw := range editionOfficialAccountSites {
+					if u, err := neturl.Parse(raw); err == nil && u.Hostname() != "" {
+						hosts = append(hosts, u.Hostname())
+					}
+				}
+				return hosts
+			},
 			AllPlatformIDs: func() []string {
 				out := make([]string, 0, len(platformRegistry))
 				for _, p := range platformRegistry {
@@ -50,8 +60,8 @@ func getDeeplinkService() *deeplink.Service {
 			FocusMainWindow:                focusMainWindow,
 			AllowRunningInstanceForeground: allowRunningInstanceForeground,
 			FocusWindowByPID:               focusWindowByPID,
-			RegisterProtocol:               registerOhlaoProtocol,
-			IsProtocolRegistered:           isOhlaoProtocolRegistered,
+			RegisterProtocol:               registerDeepLinkProtocol,
+			IsProtocolRegistered:           isDeepLinkProtocolRegistered,
 		})
 	})
 	return deeplinkSvc
@@ -68,10 +78,10 @@ func parseOhlaoConnectURI(raw string) (*connectPayload, error) {
 func parseConnectApps(raw string) []string {
 	return getDeeplinkService().ParseConnectApps(raw)
 }
-func setPendingConnect(p *connectPayload)    { getDeeplinkService().SetPendingConnect(p) }
-func getPendingConnect() *connectPayload     { return getDeeplinkService().GetPendingConnect() }
-func clearPendingConnect()                   { getDeeplinkService().ClearPendingConnect() }
-func isInstallAGThemeURI(raw string) bool    { return deeplink.IsInstallAGThemeURI(raw) }
+func setPendingConnect(p *connectPayload) { getDeeplinkService().SetPendingConnect(p) }
+func getPendingConnect() *connectPayload  { return getDeeplinkService().GetPendingConnect() }
+func clearPendingConnect()                { getDeeplinkService().ClearPendingConnect() }
+func isInstallAGThemeURI(raw string) bool { return getDeeplinkService().IsInstallAGThemeURI(raw) }
 func parseOhlaoInstallAGThemeURI(raw string) (*agThemeInstallPayload, error) {
 	return getDeeplinkService().ParseInstallAGThemeURI(raw)
 }
@@ -81,8 +91,8 @@ func setPendingAGThemeInstall(p *agThemeInstallPayload) {
 func getPendingAGThemeInstall() *agThemeInstallPayload {
 	return getDeeplinkService().GetPendingAGThemeInstall()
 }
-func clearPendingAGThemeInstall()          { getDeeplinkService().ClearPendingAGThemeInstall() }
-func isImportProfileURI(raw string) bool   { return deeplink.IsImportProfileURI(raw) }
+func clearPendingAGThemeInstall()        { getDeeplinkService().ClearPendingAGThemeInstall() }
+func isImportProfileURI(raw string) bool { return getDeeplinkService().IsImportProfileURI(raw) }
 func parseOhlaoImportProfileURI(raw string) (string, error) {
 	return getDeeplinkService().ParseImportProfileURI(raw)
 }
@@ -103,9 +113,9 @@ func broadcastRawEvent(rawJSON string) {
 	logMu.Unlock()
 }
 
-func runtimeInstancePath() string       { return getDeeplinkService().RuntimeInstancePath() }
-func writeRuntimeInstance(addr string)  { getDeeplinkService().WriteRuntimeInstance(addr) }
-func cleanupRuntimeInstance()           { getDeeplinkService().CleanupRuntimeInstance() }
+func runtimeInstancePath() string      { return getDeeplinkService().RuntimeInstancePath() }
+func writeRuntimeInstance(addr string) { getDeeplinkService().WriteRuntimeInstance(addr) }
+func cleanupRuntimeInstance()          { getDeeplinkService().CleanupRuntimeInstance() }
 func forwardDeeplinkToRunningInstance(rawURI string) bool {
 	return getDeeplinkService().ForwardToRunningInstance(rawURI)
 }
@@ -114,11 +124,28 @@ func applyConfirmedConnect(p *connectPayload, targetApps []string, setAsPrimary 
 	return getDeeplinkService().ApplyConfirmedConnect(p, targetApps, setAsPrimary, useEndpoint)
 }
 
-func apiDeeplinkPending(w http.ResponseWriter, r *http.Request)  { getDeeplinkService().HandlePending(w, r) }
-func apiDeeplinkReceive(w http.ResponseWriter, r *http.Request)  { getDeeplinkService().HandleReceive(w, r) }
-func apiDeeplinkConfirm(w http.ResponseWriter, r *http.Request)  { getDeeplinkService().HandleConfirm(w, r) }
-func apiDeeplinkDismiss(w http.ResponseWriter, r *http.Request)  { getDeeplinkService().HandleDismiss(w, r) }
-func apiProtocolRegister(w http.ResponseWriter, r *http.Request) { getDeeplinkService().HandleProtocolRegister(w, r) }
+func apiDeeplinkPending(w http.ResponseWriter, r *http.Request) {
+	getDeeplinkService().HandlePending(w, r)
+}
+func apiDeeplinkReceive(w http.ResponseWriter, r *http.Request) {
+	getDeeplinkService().HandleReceive(w, r)
+}
+func apiDeeplinkConfirm(w http.ResponseWriter, r *http.Request) {
+	getDeeplinkService().HandleConfirm(w, r)
+}
+func apiDeeplinkDismiss(w http.ResponseWriter, r *http.Request) {
+	getDeeplinkService().HandleDismiss(w, r)
+}
+func apiProtocolRegister(w http.ResponseWriter, r *http.Request) {
+	getDeeplinkService().HandleProtocolRegister(w, r)
+}
 
 // keep neturl referenced only if needed by ValidateWhitelistedProfileURL signature
 var _ func(string) (*neturl.URL, error)
+
+// buildDeepLinkURI builds a deeplink with the edition-configured scheme.
+func buildDeepLinkURI(action string, q neturl.Values) string {
+	return getDeeplinkService().BuildURI(action, q)
+}
+
+func deeplinkValidateUserKey(key string) error { return deeplink.ValidateUserEnteredKey(key) }

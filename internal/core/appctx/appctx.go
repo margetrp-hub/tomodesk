@@ -16,6 +16,7 @@ type Host struct {
 	EditionID               func() string
 	WindowTitle             func() string
 	CLIBinaryName           func() string
+	DeepLinkScheme          func() string
 	ShortcutName            func() string
 	DefaultEndpoint         func() string
 	DefaultRegisterURL      func() string

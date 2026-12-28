@@ -136,7 +136,7 @@ func formatDoctorMarkdown(rep doctorReport) string {
 	b.WriteString(fmt.Sprintf("- **助手版本**: `v%s` (`%s/%s`)\n", memory.CleanSingleLineSegment(firstNonEmpty(rep.Version, version)), memory.CleanSingleLineSegment(rep.OS), memory.CleanSingleLineSegment(rep.Arch)))
 	b.WriteString(fmt.Sprintf("- **健康评分**: **%d / 100**（%s）\n", rep.Score, healthBadge))
 	b.WriteString(fmt.Sprintf("- **当前节点**: `%s`\n", memory.CleanSingleLineSegment(firstNonEmpty(rep.ActiveEndpoint, "未配置"))))
-	b.WriteString(fmt.Sprintf("- **ohlao:// 协议**: %s\n\n", protoBadge))
+	b.WriteString(fmt.Sprintf("- **%s:// 协议**: %s\n\n", deepLinkScheme, protoBadge))
 
 	b.WriteString("## 2. 环境变量冲突与代理检查\n\n")
 	if len(rep.EnvConflicts) == 0 && len(rep.ProxyWarnings) == 0 {

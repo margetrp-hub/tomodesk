@@ -23,6 +23,7 @@ import {
 } from '@/lib/api';
 import { useApp } from '@/store/AppContext';
 import type { TopTabId } from '@/shared/types';
+import { NotificationCenter } from './NotificationCenter';
 
 interface NavTabDef {
   id: TopTabId;
@@ -207,6 +208,8 @@ export function TitleBar() {
               <span>升级 v{updateInfo?.latestVersion ?? ''}</span>
             </button>
           )}
+
+          <NotificationCenter />
 
           <button
             type="button"

@@ -6,7 +6,11 @@ import { useApp } from '@/store/AppContext';
 import '@/shared/styles/ModalsCommon.css';
 
 interface PendingConnectPayload {
+  scheme?: string;
   keyMask?: string;
+  keySource?: string;
+  needsKeyInput?: boolean;
+  receivedAt?: number;
   label?: string;
   endpoint?: string;
   host?: string;
@@ -26,6 +30,7 @@ interface PendingAGThemePayload {
 }
 
 interface DeeplinkPendingResp {
+  scheme?: string;
   pending?: PendingConnectPayload | null;
   pendingProfile?: string;
   pendingAgTheme?: PendingAGThemePayload | null;
@@ -39,21 +44,54 @@ export function DeeplinkModal() {
   const [pendingAgTheme, setPendingAgTheme] = useState<PendingAGThemePayload | null>(null);
   const [allowUntrusted, setAllowUntrusted] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [scheme, setScheme] = useState('');
+  const [apiKeyInput, setApiKeyInput] = useState('');
+  const pendingIdentityRef = React.useRef('');
 
   const pollPending = useCallback(async () => {
     try {
       const res = await apiGet<DeeplinkPendingResp>('/api/deeplink/pending');
-      setPendingConnect(res.pending ?? null);
+      const pending = res.pending ?? null;
+      setScheme((res.scheme ?? pending?.scheme ?? '').trim());
+      setPendingConnect(pending);
       setPendingProfile((res.pendingProfile ?? '').trim());
       setPendingAgTheme(res.pendingAgTheme ?? null);
-      setAllowUntrusted(false);
+      // Only reset per-request inputs when a *new* pending request
+      // arrives; polling must not wipe a key the user is typing.
+      const identity = pending
+        ? `connect:${pending.receivedAt ?? ''}:${pending.label ?? ''}:${pending.endpoint ?? ''}`
+        : res.pendingProfile
+          ? `profile:${res.pendingProfile}`
+          : res.pendingAgTheme
+            ? `agtheme:${res.pendingAgTheme.name ?? ''}:${res.pendingAgTheme.downloadUrl ?? ''}`
+            : '';
+      if (identity !== pendingIdentityRef.current) {
+        pendingIdentityRef.current = identity;
+        setAllowUntrusted(false);
+        setApiKeyInput('');
+      }
     } catch {
       // non-blocking
     }
   }, []);
 
+  // Deeplinks can arrive while the window already exists (shell
+  // forwards to the running core): poll + focus/visibility checks so
+  // the confirmation dialog appears promptly instead of only on load.
   useEffect(() => {
     void pollPending();
+    const timer = window.setInterval(() => void pollPending(), 3000);
+    const onFocus = () => void pollPending();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void pollPending();
+    };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [pollPending]);
 
   // Also re-check when backend state signals a new pending deeplink
@@ -96,6 +134,11 @@ export function DeeplinkModal() {
           setBusy(false);
           return;
         }
+        if (pendingConnect.needsKeyInput && !apiKeyInput.trim()) {
+          pushToast({ text: '请先填写 API Key（链接本身不携带密钥）', tone: 'warn' });
+          setBusy(false);
+          return;
+        }
         const res = await apiPost<{ ok?: boolean; applied?: string[]; errors?: string[] }>(
           '/api/deeplink/confirm',
           {
@@ -103,8 +146,10 @@ export function DeeplinkModal() {
             setAsPrimary: true,
             useEndpoint: Boolean(pendingConnect.trusted || allowUntrusted),
             allowUntrusted,
+            apiKey: pendingConnect.needsKeyInput ? apiKeyInput.trim() : undefined,
           },
         );
+        setApiKeyInput('');
         setPendingConnect(null);
         await refreshState();
         pushToast({
@@ -157,9 +202,10 @@ export function DeeplinkModal() {
 
   if (!activeKind) return null;
 
+  const effectiveScheme = scheme || pendingConnect?.scheme || state?.brand?.deepLinkScheme || 'tomodesk';
   const title =
     activeKind === 'connect'
-      ? '确认 ohlao:// 快捷连接'
+      ? `确认 ${effectiveScheme}:// 快捷连接`
       : activeKind === 'profile'
         ? '确认导入跨机配置快照'
         : '确认安装外部主题包';
@@ -180,7 +226,11 @@ export function DeeplinkModal() {
             variant="primary"
             size="sm"
             loading={busy}
-            disabled={activeKind === 'connect' && !pendingConnect?.trusted && !allowUntrusted}
+            disabled={
+              activeKind === 'connect' &&
+              ((!pendingConnect?.trusted && !allowUntrusted) ||
+                (Boolean(pendingConnect?.needsKeyInput) && !apiKeyInput.trim()))
+            }
             onClick={() => void handleConfirm()}
           >
             {!busy && <Check size={13} />}
@@ -203,7 +253,9 @@ export function DeeplinkModal() {
                     </UiBadge>
                   </div>
                   <span className="cm-row-sub cm-mono">
-                    {pendingConnect.keyMask || 'sk-••••'} · {cleanHost(pendingConnect.endpoint) || pendingConnect.host}
+                    {pendingConnect.needsKeyInput
+                      ? `本地保险库未找到匹配凭证 · ${cleanHost(pendingConnect.endpoint) || pendingConnect.host || ''}`
+                      : `${pendingConnect.keyMask || '已匹配本地凭证'} · ${cleanHost(pendingConnect.endpoint) || pendingConnect.host || ''}`}
                   </span>
                 </div>
               </div>
@@ -213,6 +265,22 @@ export function DeeplinkModal() {
                 </div>
               )}
             </div>
+            {pendingConnect.needsKeyInput && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <label htmlFor="deeplink-api-key" className="cm-row-sub">
+                  API Key（链接不携带密钥，请在此填写；仅存入本地加密保险库）
+                </label>
+                <input
+                  id="deeplink-api-key"
+                  type="password"
+                  className="cm-input cm-mono"
+                  placeholder="sk-…"
+                  autoComplete="off"
+                  value={apiKeyInput}
+                  onChange={(e) => setApiKeyInput(e.target.value)}
+                />
+              </div>
+            )}
             {!pendingConnect.trusted && (
               <div className="cm-err-box" style={{ flexDirection: 'column', alignItems: 'flex-start' }}>
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
@@ -235,7 +303,7 @@ export function DeeplinkModal() {
               <div className="cm-row-main">
                 <div className="cm-row-title">
                   <Download size={14} />
-                  <span>ohlao://import-profile 零密钥配置快照</span>
+                  <span>{effectiveScheme}://import-profile 零密钥配置快照</span>
                 </div>
                 <span className="cm-row-sub">导入前会自动生成当前环境快照，支持一键撤销</span>
               </div>

@@ -129,10 +129,15 @@ var (
 		"/api/pet/events": true, "/api/pet/status": true, "/api/pet/mascot-pack": true, "/api/pet/video": true,
 		"/api/bootstrap/prereqs": true, "/api/bootstrap/catalog": true, "/api/bootstrap/jobs": true, "/api/tidy/scan": true,
 		"/api/cost-audit/state": true,
+		"/api/alerts":           true, "/api/usage/summary": true,
+		"/api/doctor/wizard": true, "/api/doctor/report": true,
 	}
 	apiGetOrPostPaths = map[string]bool{
 		"/api/hotkey": true, "/api/skins/diy": true, "/api/profile/export": true,
 		"/api/skins/template/preview-svg": true, "/api/insights/sources": true, "/api/knowledge/vaults": true,
+	}
+	apiGetOrPutPaths = map[string]bool{
+		"/api/alerts/settings": true,
 	}
 	apiQueryTokenPaths = map[string]bool{
 		"/api/events": true, "/api/pet/events": true, "/api/pet/video": true,
@@ -157,6 +162,7 @@ func withSecurity(hostAddr string, next http.Handler) http.Handler {
 		SessionToken:    sessionToken,
 		GetOnlyPaths:    apiGetOnlyPaths,
 		GetOrPostPaths:  apiGetOrPostPaths,
+		GetOrPutPaths:   apiGetOrPutPaths,
 		QueryTokenPaths: apiQueryTokenPaths,
 	}, next)
 }
@@ -334,6 +340,10 @@ func buildMux() *http.ServeMux {
 	mux.HandleFunc("/api/doctor/heal/preview", apiDoctorHealPreview)
 	mux.HandleFunc("/api/doctor/heal/apply", apiDoctorHealApply)
 	mux.HandleFunc("/api/doctor/heal/undo", apiDoctorHealUndo)
+	mux.HandleFunc("/api/doctor/wizard", apiDoctorWizard)
+	mux.HandleFunc("/api/doctor/wizard/fix", apiDoctorWizardFix)
+	mux.HandleFunc("/api/doctor/report", apiDoctorReport)
+	registerAlertsRoutes(mux)
 	mux.HandleFunc("/api/profiles", apiProfiles)
 	mux.HandleFunc("/api/profile/apply", apiProfileApply)
 	mux.HandleFunc("/api/profile/export", apiProfileExport)
@@ -551,7 +561,7 @@ func runMain() {
 	}
 
 	openLog()
-	go func() { _ = registerOhlaoProtocol() }()
+	go func() { _ = registerDeepLinkProtocol() }()
 
 	mux := buildMux()
 
@@ -566,6 +576,8 @@ func runMain() {
 	defer stopPetOverlayProcess()
 	startCostAuditScheduler()
 	defer stopCostAuditScheduler()
+	startAlertsEvaluator()
+	defer stopAlertsEvaluator()
 
 	url := "http://" + addr + "/"
 	go http.Serve(ln, withSecurity(addr, mux))

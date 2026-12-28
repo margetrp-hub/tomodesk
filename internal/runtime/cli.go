@@ -7,7 +7,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"net"
 	"net/http"
 	neturl "net/url"
 	"os"
@@ -187,7 +186,7 @@ func runDoctor() doctorReport {
 		Arch:               runtime.GOARCH,
 		Version:            version,
 		ActiveEndpoint:     ep,
-		ProtocolRegistered: isOhlaoProtocolRegistered(),
+		ProtocolRegistered: isDeepLinkProtocolRegistered(),
 		EnvConflicts:       conflicts,
 		ProxyWarnings:      proxyWarns,
 		Nodes:              nodes,
@@ -254,13 +253,13 @@ type scenarioProfile struct {
 
 var scenarioProfiles = []scenarioProfile{
 	{
-		ID:          "budget",
-		Name:        "省钱特惠",
-		Badge:       "0.045× 优先",
-		Desc:        "优先绑定含「特惠 / 省钱 / 0.045 / 股东 / budget」标签的 KEY，高频辅助与日常编码最省成本",
-		Hint:        "适合高频轻量对话、批量脚本与预算敏感场景",
-		Keywords:    []string{"特惠", "省钱", "0.045", "0.05", "budget", "eco", "股东", "低价"},
-		ModelHints:  map[string]string{"codex": "gpt-6.1-sol"},
+		ID:         "budget",
+		Name:       "省钱特惠",
+		Badge:      "0.045× 优先",
+		Desc:       "优先绑定含「特惠 / 省钱 / 0.045 / 股东 / budget」标签的 KEY，高频辅助与日常编码最省成本",
+		Hint:       "适合高频轻量对话、批量脚本与预算敏感场景",
+		Keywords:   []string{"特惠", "省钱", "0.045", "0.05", "budget", "eco", "股东", "低价"},
+		ModelHints: map[string]string{"codex": "gpt-6.1-sol"},
 	},
 	{
 		ID:          "stable",
@@ -273,13 +272,13 @@ var scenarioProfiles = []scenarioProfile{
 		ModelHints:  map[string]string{"codex": "gpt-6.1-sol"},
 	},
 	{
-		ID:          "fast",
-		Name:        "高优分组",
-		Badge:       "0.12×~0.19× 高优",
-		Desc:        "优先绑定含「Fast / Ultra / ProMax / 高优 / 0.12 / 0.19」标签的 KEY，适合深度重构与长上下文任务",
-		Hint:        "适合复杂工程重构与长上下文推理（按所选分组实际倍率计费）",
-		Keywords:    []string{"ultrafast", "ultra", "promax", "0.19", "fast", "极速", "高优", "0.12", "pro"},
-		ModelHints:  map[string]string{"codex": "gpt-6.3-astra"},
+		ID:         "fast",
+		Name:       "高优分组",
+		Badge:      "0.12×~0.19× 高优",
+		Desc:       "优先绑定含「Fast / Ultra / ProMax / 高优 / 0.12 / 0.19」标签的 KEY，适合深度重构与长上下文任务",
+		Hint:       "适合复杂工程重构与长上下文推理（按所选分组实际倍率计费）",
+		Keywords:   []string{"ultrafast", "ultra", "promax", "0.19", "fast", "极速", "高优", "0.12", "pro"},
+		ModelHints: map[string]string{"codex": "gpt-6.3-astra"},
 	},
 }
 
@@ -467,14 +466,14 @@ func apiProfileApply(w http.ResponseWriter, r *http.Request) {
 // ---------- 3. 单二进制内置 CLI 调度器 ----------
 
 // tryRunCLI 检查命令行参数：
-// - 若为 ohlao://... 深链，返回 (false, uri) 交由 GUI/单实例转发流程处理；
+// - 若为 <scheme>://... 深链（scheme 由 edition 配置），返回 (false, uri) 交由 GUI/单实例转发流程处理；
 // - 若命中子命令（doctor/quota/nodes/keys/connect/profile/claude/codex/gemini/opencode/pi/help/version），直接执行并退出返回 (true, "")。
 func tryRunCLI(args []string) (handled bool, deeplinkURI string) {
 	if len(args) <= 1 {
 		return false, ""
 	}
 	first := strings.TrimSpace(args[1])
-	if strings.HasPrefix(strings.ToLower(first), "ohlao://") {
+	if strings.HasPrefix(strings.ToLower(first), deepLinkScheme+"://") {
 		return false, first
 	}
 	cmd := strings.ToLower(first)
@@ -484,7 +483,7 @@ func tryRunCLI(args []string) (handled bool, deeplinkURI string) {
 	case "doctor", "check", "quota", "balance", "usage", "nodes", "ping", "keys",
 		"connect", "import", "profile", "statusline", "guard", "banner", "notify",
 		"skin", "skins", "install", "bootstrap", "launch", "open", "hello", "hello-test",
-		"tidy", "--preview-serve", "preview-serve",
+		"tidy", "--preview-serve", "preview-serve", "--sidecar-serve", "sidecar-serve",
 		"claude", "codex", "gemini", "opencode", "pi", "openclaw", "droid", "qwen", "codebuddy", "kimi", "aider", "dsh",
 		"version", "-v", "--version", "help", "-h", "--help":
 		isKnownCLI = true
@@ -533,6 +532,8 @@ func tryRunCLI(args []string) (handled bool, deeplinkURI string) {
 		exitCLI(cliTidy(rest))
 	case "--preview-serve", "preview-serve":
 		exitCLI(cliPreviewServe(rest))
+	case "--sidecar-serve", "sidecar-serve":
+		exitCLI(cliSidecarServe(rest))
 	case "claude", "codex", "gemini", "opencode", "pi", "openclaw", "droid", "qwen", "codebuddy", "kimi", "aider", "dsh":
 		exitCLI(cliLaunchIsolatedAgent(cmd, rest))
 	case "version", "-v", "--version":
@@ -546,7 +547,7 @@ func tryRunCLI(args []string) (handled bool, deeplinkURI string) {
 }
 
 func printCLIHelp() {
-	fmt.Printf(`OHLAO 助手 CLI (` + version + `) — 多端统一直连中转站与诊断工具
+	help := fmt.Sprintf(`OHLAO 助手 CLI (`+version+`) — 多端统一直连中转站与诊断工具
 
 用法:
   ohlao                          启动图形界面与系统托盘快捷面板
@@ -557,6 +558,7 @@ func printCLIHelp() {
   ohlao hello [--model 模型] [--json]
                                  发送测试消息检查当前 OHLAO 线路与 KEY 连通性
   ohlao tidy [--apply] [--json]  盘点统一工作目录与多软件配置状态，或一键对齐默认密钥并清理安装包缓存
+  ohlao --sidecar-serve          正式 sidecar 模式（桌面壳守护：stdout 报 URL、stdin EOF 自退、日志落数据目录）
   ohlao doctor [--fix] [--dry-run] [--json|--markdown]
                                  全面诊断 %d 端环境冲突、代理、节点 RTT，或修复常见配置故障
   ohlao quota [--key 名称] [--json]  查询已保存 KEY 的实时余额、套餐与到期信息
@@ -569,14 +571,15 @@ func printCLIHelp() {
                                  按模块勾选或成套同步主题/桌面背景/启动动画/光标字体，或一键无损还原
   ohlao nodes [--json]           实时测速全部 OHLAO 官方节点（ohlaoai.com）
   ohlao keys                     列出本地加密凭证池中已保存的 KEY（脱敏）
-  ohlao connect <ohlao://...> [-y]   在终端确认并导入 ohlao://connect 连接链接
+  ohlao connect <SCHEME://...> [-y]   在终端确认并预填 SCHEME://connect 连接链接（链接不带 Key，Key 取自保险库或终端填写）
   ohlao profile <budget|stable|fast> 切换省钱 / 稳定 / 高优分组预设并同步已安装客户端
   ohlao profile export [--out 文件] [--uri]
                                  导出无密钥开发环境配置模板 (.ohlao-profile.json) 或深链
-  ohlao profile import <文件|URL|ohlao://...> [--dry-run] [-y]
+  ohlao profile import <文件|URL|SCHEME://...> [--dry-run] [-y]
                                  预览或导入无密钥开发环境配置模板（自动创建本地配置备份）
   ohlao <claude|codex|gemini|opencode|openclaw|droid|qwen|codebuddy|kimi|aider|dsh|pi> [--key 名称|ID] [--model 模型] [-- 参数...]
                                  会话级环境变量隔离启动指定 Agent，不污染全局配置文件\n`, len(platformRegistry))
+	fmt.Print(strings.ReplaceAll(help, "SCHEME", deepLinkScheme))
 }
 
 func hasFlag(args []string, flag string) bool {
@@ -616,7 +619,7 @@ func cliDoctor(args []string) int {
 	}
 
 	fmt.Printf("OHLAO Doctor v%s (%s/%s) — 健康分: %d/100\n", rep.Version, rep.OS, rep.Arch, rep.Score)
-	fmt.Printf("当前节点: %s | ohlao:// 协议: %v\n", rep.ActiveEndpoint, rep.ProtocolRegistered)
+	fmt.Printf("当前节点: %s | %s:// 协议: %v\n", rep.ActiveEndpoint, deepLinkScheme, rep.ProtocolRegistered)
 	fmt.Println("\n[1] 环境变量冲突检查")
 	if len(rep.EnvConflicts) == 0 {
 		fmt.Println("  OK  未发现会覆盖配置文件的环境变量冲突")
@@ -719,7 +722,7 @@ func cliQuota(args []string) int {
 	}
 	fmt.Printf("OHLAO 实时额度查询（节点: %s）\n", ep)
 	if len(rows) == 0 {
-		fmt.Println("  暂无匹配的 KEY。可通过桌面端或 `ohlao connect ohlao://...` 导入。")
+		fmt.Printf("  暂无匹配的 KEY。可通过桌面端添加，或用 `%s connect %s://connect?...` 预填后填写。\n", cliBinaryName, deepLinkScheme)
 		return 1
 	}
 	for _, r := range rows {
@@ -799,8 +802,27 @@ func cliConnect(args []string) int {
 		fmt.Fprintf(os.Stderr, "错误: %v\n", err)
 		return 1
 	}
-	fmt.Printf("准备导入 OHLAO 连接:\n  标签: %s\n  KEY : %s\n  节点: %s (%s)\n  目标: %s\n",
-		p.Label, p.KeyMask, p.Endpoint, p.TrustNote, firstNonEmpty(strings.Join(p.Apps, ", "), "仅保存至凭证池"))
+	keyDesc := p.KeyMask + "（取自本地保险库）"
+	if p.NeedsKeyInput {
+		keyDesc = "保险库无匹配凭证，确认时需手动填写（链接本身不带 Key）"
+	}
+	fmt.Printf("准备确认连接预填:\n  标签: %s\n  KEY : %s\n  节点: %s (%s)\n  目标: %s\n",
+		p.Label, keyDesc, p.Endpoint, p.TrustNote, firstNonEmpty(strings.Join(p.Apps, ", "), "仅保存至凭证池"))
+	if p.NeedsKeyInput {
+		if yes {
+			fmt.Fprintln(os.Stderr, "错误: 保险库无匹配 KEY 且 -y 模式无法填写；请先在桌面端添加 KEY，或去掉 -y 在终端填写。")
+			return 1
+		}
+		fmt.Print("请输入 API Key（仅本次确认使用，确认后存入加密保险库）: ")
+		line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+		entered := strings.TrimSpace(line)
+		if err := deeplinkValidateUserKey(entered); err != nil {
+			fmt.Fprintf(os.Stderr, "错误: %v\n", err)
+			return 1
+		}
+		p.Key = entered
+		p.NeedsKeyInput = false
+	}
 	if !yes {
 		fmt.Print("确认导入？[y/N]: ")
 		line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
@@ -873,7 +895,7 @@ func cliProfile(args []string) int {
 				fmt.Fprintf(os.Stderr, "序列化失败: %v\n", cerr)
 				return 1
 			}
-			fmt.Println("ohlao://import-profile?data=" + base64.RawURLEncoding.EncodeToString(compactJSON))
+			fmt.Println(buildDeepLinkURI("import-profile", neturl.Values{"data": {base64.RawURLEncoding.EncodeToString(compactJSON)}}))
 			return 0
 		}
 		if outPath != "" {
@@ -907,12 +929,12 @@ func cliProfile(args []string) int {
 			}
 		}
 		if src == "" {
-			fmt.Fprintln(os.Stderr, "用法: ohlao profile import <文件路径 | https://craft.ohlaoai.com/... | ohlao://import-profile?...> [--dry-run] [-y]")
+			fmt.Fprintf(os.Stderr, "用法: %s profile import <文件路径 | https://... | %s://import-profile?...> [--dry-run] [-y]\n", cliBinaryName, deepLinkScheme)
 			return 1
 		}
 		var reqBytes []byte
 		lsrc := strings.ToLower(src)
-		if strings.HasPrefix(lsrc, "ohlao://") {
+		if strings.HasPrefix(lsrc, deepLinkScheme+"://") {
 			reqBytes, _ = json.Marshal(map[string]any{"uri": src, "dryRun": dryRun})
 		} else if strings.HasPrefix(lsrc, "https://") || strings.HasPrefix(lsrc, "http://") {
 			reqBytes, _ = json.Marshal(map[string]any{"url": src, "dryRun": dryRun})
@@ -1161,24 +1183,6 @@ func cliLaunchIsolatedAgent(agent string, args []string) int {
 		fmt.Fprintf(os.Stderr, "启动失败: %v\n", err)
 		return 1
 	}
-	return 0
-}
-
-func cliPreviewServe(_ []string) int {
-	_ = os.Setenv("AG_NO_KILL", "1")
-	RegisterBootstrapPlatformHooks(ConfigureSinglePlatformDefault, DetectPlatformExecutable)
-	loadSettings()
-	mux := buildMux()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "listen failed: %v\n", err)
-		return 1
-	}
-	defer ln.Close()
-	defer stopInsightsWorker()
-	addr := ln.Addr().String()
-	fmt.Printf("OHLAO_PREVIEW_URL=http://%s/\n", addr)
-	_ = http.Serve(ln, withSecurity(addr, mux))
 	return 0
 }
 

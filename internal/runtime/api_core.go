@@ -82,7 +82,7 @@ func apiState(w http.ResponseWriter, r *http.Request) {
 		"auto":                 c.InstallDir == "",
 		"version":              version,
 		"os":                   runtime.GOOS,
-		"protocolRegistered":   isOhlaoProtocolRegistered(),
+		"protocolRegistered":   isDeepLinkProtocolRegistered(),
 		"pendingConnect":       getPendingConnect(),
 		"pendingProfileImport": getPendingProfileImportURI(),
 		"keys":                 list,

@@ -19,6 +19,7 @@ func init() {
 	EditionID:               func() string { return editionID },
 	WindowTitle:             func() string { return windowTitle },
 	CLIBinaryName:           func() string { return cliBinaryName },
+	DeepLinkScheme:          func() string { return deepLinkScheme },
 	ShortcutName:            func() string { return shortcutName },
 	DefaultEndpoint:         func() string { return defaultEndpoint },
 	DefaultRegisterURL:      func() string { return defaultRegisterURL },

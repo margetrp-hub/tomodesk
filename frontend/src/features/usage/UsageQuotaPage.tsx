@@ -1,8 +1,9 @@
 import React from 'react';
-import { BarChart3, Gauge, ShieldCheck } from 'lucide-react';
+import { BarChart3, Gauge, LayoutGrid, ShieldCheck } from 'lucide-react';
 import { QuotaBoardPage } from './QuotaBoardPage';
 import { InsightsPage } from './InsightsPage';
 import { CostReconciliationPanel } from '@/features/costaudit';
+import { UsageSummaryPanel } from './UsageSummaryPanel';
 import { useApp } from '@/store/AppContext';
 import './UsageQuotaPage.css';
 
@@ -15,6 +16,16 @@ export function UsageQuotaPage() {
         <div className="uq-subbar-left">
           <h2 className="uq-title">用量与额度</h2>
           <div className="uq-tabs" role="tablist" aria-label="用量与额度视图切换">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={usageSubTab === 'summary'}
+              className={`uq-tab${usageSubTab === 'summary' ? ' active' : ''}`}
+              onClick={() => setUsageSubTab('summary')}
+            >
+              <LayoutGrid size={14} strokeWidth={1.9} />
+              <span>19 端总览</span>
+            </button>
             <button
               type="button"
               role="tab"
@@ -50,6 +61,7 @@ export function UsageQuotaPage() {
       </div>
 
       <div className="uq-body">
+        {usageSubTab === 'summary' && <UsageSummaryPanel />}
         {usageSubTab === 'quota' && <QuotaBoardPage embedded />}
         {usageSubTab === 'insights' && <InsightsPage />}
         {usageSubTab === 'audit' && <CostReconciliationPanel />}

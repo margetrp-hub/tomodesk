@@ -32,8 +32,8 @@ func hideWindowToTray() {
 	}
 }
 
-// registerOhlaoProtocol 在当前用户注册表 HKCU\Software\Classes\ohlao 下注册自定义协议（纯 Win32 API，无需管理员权限）。
-func registerOhlaoProtocol() error {
+// registerDeepLinkProtocol 在当前用户注册表 HKCU\Software\Classes\<scheme> 下注册 edition 配置的深链协议（纯 Win32 API，无需管理员权限）。
+func registerDeepLinkProtocol() error {
 	exe, err := os.Executable()
 	if err != nil || strings.TrimSpace(exe) == "" {
 		return fmt.Errorf("无法获取当前程序路径")
@@ -45,23 +45,23 @@ func registerOhlaoProtocol() error {
 	exe = resolveProtocolTargetExe(exe)
 	cmdVal := fmt.Sprintf(`"%s" "%%1"`, exe)
 
-	if err := winRegSetHKCUString(`Software\Classes\ohlao`, "", "URL:OHLAO Assistant Protocol", false); err != nil {
-		return fmt.Errorf("注册 ohlao:// 协议失败: %w", err)
+	if err := winRegSetHKCUString(`Software\Classes\`+deepLinkScheme, "", "URL:"+appName+" Protocol", false); err != nil {
+		return fmt.Errorf("注册 %s:// 协议失败: %w", deepLinkScheme, err)
 	}
-	if err := winRegSetHKCUString(`Software\Classes\ohlao`, "URL Protocol", "", false); err != nil {
-		return fmt.Errorf("注册 ohlao:// 协议标记失败: %w", err)
+	if err := winRegSetHKCUString(`Software\Classes\`+deepLinkScheme, "URL Protocol", "", false); err != nil {
+		return fmt.Errorf("注册 %s:// 协议标记失败: %w", deepLinkScheme, err)
 	}
-	if err := winRegSetHKCUString(`Software\Classes\ohlao\DefaultIcon`, "", fmt.Sprintf(`"%s",0`, exe), false); err != nil {
-		return fmt.Errorf("注册 ohlao:// 图标失败: %w", err)
+	if err := winRegSetHKCUString(`Software\Classes\`+deepLinkScheme+`\DefaultIcon`, "", fmt.Sprintf(`"%s",0`, exe), false); err != nil {
+		return fmt.Errorf("注册 %s:// 图标失败: %w", deepLinkScheme, err)
 	}
-	if err := winRegSetHKCUString(`Software\Classes\ohlao\shell\open\command`, "", cmdVal, false); err != nil {
-		return fmt.Errorf("注册 ohlao:// 启动命令失败: %w", err)
+	if err := winRegSetHKCUString(`Software\Classes\`+deepLinkScheme+`\shell\open\command`, "", cmdVal, false); err != nil {
+		return fmt.Errorf("注册 %s:// 启动命令失败: %w", deepLinkScheme, err)
 	}
 	return nil
 }
 
-func isOhlaoProtocolRegistered() bool {
-	val, ok := winRegQueryHKCUString(`Software\Classes\ohlao\shell\open\command`, "")
+func isDeepLinkProtocolRegistered() bool {
+	val, ok := winRegQueryHKCUString(`Software\Classes\`+deepLinkScheme+`\shell\open\command`, "")
 	return ok && strings.Contains(strings.ToLower(val), "%1")
 }
 

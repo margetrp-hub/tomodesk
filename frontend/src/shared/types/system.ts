@@ -15,6 +15,7 @@ export interface BrandMeta {
   appName?: string;
   displayName?: string;
   cliName?: string;
+  deepLinkScheme?: string;
   homeUrl?: string;
   workshopUrl?: string;
   defaultWorkshop?: string;

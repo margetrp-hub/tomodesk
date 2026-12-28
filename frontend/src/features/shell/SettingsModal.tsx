@@ -39,6 +39,7 @@ import type {
   CockpitOverview,
   CockpitSnapshot,
 } from '@/shared/types';
+import { DoctorWizardPanel } from './DoctorWizardPanel';
 import '@/shared/styles/ModalsCommon.css';
 
 type SettingsSectionId = 'appearance' | 'providers' | 'maintenance';
@@ -185,6 +186,7 @@ export function SettingsModal() {
   } = useApp();
 
   const [section, setSection] = useState<SettingsSectionId>('appearance');
+  const deepLinkScheme = state?.brand?.deepLinkScheme || 'tomodesk';
 
   // Providers & Nodes
   const [newSiteUrl, setNewSiteUrl] = useState('');
@@ -782,7 +784,7 @@ export function SettingsModal() {
     if (!raw) return;
     setProfileBusy(true);
     try {
-      const payload = raw.startsWith('ohlao://')
+      const payload = /^[a-z][a-z0-9+.-]*:\/\//i.test(raw) && !raw.startsWith('https://')
         ? { uri: raw }
         : raw.startsWith('https://')
           ? { url: raw }
@@ -828,7 +830,7 @@ export function SettingsModal() {
         return;
       }
       await refreshState();
-      pushToast({ text: '已注册 ohlao:// 快捷连接协议', tone: 'ok' });
+      pushToast({ text: `已注册 ${deepLinkScheme}:// 快捷连接协议`, tone: 'ok' });
     } catch (err) {
       pushToast({ text: `注册协议失败：${err instanceof Error ? err.message : String(err)}`, tone: 'err' });
     } finally {
@@ -1359,6 +1361,8 @@ export function SettingsModal() {
                   </div>
                 </div>
 
+                <DoctorWizardPanel />
+
                 <div className="cm-section">
                   <div className="cm-section-head">
                     <span className="cm-section-title">多工作目录与全端缓存整理</span>
@@ -1578,7 +1582,7 @@ export function SettingsModal() {
                     <input
                       type="text"
                       className="cm-input cm-mono"
-                      placeholder="粘贴 ohlao://import-profile 链接或零密钥 JSON 配置导入"
+                      placeholder={`粘贴 ${deepLinkScheme}://import-profile 链接或零密钥 JSON 配置导入`}
                       value={profileInput}
                       onChange={(e) => setProfileInput(e.target.value)}
                     />
@@ -1615,7 +1619,7 @@ export function SettingsModal() {
                           loading={protocolBusy}
                           onClick={() => void handleRegisterProtocol()}
                         >
-                          注册 ohlao://
+                          注册 {deepLinkScheme}://
                         </UiButton>
                         <UiButton
                           variant="outline"
