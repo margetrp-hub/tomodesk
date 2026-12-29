@@ -253,12 +253,6 @@ export function ClientZoneRulesPanel({ platform }: { platform: PlatformInfo }) {
           <span className="wb-mono">{ruleData?.path || `${platform.name} 规则文件`}</span>
         </div>
         <div style={{ display: 'inline-flex', gap: 6 }}>
-          <UiButton variant="ghost" size="sm" onClick={() => openMemorySection('vault')}>
-            持久记忆库
-          </UiButton>
-          <UiButton variant="ghost" size="sm" onClick={() => openPluginSection('guard')}>
-            跨端规则模板
-          </UiButton>
           {ruleData?.path && (
             <UiButton
               variant="outline"

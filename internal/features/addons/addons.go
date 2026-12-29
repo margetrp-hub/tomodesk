@@ -1154,40 +1154,77 @@ func builtinSkillNameSet() map[string]bool {
 
 func CollectCustomSkillsState() []customSkillInfo {
 	builtin := builtinSkillNameSet()
-	root := SkillsRootDir()
-	entries, err := os.ReadDir(root)
-	if err != nil {
-		return []customSkillInfo{}
+	type scanRoot struct {
+		label string
+		dir   string
 	}
-	out := make([]customSkillInfo, 0)
-	for _, ent := range entries {
-		if !ent.IsDir() {
+	roots := []scanRoot{
+		{label: "Antigravity", dir: SkillsRootDir()},
+	}
+	for _, m := range sharedSkillMirrorTargets() {
+		roots = append(roots, scanRoot{label: m.label, dir: m.dir})
+	}
+	if codexSkills := filepath.Join(clientpaths.CodexHomeDir(), "skills"); codexSkills != "" {
+		roots = append(roots, scanRoot{label: "Codex", dir: codexSkills})
+	}
+	if home := clientpaths.HomeDir(); home != "" {
+		roots = append(roots, scanRoot{label: "共享技能", dir: filepath.Join(home, ".agents", "skills")})
+	}
+
+	seen := map[string]*customSkillInfo{}
+	seenClients := map[string]map[string]bool{}
+	seenRoots := map[string]bool{}
+	for _, sr := range roots {
+		cleanDir := filepath.Clean(strings.TrimSpace(sr.dir))
+		if cleanDir == "" || cleanDir == "." || seenRoots[strings.ToLower(cleanDir)] {
 			continue
 		}
-		dirName := ent.Name()
-		if builtin[strings.ToLower(dirName)] || !customSkillDirNameRe.MatchString(dirName) {
+		seenRoots[strings.ToLower(cleanDir)] = true
+		entries, err := os.ReadDir(cleanDir)
+		if err != nil {
 			continue
 		}
-		skillPath := filepath.Join(root, dirName, "SKILL.md")
-		raw, rerr := os.ReadFile(skillPath)
-		if rerr != nil || len(raw) == 0 {
-			continue
-		}
-		_, title, desc := parseSkillMarkdownMeta(raw, dirName)
-		srcURL := strings.TrimSpace(fsutil.ReadFileString(filepath.Join(root, dirName, ".ohlao-source")))
-		synced := []string{"Antigravity"}
-		for _, m := range sharedSkillMirrorTargets() {
-			if fsutil.Exists(filepath.Join(m.dir, dirName, "SKILL.md")) {
-				synced = append(synced, m.label)
+		for _, ent := range entries {
+			dirName := ent.Name()
+			if strings.HasPrefix(dirName, ".") || builtin[strings.ToLower(dirName)] || !customSkillDirNameRe.MatchString(dirName) {
+				continue
 			}
+			fullDir := filepath.Join(cleanDir, dirName)
+			// Follow symlinks/junctions on Windows so linked skills are detected accurately
+			st, serr := os.Stat(fullDir)
+			if serr != nil || !st.IsDir() {
+				continue
+			}
+			skillPath := filepath.Join(fullDir, "SKILL.md")
+			raw, rerr := os.ReadFile(skillPath)
+			if rerr != nil || len(raw) == 0 {
+				continue
+			}
+			key := strings.ToLower(dirName)
+			if item, ok := seen[key]; ok {
+				if !seenClients[key][sr.label] {
+					seenClients[key][sr.label] = true
+					item.SyncedClients = append(item.SyncedClients, sr.label)
+				}
+				continue
+			}
+			_, title, desc := parseSkillMarkdownMeta(raw, dirName)
+			srcURL := strings.TrimSpace(fsutil.ReadFileString(filepath.Join(fullDir, ".ohlao-source")))
+			item := &customSkillInfo{
+				Name:          dirName,
+				Title:         title,
+				Desc:          desc,
+				SourceURL:     srcURL,
+				SyncedClients: []string{sr.label},
+			}
+			seen[key] = item
+			seenClients[key] = map[string]bool{sr.label: true}
 		}
-		out = append(out, customSkillInfo{
-			Name:          dirName,
-			Title:         title,
-			Desc:          desc,
-			SourceURL:     srcURL,
-			SyncedClients: synced,
-		})
+	}
+
+	out := make([]customSkillInfo, 0, len(seen))
+	for _, it := range seen {
+		out = append(out, *it)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out

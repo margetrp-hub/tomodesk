@@ -418,26 +418,6 @@ export function MemoryVaultPanel() {
   return (
     <div className="mem-vault-wrap">
       <div className="mem-vault-bar">
-        <div className="mem-vault-cats" role="tablist" aria-label="按分类筛选持久记忆">
-          {CATEGORIES.map((c) => {
-            const cnt = c.id === 'all' ? items.length : items.filter((x) => x.category === c.id).length;
-            const active = catFilter === c.id;
-            return (
-              <button
-                key={c.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                className={`mem-preset-pill${active ? ' active' : ''}`}
-                onClick={() => setCatFilter(c.id)}
-              >
-                <span>{c.label}</span>
-                <span className="mem-preset-tag">{cnt}</span>
-              </button>
-            );
-          })}
-        </div>
-
         <div className="mem-vault-acts">
           <div className="mem-vault-search">
             <Search size={13} className="mem-vault-search-ico" />
@@ -450,6 +430,25 @@ export function MemoryVaultPanel() {
               aria-label="搜索持久记忆"
             />
           </div>
+
+          <select
+            className="wb-cat-select"
+            aria-label="按分类筛选持久记忆"
+            value={catFilter}
+            onChange={(e) => setCatFilter(e.target.value)}
+          >
+            {CATEGORIES.map((c) => {
+              const cnt = c.id === 'all' ? items.length : items.filter((x) => x.category === c.id).length;
+              return (
+                <option key={c.id} value={c.id}>
+                  分类：{c.label} ({cnt})
+                </option>
+              );
+            })}
+          </select>
+        </div>
+
+        <div className="mem-vault-acts">
 
           <UiButton variant="outline" size="sm" loading={distilling} onClick={() => void handleDistill()}>
             {!distilling && <Download size={13} />}

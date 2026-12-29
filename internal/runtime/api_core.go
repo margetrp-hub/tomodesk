@@ -541,6 +541,27 @@ var allowedOpenHTTPSHosts = map[string]bool{
 	"git-scm.com":                          true,
 	"apps.apple.com":                       true,
 	"play.google.com":                      true,
+	"gitlab.com":                           true,
+	"npmjs.com":                            true,
+	"www.npmjs.com":                        true,
+	"pypi.org":                             true,
+	"modelcontextprotocol.io":              true,
+	"registry.modelcontextprotocol.io":     true,
+	"smithery.ai":                          true,
+	"skills.sh":                            true,
+	"cloudflare.com":                       true,
+	"developers.cloudflare.com":            true,
+	"supabase.com":                         true,
+	"vercel.com":                           true,
+	"notion.so":                            true,
+	"www.notion.so":                        true,
+	"figma.com":                            true,
+	"www.figma.com":                        true,
+	"linear.app":                           true,
+	"docker.com":                           true,
+	"hub.docker.com":                       true,
+	"playwright.dev":                       true,
+	"context7.com":                         true,
 }
 
 func isAllowedOpenHTTPSHost(host string) bool {
@@ -556,7 +577,9 @@ func isAllowedOpenHTTPSHost(host string) bool {
 		".claude.ai", ".claude.com", ".anthropic.com",
 		".openai.com", ".opencode.ai", ".antigravity.google",
 		".cursor.com", ".cherry-ai.com", ".chatboxai.app",
-		".github.com", ".githubusercontent.com",
+		".github.com", ".githubusercontent.com", ".gitlab.com",
+		".modelcontextprotocol.io", ".npmjs.com", ".cloudflare.com",
+		".supabase.com", ".vercel.com", ".notion.so", ".figma.com",
 		".opencat.app", ".usemagpie.ai",
 	} {
 		if strings.HasSuffix(h, suf) {
@@ -823,12 +846,19 @@ func validateOpenTarget(raw string) (string, bool) {
 
 func apiOpen(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		U string `json:"u"`
+		U   string `json:"u"`
+		URL string `json:"url"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&body)
-	raw := body.U
+	raw := strings.TrimSpace(body.U)
 	if raw == "" {
-		raw = r.URL.Query().Get("u")
+		raw = strings.TrimSpace(body.URL)
+	}
+	if raw == "" {
+		raw = strings.TrimSpace(r.URL.Query().Get("u"))
+	}
+	if raw == "" {
+		raw = strings.TrimSpace(r.URL.Query().Get("url"))
 	}
 	target, ok := validateOpenTarget(raw)
 	if !ok {

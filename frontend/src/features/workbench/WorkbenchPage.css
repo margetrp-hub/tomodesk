@@ -360,6 +360,81 @@
   color: var(--ui-muted);
 }
 
+.wb-cat-select {
+  height: 32px;
+  padding: 0 26px 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  outline: none;
+  flex-shrink: 0;
+  transition: border-color 140ms ease;
+}
+
+.wb-cat-select:focus {
+  border-color: var(--ui-accent);
+}
+
+.wb-add-menu-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.wb-add-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 196px;
+  padding: 5px;
+  border-radius: 10px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-surface);
+  box-shadow: var(--ui-shadow-md);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 40;
+}
+
+.wb-add-menu-item {
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ui-text);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  text-align: left;
+  white-space: nowrap;
+  transition: background-color 120ms ease;
+}
+
+.wb-add-menu-item:hover:not(:disabled) {
+  background: var(--ui-soft);
+}
+
+.wb-add-menu-item:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.wb-add-menu-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--ui-border);
+}
+
 .wb-quiet-foot {
   display: flex;
   align-items: center;

@@ -253,10 +253,11 @@ export function syncWindowTheme(mode: 'light' | 'dark', bgHex: string, borderHex
 }
 
 export function openExternalUrl(url: string): void {
-  if (!url) return;
-  void apiPost('/api/open', { url }).catch(() => {
+  const clean = String(url ?? '').trim();
+  if (!clean) return;
+  void apiPost('/api/open', { u: clean, url: clean }).catch(() => {
     try {
-      window.open(url, '_blank', 'noopener,noreferrer');
+      window.open(clean, '_blank', 'noopener,noreferrer');
     } catch {
       // ignore
     }

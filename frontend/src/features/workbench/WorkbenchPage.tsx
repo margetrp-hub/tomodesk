@@ -1,30 +1,34 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
+  Check,
+  ChevronDown,
   Cloud,
   Download,
   ExternalLink,
   FolderOpen,
+  KeyRound,
   LayoutGrid,
   List,
   Play,
   Plus,
   RefreshCw,
   Search,
+  UserCheck,
   Wrench,
   Zap,
 } from 'lucide-react';
 import { UiButton, UiEmptyState } from '@ai-design-system/react/core';
 import { PlatformLogo } from '@/shared/ui/PlatformLogo';
 import {
+  formatPlatformName,
   formatTimeShort,
+  OfficialAccountCard,
   ProviderKeyCard,
   resolveProtocolLabel,
   type ProviderBalanceEntry,
 } from '@/shared/ui/AccountCards';
-import { QuotaBoardPage } from '@/features/usage';
 import {
-  ClientZoneCustomizePanel,
   ClientZoneMcpPanel,
   ClientZoneRulesPanel,
 } from './zone/ClientZonePanels';
@@ -37,6 +41,7 @@ import type {
   CostAuditStateResponse,
   IQMonitorEntry,
   KeyEntry,
+  OfficialAccount,
   PlatformInfo,
 } from '@/shared/types';
 import './zone/ClientZone.css';
@@ -101,20 +106,21 @@ export function WorkbenchPage() {
     platformOrder,
     refreshState,
     openCcsKeyModal,
+    openOfficialModal,
     openCostAuditModal,
     costAuditModal,
     openCloudAccountModal,
     setInstallAppsOpen,
-    openUsageTab,
     pushToast,
     appendLog,
   } = useApp();
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [zoneTab, setZoneTab] = useState<'official' | 'keys' | 'mcp' | 'rules' | 'customize'>('keys');
+  const [zoneTab, setZoneTab] = useState<'keys' | 'mcp' | 'rules'>('keys');
+  const [credTypeFilter, setCredTypeFilter] = useState<'all' | 'official' | 'keys' | 'all_groups'>('all');
   const [providerLayout, setProviderLayout] = useState<'grid' | 'list'>('grid');
   const [protoFilter, setProtoFilter] = useState<string>('all');
-  const [showAllGroups, setShowAllGroups] = useState(false);
+  const [addMenuOpen, setAddMenuOpen] = useState(false);
   const [busyId, setBusyId] = useState<string>('');
   const [testing, setTesting] = useState(false);
   const [syncingAll, setSyncingAll] = useState(false);
@@ -123,6 +129,29 @@ export function WorkbenchPage() {
   const [auditMap, setAuditMap] = useState<Record<string, AuditReport>>({});
   const [monitorMap, setMonitorMap] = useState<Record<string, IQMonitorEntry>>({});
   const [hiddenKeyIds, setHiddenKeyIds] = useState<Set<string>>(() => new Set());
+  const [hiddenOfficialIds, setHiddenOfficialIds] = useState<Set<string>>(() => new Set());
+  const [editingOfficialId, setEditingOfficialId] = useState<string>('');
+  const [editingOfficialLabel, setEditingOfficialLabel] = useState<string>('');
+  const addMenuRef = useRef<HTMLDivElement | null>(null);
+  const pendingOfficialDeletesRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+
+  useEffect(() => {
+    if (!addMenuOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (addMenuRef.current && !addMenuRef.current.contains(e.target as Node)) {
+        setAddMenuOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setAddMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [addMenuOpen]);
 
   useEffect(() => {
     if (costAuditModal.open) return;
@@ -208,27 +237,54 @@ export function WorkbenchPage() {
     [activePlat?.id],
   );
 
-  const officialCountForPlat = useMemo(() => {
-    if (!activePlat || !OFFICIAL_MULTI_PLATFORMS.has(activePlat.id)) return 0;
-    return (state?.officialAccounts ?? []).filter((a) => a.platform === activePlat.id).length;
-  }, [activePlat, state?.officialAccounts]);
+  const showAllGroups = credTypeFilter === 'all_groups';
+
+  const officialAccountsForPlat = useMemo(() => {
+    if (!activePlat || !OFFICIAL_MULTI_PLATFORMS.has(activePlat.id)) return [] as OfficialAccount[];
+    const q = searchQuery.trim().toLowerCase();
+    const activeMap = state?.activeOfficialAccounts ?? {};
+    return (state?.officialAccounts ?? [])
+      .filter((a) => a.platform === activePlat.id && !hiddenOfficialIds.has(a.id))
+      .filter((a) => {
+        if (!q) return true;
+        return `${a.email ?? ''} ${a.label ?? ''} ${a.plan ?? ''}`.toLowerCase().includes(q);
+      })
+      .sort((a, b) => {
+        const aAct = activeMap[a.platform] === a.id || Boolean(a.active);
+        const bAct = activeMap[b.platform] === b.id || Boolean(b.active);
+        return aAct === bAct ? 0 : aAct ? -1 : 1;
+      });
+  }, [activePlat, state?.officialAccounts, state?.activeOfficialAccounts, hiddenOfficialIds, searchQuery]);
+
+  const uncapturedLiveForPlat = useMemo(() => {
+    if (!activePlat || !OFFICIAL_MULTI_PLATFORMS.has(activePlat.id)) return null;
+    const lv = state?.officialLive?.[activePlat.id];
+    if (!lv || !(lv.loggedIn || lv.email || lv.accountUid)) return null;
+    const saved =
+      Boolean(lv.captured) ||
+      (state?.officialAccounts ?? []).some(
+        (a) =>
+          a.platform === activePlat.id &&
+          ((lv.accountUid && a.accountUid && a.accountUid === lv.accountUid) ||
+            (lv.email && a.email && a.email.toLowerCase() === lv.email.toLowerCase())),
+      );
+    return saved ? null : lv;
+  }, [activePlat, state?.officialLive, state?.officialAccounts]);
+
+  const isOfficialAccActive = (acc: OfficialAccount): boolean => {
+    if (!activePlat || activePlat.mode !== 'official') return false;
+    const activeId = state?.activeOfficialAccounts?.[acc.platform] || activePlat.activeOfficialAccountId || '';
+    return activeId ? activeId === acc.id : Boolean(acc.active);
+  };
 
   const zoneTabItems = useMemo(() => {
-    const pid = activePlat?.id ?? '';
-    const hasOfficialTab = OFFICIAL_MULTI_PLATFORMS.has(pid);
-    const tabs: Array<{ id: 'official' | 'keys' | 'mcp' | 'rules' | 'customize'; label: string }> = [];
-    if (hasOfficialTab) {
-      tabs.push({
-        id: 'official',
-        label: officialCountForPlat > 0 ? `官方账号 (${officialCountForPlat})` : '官方账号',
-      });
-    }
-    tabs.push({ id: 'keys', label: hasOfficialTab ? '模型供应商' : '账号与凭证' });
+    const tabs: Array<{ id: 'keys' | 'mcp' | 'rules'; label: string }> = [
+      { id: 'keys', label: '账号与凭证' },
+    ];
     if (activeCaps.hasPluginsTab) tabs.push({ id: 'mcp', label: 'MCP 扩展' });
     if (activeCaps.hasMemoryTab) tabs.push({ id: 'rules', label: '规则与护栏' });
-    if (activeCaps.hasCustomizeTab) tabs.push({ id: 'customize', label: '装扮与宠物' });
     return tabs;
-  }, [activePlat?.id, activeCaps, officialCountForPlat]);
+  }, [activeCaps]);
 
   const lastPlatIdRef = useRef<string>('');
   useEffect(() => {
@@ -236,17 +292,14 @@ export function WorkbenchPage() {
     if (pid && pid !== lastPlatIdRef.current) {
       lastPlatIdRef.current = pid;
       setProtoFilter('all');
-      if (OFFICIAL_MULTI_PLATFORMS.has(pid) && activePlat?.mode === 'official') {
-        setZoneTab('official');
-      } else {
-        setZoneTab('keys');
-      }
+      setCredTypeFilter('all');
+      setZoneTab('keys');
       return;
     }
     if (!zoneTabItems.some((t) => t.id === zoneTab)) {
       setZoneTab('keys');
     }
-  }, [activePlat?.id, activePlat?.mode, zoneTabItems, zoneTab]);
+  }, [activePlat?.id, zoneTabItems, zoneTab]);
 
   const handleConfigDirAction = async (plat: PlatformInfo, action: 'pick' | 'reset') => {
     setBusyId(`cfgdir:${plat.id}:${action}`);
@@ -387,35 +440,159 @@ export function WorkbenchPage() {
     }
   };
 
-  const handleBatchCheckBalances = async (list: Array<{ k: KeyEntry }>) => {
-    if (batchCheckingBal || list.length === 0) return;
+  const handleBatchRefreshAll = async (plat: PlatformInfo, list: Array<{ k: KeyEntry }>) => {
+    if (batchCheckingBal) return;
     setBatchCheckingBal(true);
     try {
-      await Promise.all(
-        list.slice(0, 12).map(async ({ k }) => {
-          try {
-            const b = await apiGet<BillingResponse>(`/api/billing?keyId=${encodeURIComponent(k.id)}`);
-            const txt = b.ok ? `${b.primary || '可用'}${b.detail ? ` · ${b.detail}` : ''}` : b.error || '查询失败';
-            setBillingMap((prev) => ({
-              ...prev,
-              [k.id]: { ok: Boolean(b.ok), needsTopup: b.needsTopup, text: txt, checkedAt: formatTimeShort() },
-            }));
-          } catch (err) {
-            setBillingMap((prev) => ({
-              ...prev,
-              [k.id]: {
-                ok: false,
-                text: err instanceof Error ? err.message : '查询失败',
-                checkedAt: formatTimeShort(),
-              },
-            }));
-          }
-        }),
-      );
-      pushToast({ text: `已刷新 ${Math.min(list.length, 12)} 个供应商实时余额`, tone: 'ok' });
+      const tasks: Promise<unknown>[] = [];
+      if (OFFICIAL_MULTI_PLATFORMS.has(plat.id) && officialAccountsForPlat.length > 0) {
+        tasks.push(
+          apiPost('/api/official-accounts/quota', { platform: plat.id })
+            .then(() => refreshState())
+            .catch(() => {}),
+        );
+      }
+      for (const { k } of list.slice(0, 12)) {
+        tasks.push(
+          apiGet<BillingResponse>(`/api/billing?keyId=${encodeURIComponent(k.id)}`)
+            .then((b) => {
+              const txt = b.ok ? `${b.primary || '可用'}${b.detail ? ` · ${b.detail}` : ''}` : b.error || '查询失败';
+              setBillingMap((prev) => ({
+                ...prev,
+                [k.id]: { ok: Boolean(b.ok), needsTopup: b.needsTopup, text: txt, checkedAt: formatTimeShort() },
+              }));
+            })
+            .catch((err) => {
+              setBillingMap((prev) => ({
+                ...prev,
+                [k.id]: {
+                  ok: false,
+                  text: err instanceof Error ? err.message : '查询失败',
+                  checkedAt: formatTimeShort(),
+                },
+              }));
+            }),
+        );
+      }
+      await Promise.all(tasks);
+      pushToast({ text: `已刷新 ${plat.name} 账号额度与余额`, tone: 'ok' });
     } finally {
       setBatchCheckingBal(false);
     }
+  };
+
+  const handleCaptureLiveOfficial = async (platformId: string) => {
+    setBusyId(`cap:${platformId}`);
+    try {
+      const res = await apiPost<{ ok?: boolean; id?: string; account?: { id?: string } }>(
+        '/api/official-accounts/capture',
+        { platform: platformId, label: '' },
+      );
+      const newId = res.id || res.account?.id || '';
+      await refreshState();
+      pushToast({ text: `已入库 ${formatPlatformName(platformId)} 官方账号`, tone: 'ok' });
+      if (newId) {
+        void apiPost('/api/official-accounts/quota', { id: newId })
+          .then(() => refreshState())
+          .catch(() => {});
+      }
+    } catch (err) {
+      pushToast({ text: `入库失败：${err instanceof Error ? err.message : String(err)}`, tone: 'err' });
+    } finally {
+      setBusyId('');
+    }
+  };
+
+  const handleSwitchOfficialAcc = async (acc: OfficialAccount) => {
+    setBusyId(`sw:${acc.id}`);
+    try {
+      const res = await apiPost<{ ok?: boolean; message?: string }>('/api/official-accounts/switch', {
+        platform: acc.platform,
+        id: acc.id,
+      });
+      await refreshState();
+      pushToast({
+        text: res.message || `已切至官方账号「${acc.label || acc.email}」`,
+        tone: 'ok',
+      });
+    } catch (err) {
+      pushToast({ text: `切号失败：${err instanceof Error ? err.message : String(err)}`, tone: 'err' });
+    } finally {
+      setBusyId('');
+    }
+  };
+
+  const handleRefreshOneOfficial = async (acc: OfficialAccount) => {
+    setBusyId(`q:${acc.id}`);
+    try {
+      const res = await apiPost<{ ok?: boolean; failed?: number; error?: string }>(
+        '/api/official-accounts/quota',
+        { id: acc.id },
+      );
+      await refreshState();
+      if (res.failed) {
+        pushToast({ text: res.error || '额度刷新受限或令牌已过期', tone: 'warn' });
+      } else {
+        pushToast({ text: `已同步「${acc.label || acc.email}」实时额度`, tone: 'ok', durationMs: 2200 });
+      }
+    } catch (err) {
+      pushToast({ text: `刷新失败：${err instanceof Error ? err.message : String(err)}`, tone: 'err' });
+    } finally {
+      setBusyId('');
+    }
+  };
+
+  const handleSaveOfficialRename = async (acc: OfficialAccount) => {
+    const nextLbl = editingOfficialLabel.trim();
+    setEditingOfficialId('');
+    if (!nextLbl || nextLbl === (acc.label || acc.email)) return;
+    try {
+      await apiPost('/api/official-accounts/update', { id: acc.id, label: nextLbl });
+      await refreshState();
+      pushToast({ text: '已更新账号备注', tone: 'ok', durationMs: 2200 });
+    } catch (err) {
+      pushToast({ text: `更新失败：${err instanceof Error ? err.message : String(err)}`, tone: 'err' });
+    }
+  };
+
+  const handleSoftDeleteOfficial = (acc: OfficialAccount) => {
+    if (pendingOfficialDeletesRef.current.has(acc.id)) return;
+    setHiddenOfficialIds((prev) => {
+      const next = new Set(prev);
+      next.add(acc.id);
+      return next;
+    });
+    const timer = setTimeout(() => {
+      pendingOfficialDeletesRef.current.delete(acc.id);
+      void apiPost('/api/official-accounts/delete', { id: acc.id })
+        .then(() => refreshState())
+        .finally(() => {
+          setHiddenOfficialIds((prev) => {
+            const next = new Set(prev);
+            next.delete(acc.id);
+            return next;
+          });
+        });
+    }, 5000);
+    pendingOfficialDeletesRef.current.set(acc.id, timer);
+    pushToast({
+      text: `已移出官方账号「${acc.label || acc.email}」`,
+      durationMs: 5000,
+      undoLabel: '撤销',
+      onUndo: () => {
+        const t = pendingOfficialDeletesRef.current.get(acc.id);
+        if (t) {
+          clearTimeout(t);
+          pendingOfficialDeletesRef.current.delete(acc.id);
+        }
+        setHiddenOfficialIds((prev) => {
+          const next = new Set(prev);
+          next.delete(acc.id);
+          return next;
+        });
+        pushToast({ text: `已恢复「${acc.label || acc.email}」`, tone: 'ok', durationMs: 2200 });
+      },
+    });
   };
 
   const handleSoftDeleteKey = (k: KeyEntry) => {
@@ -700,46 +877,12 @@ export function WorkbenchPage() {
               </div>
             )}
 
-            {zoneTab === 'official' && OFFICIAL_MULTI_PLATFORMS.has(activePlat.id) && (
-              <>
-                <QuotaBoardPage embedded fixedPlatform={activePlat.id} />
-                {isAG && (
-                  <div className="wb-ag-section" style={{ marginTop: 12 }}>
-                    <UiButton
-                      variant="primary"
-                      block
-                      loading={busyId === 'ag-go'}
-                      onClick={async () => {
-                        setBusyId('ag-go');
-                        try {
-                          await apiPost('/api/go', {});
-                          pushToast({ text: '正在启动 Antigravity', tone: 'ok' });
-                        } catch (err) {
-                          pushToast({
-                            text: `启动失败：${err instanceof Error ? err.message : String(err)}`,
-                            tone: 'err',
-                          });
-                        } finally {
-                          setBusyId('');
-                        }
-                      }}
-                    >
-                      <Play size={14} />
-                      <span>以当前官方账号打开 Antigravity</span>
-                    </UiButton>
-                  </div>
-                )}
-              </>
-            )}
-
             {zoneTab === 'mcp' && <ClientZoneMcpPanel platform={activePlat} />}
             {zoneTab === 'rules' && <ClientZoneRulesPanel platform={activePlat} />}
-            {zoneTab === 'customize' && <ClientZoneCustomizePanel platform={activePlat} caps={activeCaps} />}
 
-            {/* Model Providers / API KEY Cards View */}
+            {/* Unified Credentials View: Official Accounts + API KEYs in ONE 3-column grid with Dropdown Filters */}
             {zoneTab === 'keys' && (
               <>
-                {/* Row 1 Toolbar: Search + Card/List Switch + Cloud/Add */}
                 <div className="wb-toolbar">
                   <div className="wb-toolbar-left">
                     <div className="wb-search-wrap">
@@ -752,8 +895,8 @@ export function WorkbenchPage() {
                         className="wb-search-inp"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
-                        placeholder="搜索供应商、地址、模型或掩码…"
-                        aria-label="搜索供应商凭证"
+                        placeholder="搜索账号、供应商、地址或模型…"
+                        aria-label="搜索凭证"
                       />
                       {!searchQuery && (
                         <span className="wb-search-kbd" aria-hidden="true">
@@ -762,11 +905,47 @@ export function WorkbenchPage() {
                       )}
                     </div>
 
+                    {/* Unified Type / Group Category Dropdown */}
+                    <select
+                      className="wb-cat-select"
+                      aria-label="筛选凭证类型"
+                      value={credTypeFilter}
+                      onChange={(e) => setCredTypeFilter(e.target.value as 'all' | 'official' | 'keys' | 'all_groups')}
+                    >
+                      <option value="all">
+                        全部凭证 ({Math.max(1, officialAccountsForPlat.length) + visibleKeys.length})
+                      </option>
+                      <option value="official">
+                        仅官方账号 ({Math.max(1, officialAccountsForPlat.length)})
+                      </option>
+                      <option value="keys">仅 API KEY ({visibleKeys.length})</option>
+                      {otherGroupCount > 0 && (
+                        <option value="all_groups">含跨协议组 KEY (+{otherGroupCount})</option>
+                      )}
+                    </select>
+
+                    {/* Protocol Dropdown when multiple protocols exist */}
+                    {credTypeFilter !== 'official' && protocolCounts.length > 1 && (
+                      <select
+                        className="wb-cat-select"
+                        aria-label="按协议筛选"
+                        value={protoFilter}
+                        onChange={(e) => setProtoFilter(e.target.value)}
+                      >
+                        <option value="all">全部协议</option>
+                        {protocolCounts.map(([lbl, cnt]) => (
+                          <option key={lbl} value={lbl}>
+                            {lbl} ({cnt})
+                          </option>
+                        ))}
+                      </select>
+                    )}
+
                     <div className="qt-filter-tabs" role="group" aria-label="视图切换">
                       <button
                         type="button"
                         className={`qt-filter-tab${providerLayout === 'grid' ? ' active' : ''}`}
-                        title="3列卡片网格"
+                        title="3列卡片视图"
                         onClick={() => setProviderLayout('grid')}
                       >
                         <LayoutGrid size={13} />
@@ -774,7 +953,7 @@ export function WorkbenchPage() {
                       <button
                         type="button"
                         className={`qt-filter-tab${providerLayout === 'list' ? ' active' : ''}`}
-                        title="紧凑列表"
+                        title="列表视图"
                         onClick={() => setProviderLayout('list')}
                       >
                         <List size={13} />
@@ -783,76 +962,18 @@ export function WorkbenchPage() {
                   </div>
 
                   <div className="wb-toolbar-right">
-                    <button
-                      type="button"
-                      className="wb-link-btn"
-                      onClick={() => openCloudAccountModal('cloud')}
-                    >
-                      <Cloud size={13} />
-                      <span>云端建 KEY</span>
-                    </button>
                     <UiButton
-                      variant="primary"
+                      variant="outline"
                       size="sm"
-                      onClick={() => openCcsKeyModal({ mode: 'add', platformId: activePlat.id })}
+                      loading={batchCheckingBal}
+                      onClick={() => void handleBatchRefreshAll(activePlat, filteredProviderKeys)}
                     >
-                      <Plus size={13} />
-                      <span>添加 KEY</span>
+                      {!batchCheckingBal && <RefreshCw size={13} />}
+                      <span>刷新额度</span>
                     </UiButton>
-                  </div>
-                </div>
-
-                {/* Row 2 Filter & Quick Action Strip (Cockpit-style protocol pills + batch test) */}
-                <div className="wb-filter-strip">
-                  <div className="wb-proto-pills" role="tablist" aria-label="按协议筛选供应商">
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={protoFilter === 'all'}
-                      className={`wb-proto-chip${protoFilter === 'all' ? ' active' : ''}`}
-                      onClick={() => setProtoFilter('all')}
-                    >
-                      <span>全部</span>
-                      <span className="wb-proto-cnt">{visibleKeys.length}</span>
-                    </button>
-                    {protocolCounts.map(([lbl, cnt]) => (
-                      <button
-                        key={lbl}
-                        type="button"
-                        role="tab"
-                        aria-selected={protoFilter === lbl}
-                        className={`wb-proto-chip${protoFilter === lbl ? ' active' : ''}`}
-                        onClick={() => setProtoFilter(lbl)}
-                      >
-                        <span>{lbl}</span>
-                        <span className="wb-proto-cnt">{cnt}</span>
-                      </button>
-                    ))}
-                    {otherGroupCount > 0 && (
-                      <button
-                        type="button"
-                        className={`wb-proto-chip${showAllGroups ? ' active' : ''}`}
-                        aria-pressed={showAllGroups}
-                        onClick={() => setShowAllGroups((v) => !v)}
-                      >
-                        {showAllGroups ? `仅看 ${formatGroupBadge(activePlat)}` : `全部组 (+${otherGroupCount})`}
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="wb-strip-acts">
-                    <button
-                      type="button"
-                      className="wb-link-btn"
-                      disabled={batchCheckingBal || filteredProviderKeys.length === 0}
-                      onClick={() => void handleBatchCheckBalances(filteredProviderKeys)}
-                    >
-                      <RefreshCw size={12} />
-                      <span>{batchCheckingBal ? '查询中…' : '批量查余额'}</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="wb-link-btn"
+                    <UiButton
+                      variant="outline"
+                      size="sm"
                       onClick={() =>
                         openCostAuditModal({
                           keyId: filteredProviderKeys[0]?.k.id,
@@ -860,89 +981,206 @@ export function WorkbenchPage() {
                         })
                       }
                     >
-                      <Activity size={12} />
-                      <span>实扣与测智</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="wb-link-btn"
-                      disabled={syncingAll}
-                      title="按分组隔离一键同步所有已安装工具"
-                      onClick={() => void handleSyncInstalled()}
-                    >
-                      <Zap size={12} />
-                      <span>{matchedSyncCount > 0 ? `同步多端 (${matchedSyncCount})` : '同步多端'}</span>
-                    </button>
-                  </div>
-                </div>
+                      <Activity size={13} />
+                      <span>实扣测智</span>
+                    </UiButton>
 
-                {/* Compact Official Native Restore Banner (always reachable without taking a full card slot) */}
-                <div className={`wb-official-strip${isOfficialActive ? ' is-active' : ''}`}>
-                  <div className="wb-official-strip-left">
-                    <span className={`ohlao-dot${isOfficialActive ? ' ok' : ''}`} />
-                    <span className="wb-row-title">官方原生模式</span>
-                    <span className="wb-official-strip-sub">
-                      {activeOfficialSummary
-                        ? `当前账号：${activeOfficialSummary}`
-                        : '无损还原官方原生配置，保留全部本地 KEY'}
-                    </span>
-                  </div>
-                  <div className="wb-row-acts">
-                    {OFFICIAL_MULTI_PLATFORMS.has(activePlat.id) && (
-                      <UiButton variant="ghost" size="sm" onClick={() => setZoneTab('official')}>
-                        查看官方额度
-                      </UiButton>
-                    )}
-                    {isOfficialActive ? (
-                      <span className="wb-inline-pill ok">当前使用中</span>
-                    ) : (
+                    {/* Consolidated "+ 添加" Dropdown Menu (replaces 3 scattered buttons) */}
+                    <div className="wb-add-menu-wrap" ref={addMenuRef}>
                       <UiButton
-                        variant="outline"
+                        variant="primary"
                         size="sm"
-                        loading={busyId === 'official'}
-                        onClick={() => void handleActivateOfficial(activePlat)}
+                        aria-expanded={addMenuOpen}
+                        aria-haspopup="menu"
+                        onClick={() => setAddMenuOpen((v) => !v)}
                       >
-                        切回官方
+                        <Plus size={13} />
+                        <span>添加</span>
+                        <ChevronDown size={12} />
                       </UiButton>
-                    )}
+                      {addMenuOpen && (
+                        <div className="wb-add-menu" role="menu">
+                          <button
+                            type="button"
+                            role="menuitem"
+                            className="wb-add-menu-item"
+                            onClick={() => {
+                              setAddMenuOpen(false);
+                              openCcsKeyModal({ mode: 'add', platformId: activePlat.id });
+                            }}
+                          >
+                            <KeyRound size={13} />
+                            <span>添加 API KEY / 供应商</span>
+                          </button>
+                          {OFFICIAL_MULTI_PLATFORMS.has(activePlat.id) && (
+                            <button
+                              type="button"
+                              role="menuitem"
+                              className="wb-add-menu-item"
+                              onClick={() => {
+                                setAddMenuOpen(false);
+                                openOfficialModal(activePlat.id);
+                              }}
+                            >
+                              <UserCheck size={13} />
+                              <span>添加 {activePlat.name} 官方账号</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            role="menuitem"
+                            className="wb-add-menu-item"
+                            onClick={() => {
+                              setAddMenuOpen(false);
+                              openCloudAccountModal('cloud');
+                            }}
+                          >
+                            <Cloud size={13} />
+                            <span>从云端建 KEY 导入</span>
+                          </button>
+                          <div className="wb-add-menu-sep" />
+                          <button
+                            type="button"
+                            role="menuitem"
+                            className="wb-add-menu-item"
+                            disabled={syncingAll}
+                            onClick={() => {
+                              setAddMenuOpen(false);
+                              void handleSyncInstalled();
+                            }}
+                          >
+                            <Zap size={13} />
+                            <span>{matchedSyncCount > 0 ? `一键同步多端 (${matchedSyncCount})` : '一键同步多端'}</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
 
-                {/* 3-Column Provider Card Grid / Compact List */}
-                {filteredProviderKeys.length === 0 ? (
-                  <div className="wb-empty-card">
-                    <UiEmptyState
-                      title={
-                        searchQuery
-                          ? `未找到包含「${searchQuery}」的供应商凭证`
-                          : `暂无适用于 ${formatGroupBadge(activePlat) || activePlat.name} 的供应商 KEY`
-                      }
+                {/* Live uncaptured official login quick-capture bar (only shown when detected & not yet saved) */}
+                {uncapturedLiveForPlat && credTypeFilter !== 'keys' && (
+                  <div className="qt-live-banner">
+                    <div className="qt-live-info">
+                      <span className="ohlao-dot ok" />
+                      <span style={{ fontWeight: 600 }}>检测到本机 {activePlat.name} 官方登录</span>
+                      <span>·</span>
+                      <span>{uncapturedLiveForPlat.email || uncapturedLiveForPlat.label || '已登录官方账号'}</span>
+                      {uncapturedLiveForPlat.plan && <span className="qt-plan-pill">{uncapturedLiveForPlat.plan}</span>}
+                    </div>
+                    <UiButton
+                      variant="primary"
+                      size="sm"
+                      loading={busyId === `cap:${activePlat.id}`}
+                      onClick={() => void handleCaptureLiveOfficial(activePlat.id)}
                     >
-                      <div style={{ display: 'inline-flex', gap: 8 }}>
-                        {searchQuery ? (
-                          <UiButton variant="outline" size="sm" onClick={() => setSearchQuery('')}>
-                            清空搜索
-                          </UiButton>
-                        ) : (
-                          <>
-                            <UiButton
-                              variant="primary"
-                              size="sm"
-                              onClick={() => openCcsKeyModal({ mode: 'add', platformId: activePlat.id })}
-                            >
-                              添加 KEY
-                            </UiButton>
-                            <UiButton variant="outline" size="sm" onClick={() => openCloudAccountModal('cloud')}>
-                              云端导入
-                            </UiButton>
-                          </>
-                        )}
-                      </div>
-                    </UiEmptyState>
+                      一键入库并同步额度
+                    </UiButton>
                   </div>
-                ) : (
-                  <div className={providerLayout === 'grid' ? 'ac-card-grid' : 'ac-card-list'}>
-                    {filteredProviderKeys.map(({ k, mismatch, active }) => (
+                )}
+
+                {/* Unified 3-Column Card Grid: Official Accounts + API KEYs seamlessly together */}
+                <div className={providerLayout === 'grid' ? 'ac-card-grid' : 'ac-card-list'}>
+                  {/* 1. Official Accounts (or single clean Official Native card if 0 captured) */}
+                  {credTypeFilter !== 'keys' &&
+                    (officialAccountsForPlat.length > 0 ? (
+                      officialAccountsForPlat.map((acc) => (
+                        <OfficialAccountCard
+                          key={acc.id}
+                          account={acc}
+                          active={isOfficialAccActive(acc)}
+                          layout={providerLayout}
+                          isEditing={editingOfficialId === acc.id}
+                          editingLabel={editingOfficialLabel}
+                          switching={busyId === `sw:${acc.id}`}
+                          refreshing={busyId === `q:${acc.id}`}
+                          onEditingLabelChange={setEditingOfficialLabel}
+                          onStartEdit={() => {
+                            setEditingOfficialId(acc.id);
+                            setEditingOfficialLabel(acc.label || acc.email || '');
+                          }}
+                          onSaveEdit={() => void handleSaveOfficialRename(acc)}
+                          onCancelEdit={() => setEditingOfficialId('')}
+                          onSwitch={() => void handleSwitchOfficialAcc(acc)}
+                          onRefresh={() => void handleRefreshOneOfficial(acc)}
+                          onReauth={() =>
+                            openOfficialModal(acc.platform, {
+                              accountId: acc.id,
+                              email: acc.email || acc.label,
+                            })
+                          }
+                          onDelete={() => handleSoftDeleteOfficial(acc)}
+                        />
+                      ))
+                    ) : !searchQuery ? (
+                      <article className={`ac-card${isOfficialActive ? ' is-active' : ''}`} data-row-kind="official">
+                        <div className="ac-card-head">
+                          <div className="ac-card-id">
+                            <PlatformLogo id={activePlat.id} size={22} />
+                            <span className="ac-card-title">官方原生账号</span>
+                          </div>
+                          <div className="ac-head-badges">
+                            {isOfficialActive && <span className="ac-badge-cur">当前</span>}
+                            <span className="ac-proto-pill">官方</span>
+                          </div>
+                        </div>
+                        <div className="ac-url-row">
+                          <span className="ac-url-text">
+                            {activeOfficialSummary
+                              ? `当前：${activeOfficialSummary}`
+                              : `无损还原 ${activePlat.name} 官方原生配置，保留全部本地 KEY`}
+                          </span>
+                        </div>
+                        <div className="ac-usage-box">
+                          <div className="ac-usage-hd">
+                            <span className="ac-usage-title">多号与额度</span>
+                            <span className="ac-usage-time">
+                              {OFFICIAL_MULTI_PLATFORMS.has(activePlat.id) ? '支持多号切号' : '原生直连'}
+                            </span>
+                          </div>
+                          <div className="ac-usage-empty">
+                            {OFFICIAL_MULTI_PLATFORMS.has(activePlat.id)
+                              ? '可点击右下角「+」入库多个官方账号查看 5h / 周限额度'
+                              : '切换后自动恢复官方默认配置'}
+                          </div>
+                        </div>
+                        <div className="ac-card-foot">
+                          {isOfficialActive ? (
+                            <span className="ac-active-btn">
+                              <Check size={13} />
+                              <span>当前启用</span>
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              className="ac-switch-btn"
+                              disabled={busyId === 'official'}
+                              onClick={() => void handleActivateOfficial(activePlat)}
+                            >
+                              <Play size={12} />
+                              <span>{busyId === 'official' ? '切换中…' : '切回官方'}</span>
+                            </button>
+                          )}
+                          {OFFICIAL_MULTI_PLATFORMS.has(activePlat.id) && (
+                            <div className="ac-foot-icons">
+                              <button
+                                type="button"
+                                className="ac-ico-btn"
+                                title="添加官方账号"
+                                aria-label="添加官方账号"
+                                onClick={() => openOfficialModal(activePlat.id)}
+                              >
+                                <Plus size={13} />
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </article>
+                    ) : null)}
+
+                  {/* 2. API KEY / Model Provider Cards right beside Official Accounts */}
+                  {credTypeFilter !== 'official' &&
+                    filteredProviderKeys.map(({ k, mismatch, active }) => (
                       <ProviderKeyCard
                         key={k.id}
                         entry={k}
@@ -965,6 +1203,27 @@ export function WorkbenchPage() {
                         onCopyEndpoint={(u) => void handleCopyPath(u)}
                       />
                     ))}
+                </div>
+
+                {credTypeFilter === 'keys' && filteredProviderKeys.length === 0 && (
+                  <div className="wb-empty-card">
+                    <UiEmptyState title={searchQuery ? `未找到包含「${searchQuery}」的凭证` : '暂无匹配的 API KEY'}>
+                      <div style={{ display: 'inline-flex', gap: 8 }}>
+                        {searchQuery ? (
+                          <UiButton variant="outline" size="sm" onClick={() => setSearchQuery('')}>
+                            清空搜索
+                          </UiButton>
+                        ) : (
+                          <UiButton
+                            variant="primary"
+                            size="sm"
+                            onClick={() => openCcsKeyModal({ mode: 'add', platformId: activePlat.id })}
+                          >
+                            添加 API KEY
+                          </UiButton>
+                        )}
+                      </div>
+                    </UiEmptyState>
                   </div>
                 )}
 

@@ -273,23 +273,8 @@ export function TitleBar() {
                 >
                   <Sparkles size={14} strokeWidth={1.9} />
                   <span className="ohlao-toolbox-item-meta">
-                    <span className="ohlao-toolbox-item-title">桌宠与主题</span>
-                    <span className="ohlao-toolbox-item-sub">60fps 全屏桌宠 · 主题工坊</span>
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="ohlao-toolbox-item"
-                  onClick={() => {
-                    setToolboxOpen(false);
-                    openDiyItem('wallpapers');
-                  }}
-                >
-                  <SlidersHorizontal size={14} strokeWidth={1.9} />
-                  <span className="ohlao-toolbox-item-meta">
-                    <span className="ohlao-toolbox-item-title">高级外观微调</span>
-                    <span className="ohlao-toolbox-item-sub">壁纸 · 字体 · 音效 · 侧栏 · HUD</span>
+                    <span className="ohlao-toolbox-item-title">桌宠与外观</span>
+                    <span className="ohlao-toolbox-item-sub">桌宠 · 主题 · 壁纸 · 字体 · HUD</span>
                   </span>
                 </button>
                 {localProxyEnabled && (

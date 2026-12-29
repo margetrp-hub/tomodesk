@@ -1721,15 +1721,6 @@ export function MemoryPage({ embeddedSection }: { embeddedSection?: 'rules' | 'r
             );
           })}
         </div>
-        <UiButton
-          variant="ghost"
-          size="sm"
-          title="全端缓存与过期备份清理已统一收口至「设置 → 环境与维护」"
-          onClick={() => openSettingsModal('env')}
-        >
-          <HeartPulse size={13} strokeWidth={1.9} />
-          <span>{totalHealthBytes > 0 ? `缓存清理 (${fmtBytes(totalHealthBytes)})` : '环境缓存清理'}</span>
-        </UiButton>
       </div>
       {innerSections}
     </main>

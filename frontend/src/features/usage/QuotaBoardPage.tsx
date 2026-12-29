@@ -366,41 +366,19 @@ export function QuotaBoardPage({
         <div className="qt-top-left">
           {!embedded && <h2 className="qt-title">额度看板</h2>}
           {!lockedPlat ? (
-            <div className="qt-filter-tabs" role="tablist" aria-label="按客户端筛选官方账号">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={filterPlat === 'all'}
-                className={`qt-filter-tab${filterPlat === 'all' ? ' active' : ''}`}
-                onClick={() => setFilterPlat('all')}
-              >
-                <span>全部</span>
-                <span className="qt-tab-cnt">{countByPlat.all ?? 0}</span>
-              </button>
+            <select
+              className="wb-cat-select"
+              aria-label="按客户端筛选官方账号"
+              value={filterPlat}
+              onChange={(e) => setFilterPlat(e.target.value as FilterPlat)}
+            >
+              <option value="all">全部官方账号 ({countByPlat.all ?? 0})</option>
               {PLAT_META.map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={filterPlat === m.id}
-                  className={`qt-filter-tab${filterPlat === m.id ? ' active' : ''}`}
-                  onClick={() => setFilterPlat(m.id)}
-                >
-                  <span>{m.name}</span>
-                  <span className="qt-tab-cnt">{countByPlat[m.id] ?? 0}</span>
-                </button>
+                <option key={m.id} value={m.id}>
+                  {m.name} ({countByPlat[m.id] ?? 0})
+                </option>
               ))}
-              <button
-                type="button"
-                role="tab"
-                aria-selected={filterPlat === 'keys'}
-                className={`qt-filter-tab${filterPlat === 'keys' ? ' active' : ''}`}
-                onClick={() => setFilterPlat('keys')}
-              >
-                <span>API KEY</span>
-                <span className="qt-tab-cnt">{relayKeys.length}</span>
-              </button>
-            </div>
+            </select>
           ) : (
             <div className="qt-search-wrap">
               <Search size={13} className="qt-search-ico" />
@@ -578,54 +556,7 @@ export function QuotaBoardPage({
           )
         )}
 
-        {/* Relay API KEY 3-Column Card Grid (shown in 'all' and 'keys' when not locked to a single official platform) */}
-        {!lockedPlat && (filterPlat === 'all' || filterPlat === 'keys') && (
-          visibleKeys.length > 0 ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: filterPlat === 'all' ? 14 : 0 }}>
-              <div className="qt-section-bar">
-                <div className="qt-summary-line" style={{ fontWeight: 600, color: 'var(--ui-text)' }}>
-                  <KeyRound size={14} />
-                  <span>模型供应商 / API KEY（共 {visibleKeys.length} 个）</span>
-                </div>
-                {filterPlat === 'all' && (
-                  <UiButton
-                    variant="ghost"
-                    size="sm"
-                    loading={checkingAllKeys}
-                    onClick={() => void handleBatchCheckKeyBalances()}
-                  >
-                    {!checkingAllKeys && <RefreshCw size={12} />}
-                    <span>批量查余额</span>
-                  </UiButton>
-                )}
-              </div>
-              <div className={layoutMode === 'grid' ? 'ac-card-grid' : 'ac-card-list'}>
-                {visibleKeys.map((k) => (
-                  <ProviderKeyCard
-                    key={k.id}
-                    entry={k}
-                    active={false}
-                    layout={layoutMode}
-                    fallbackEndpoint={state?.endpoint}
-                    balance={keyBalances[k.id]}
-                    checkingBalance={busyId === `kbal:${k.id}`}
-                    showActivate={false}
-                    onCheckBalance={() => void handleCheckKeyBalance(k)}
-                    onOpenAudit={() => openCostAuditModal({ keyId: k.id })}
-                    onEdit={() => openCcsKeyModal({ mode: 'edit', keyId: k.id })}
-                    onCopyEndpoint={(u) => void handleCopyEndpoint(u)}
-                  />
-                ))}
-              </div>
-            </div>
-          ) : filterPlat === 'keys' ? (
-            <UiEmptyState title="暂无已保存 API KEY 凭证">
-              <UiButton variant="primary" size="sm" onClick={() => openCcsKeyModal({ mode: 'add' })}>
-                添加 API KEY
-              </UiButton>
-            </UiEmptyState>
-          ) : null
-        )}
+        {/* Relay API KEYs now live unified inside 「我的工具 → 账号与凭证」 (zero duplicate entry) */}
       </div>
     </>
   );

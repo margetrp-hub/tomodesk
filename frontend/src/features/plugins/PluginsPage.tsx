@@ -163,12 +163,12 @@ export function PluginsPage() {
 
   // Installed vs Marketplace split tabs (separate pages, no vertical stacking)
   const [mcpViewTab, setMcpViewTab] = useState<SubPageMode>('installed');
-  const [skillViewTab, setSkillViewTab] = useState<SkillSubMode>('installed');
-  const [pluginClientFilter, setPluginClientFilter] = useState<PluginClientFilter>('all');
+  const [skillViewTab, setSkillViewTab] = useState<'installed' | 'market'>('installed');
+  const [ghBarOpen, setGhBarOpen] = useState(false);
 
   useEffect(() => {
     if (pluginSection === 'plugins') {
-      setSkillViewTab('plugins');
+      setSkillViewTab('installed');
       setPluginSection('skills');
     }
   }, [pluginSection, setPluginSection]);
@@ -188,7 +188,7 @@ export function PluginsPage() {
   const [ghFeedback, setGhFeedback] = useState<{ text: string; tone: 'ok' | 'err' } | null>(null);
 
   // Online Open-Source Skill Subscriptions state
-  const [skillSource, setSkillSource] = useState<SkillMarketSource>('all');
+  const [skillSource, setSkillSource] = useState<SkillMarketSource | 'featured'>('all');
   const [skillSearchInput, setSkillSearchInput] = useState('');
   const [skillSearchQuery, setSkillSearchQuery] = useState('');
   const [skillDiscoverItems, setSkillDiscoverItems] = useState<SkillDiscoverItem[]>([]);
@@ -333,6 +333,7 @@ export function PluginsPage() {
 
   useEffect(() => {
     if (pluginSection !== 'skills' || skillViewTab !== 'market') return;
+    if (skillSource === 'featured') return;
     void fetchSkillsDiscover(skillSource, skillSearchQuery, false);
   }, [pluginSection, skillViewTab, skillSource, skillSearchQuery, fetchSkillsDiscover]);
 
@@ -393,10 +394,17 @@ export function PluginsPage() {
     [state?.addons],
   );
 
+  const installedBuiltinSkills: AddonItem[] = useMemo(
+    () => builtinSkills.filter((a) => a.installed),
+    [builtinSkills],
+  );
+
   const customSkills: CustomSkillItem[] = useMemo(
     () => state?.customSkills ?? [],
     [state?.customSkills],
   );
+
+  const realInstalledSkillsCount = installedBuiltinSkills.length + customSkills.length;
 
   const installedSkillNames = useMemo(() => {
     const set = new Set<string>();
@@ -489,17 +497,10 @@ export function PluginsPage() {
       },
       {
         id: 'skills',
-        label: 'Skills 与插件',
-        sub: `${builtinSkills.length + customSkills.length + totalPluginsCount} 项`,
+        label: 'Skills 技能',
+        sub: `${realInstalledSkillsCount} 项已装`,
         icon: <BookOpen size={14} strokeWidth={1.9} />,
-        dotTone:
-          builtinSkills.some((s) => s.installed) ||
-          customSkills.length > 0 ||
-          state?.agyFast ||
-          pluginAddons.some((p) => p.installed) ||
-          localClientPlugins.length > 0
-            ? 'ok'
-            : '',
+        dotTone: realInstalledSkillsCount > 0 ? 'ok' : '',
       },
       {
         id: 'guard',
@@ -908,13 +909,13 @@ export function PluginsPage() {
   }, [servers]);
 
   return (
-    <main className="ohlao-inset-pane" aria-label="扩展与规则">
+    <main className="ohlao-inset-pane" aria-label="扩展市场">
       <div className="hub-topbar">
         <div className="hub-topbar-title">
           <Blocks size={16} strokeWidth={1.9} />
-          <span>扩展与规则</span>
+          <span>扩展市场</span>
         </div>
-        <div className="hub-seg-nav" role="tablist" aria-label="扩展与规则导航">
+        <div className="hub-seg-nav" role="tablist" aria-label="扩展市场导航">
           {sidebarItems.map((item) => {
             const active = pluginSection === item.id;
             return (
@@ -933,12 +934,11 @@ export function PluginsPage() {
           })}
         </div>
       </div>
-        {/* Section 1: MCP Servers — Clean 2-page split: 已安装 | MCP 市场 */}
+        {/* Section 1: MCP Servers — Flat single-row toolbar with inline category dropdown */}
         {pluginSection === 'mcp' && (
           <>
-            <div className="plg-head">
+            <div className="plg-market-bar">
               <div className="plg-head-left">
-                <h2 className="plg-title">MCP 服务器</h2>
                 <div className="plg-subtabs" role="tablist" aria-label="MCP 页面切换">
                   <button
                     type="button"
@@ -960,41 +960,82 @@ export function PluginsPage() {
                     <span>MCP 市场</span>
                   </button>
                 </div>
-                {mcpViewTab === 'installed' && (
+
+                {mcpViewTab === 'installed' ? (
                   <span
                     className={`plg-token-pill${totalEstTokens > 12000 ? ' warn' : ''}`}
-                    title={
-                      totalEstTokens > 12000
-                        ? '已启用 MCP 预估启动上下文偏高，建议停用暂不使用的重型 MCP 以节省额度'
-                        : '当前已启用 MCP 的预估启动上下文开销'
-                    }
+                    title="当前已启用 MCP 的预估启动上下文开销"
                   >
-                    已启用 {enabledServerCount} 项 · 预估 {fmtTok(totalEstTokens)}
+                    已启用 {enabledServerCount} 项 · {fmtTok(totalEstTokens)}
                   </span>
+                ) : (
+                  <select
+                    className="plg-cat-select"
+                    aria-label="选择 MCP 市场来源"
+                    value={mcpMarketSource}
+                    onChange={(e) => setMcpMarketSource(e.target.value as McpMarketSource)}
+                  >
+                    <option value="presets">来源：精选内置 ({presets.length})</option>
+                    <option value="official">来源：MCP 官方注册表</option>
+                    <option value="workshop">来源：创意工坊</option>
+                  </select>
                 )}
               </div>
-              <div className="plg-head-acts">
-                {mcpViewTab === 'installed' && (
-                  <>
-                    <UiButton
-                      variant="outline"
-                      size="sm"
-                      loading={mcpLoading}
-                      onClick={() => void loadMcpState(false)}
-                    >
-                      {!mcpLoading && <RefreshCw size={13} />}
-                      <span>刷新</span>
-                    </UiButton>
-                    <UiButton
-                      variant="primary"
-                      size="sm"
-                      onClick={() => openMcpModal({ mode: 'add', server: null })}
-                    >
-                      <Plus size={13} />
-                      <span>添加 MCP</span>
-                    </UiButton>
-                  </>
+
+              <div className="plg-search-group">
+                {mcpViewTab === 'market' && (
+                  <div className="plg-search-wrap">
+                    <Search size={13} className="plg-search-icon" />
+                    <input
+                      type="search"
+                      className="plg-search-inp"
+                      value={mcpSearchInput}
+                      onChange={(e) => setMcpSearchInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          const kw = mcpSearchInput.trim();
+                          setMcpSearchQuery(kw);
+                          if (mcpMarketSource !== 'presets') {
+                            void fetchMcpDiscover(mcpMarketSource, kw, false);
+                          }
+                        }
+                      }}
+                      placeholder={
+                        mcpMarketSource === 'presets'
+                          ? '筛选精选 MCP…'
+                          : '搜索 MCP 名称或关键词（回车立即查）'
+                      }
+                      aria-label="搜索 MCP 市场"
+                    />
+                  </div>
                 )}
+
+                <UiButton
+                  variant="outline"
+                  size="sm"
+                  loading={mcpViewTab === 'installed' || mcpMarketSource === 'presets' ? mcpLoading : mcpDiscoverLoading}
+                  onClick={() => {
+                    if (mcpViewTab === 'installed' || mcpMarketSource === 'presets') {
+                      void loadMcpState(false);
+                    } else {
+                      void fetchMcpDiscover(mcpMarketSource, mcpSearchInput.trim(), true);
+                    }
+                  }}
+                >
+                  {!(mcpViewTab === 'installed' || mcpMarketSource === 'presets' ? mcpLoading : mcpDiscoverLoading) && (
+                    <RefreshCw size={13} />
+                  )}
+                  <span>刷新</span>
+                </UiButton>
+
+                <UiButton
+                  variant="primary"
+                  size="sm"
+                  onClick={() => openMcpModal({ mode: 'add', server: null })}
+                >
+                  <Plus size={13} />
+                  <span>添加 MCP</span>
+                </UiButton>
               </div>
             </div>
 
@@ -1104,73 +1145,6 @@ export function PluginsPage() {
               </>
             ) : (
               <>
-                <div className="plg-market-bar">
-                  <div className="plg-source-pills" role="tablist" aria-label="MCP 市场来源">
-                    {(
-                      [
-                        { id: 'presets', label: '精选内置' },
-                        { id: 'official', label: 'MCP 官方注册表' },
-                        { id: 'workshop', label: '创意工坊' },
-                      ] as const
-                    ).map((src) => (
-                      <button
-                        key={src.id}
-                        type="button"
-                        role="tab"
-                        aria-selected={mcpMarketSource === src.id}
-                        className={`plg-source-pill${mcpMarketSource === src.id ? ' active' : ''}`}
-                        onClick={() => setMcpMarketSource(src.id)}
-                      >
-                        {src.label}
-                      </button>
-                    ))}
-                  </div>
-
-                  <div className="plg-search-group">
-                    <div className="plg-search-wrap">
-                      <Search size={13} className="plg-search-icon" />
-                      <input
-                        type="search"
-                        className="plg-search-inp"
-                        value={mcpSearchInput}
-                        onChange={(e) => setMcpSearchInput(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            const kw = mcpSearchInput.trim();
-                            setMcpSearchQuery(kw);
-                            if (mcpMarketSource !== 'presets') {
-                              void fetchMcpDiscover(mcpMarketSource, kw, false);
-                            }
-                          }
-                        }}
-                        placeholder={
-                          mcpMarketSource === 'presets'
-                            ? '筛选精选 MCP…'
-                            : '搜索 MCP 名称或关键词（回车立即查）'
-                        }
-                        aria-label="搜索 MCP 市场"
-                      />
-                    </div>
-                    <UiButton
-                      variant="outline"
-                      size="sm"
-                      loading={mcpMarketSource === 'presets' ? mcpLoading : mcpDiscoverLoading}
-                      onClick={() => {
-                        if (mcpMarketSource === 'presets') {
-                          void loadMcpState(false);
-                        } else {
-                          void fetchMcpDiscover(mcpMarketSource, mcpSearchInput.trim(), true);
-                        }
-                      }}
-                    >
-                      {!(mcpMarketSource === 'presets' ? mcpLoading : mcpDiscoverLoading) && (
-                        <RefreshCw size={13} />
-                      )}
-                      <span>刷新</span>
-                    </UiButton>
-                  </div>
-                </div>
-
                 {mcpMarketSource !== 'presets' && mcpDiscoverSources.length > 0 && (
                   <div className="plg-status-row">
                     {mcpDiscoverSources.map((src) => (
@@ -1415,13 +1389,12 @@ export function PluginsPage() {
           </>
         )}
 
-        {/* Section 2: Unified Skills & Client Plugins (已安装 Skills | 技能市场 | 客户端插件) */}
+        {/* Section 2: Clean Skills (Real Installed vs Market with Inline Category Dropdown) */}
         {pluginSection === 'skills' && (
           <>
-            <div className="plg-head">
+            <div className="plg-market-bar">
               <div className="plg-head-left">
-                <h2 className="plg-title">Skills 与插件</h2>
-                <div className="plg-subtabs" role="tablist" aria-label="Skills 与插件切换">
+                <div className="plg-subtabs" role="tablist" aria-label="Skills 视图切换">
                   <button
                     type="button"
                     role="tab"
@@ -1429,7 +1402,7 @@ export function PluginsPage() {
                     className={`plg-subtab${skillViewTab === 'installed' ? ' active' : ''}`}
                     onClick={() => setSkillViewTab('installed')}
                   >
-                    <span>已安装 Skills ({builtinSkills.length + customSkills.length})</span>
+                    <span>已安装 ({realInstalledSkillsCount})</span>
                   </button>
                   <button
                     type="button"
@@ -1441,164 +1414,81 @@ export function PluginsPage() {
                     <Store size={13} />
                     <span>技能市场</span>
                   </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={skillViewTab === 'plugins'}
-                    className={`plg-subtab${skillViewTab === 'plugins' ? ' active' : ''}`}
-                    onClick={() => setSkillViewTab('plugins')}
-                  >
-                    <Blocks size={13} />
-                    <span>客户端插件 ({totalPluginsCount})</span>
-                  </button>
                 </div>
+
+                {skillViewTab === 'market' && (
+                  <select
+                    className="plg-cat-select"
+                    aria-label="选择技能订阅源"
+                    value={skillSource}
+                    onChange={(e) => setSkillSource(e.target.value as SkillMarketSource | 'featured')}
+                  >
+                    <option value="all">来源：全部开源技能</option>
+                    <option value="featured">来源：内置精选包 ({builtinSkills.length})</option>
+                    <option value="anthropic">来源：Anthropic 官方</option>
+                    <option value="openai">来源：OpenAI 官方</option>
+                    <option value="workshop">来源：创意工坊</option>
+                  </select>
+                )}
               </div>
-              <div className="plg-head-acts">
+
+              <div className="plg-search-group">
+                {skillViewTab === 'market' && (
+                  <div className="plg-search-wrap">
+                    <Search size={13} className="plg-search-icon" />
+                    <input
+                      type="search"
+                      className="plg-search-inp"
+                      value={skillSearchInput}
+                      onChange={(e) => setSkillSearchInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          const kw = skillSearchInput.trim();
+                          setSkillSearchQuery(kw);
+                          if (skillSource !== 'featured') {
+                            void fetchSkillsDiscover(skillSource, kw, false);
+                          }
+                        }
+                      }}
+                      placeholder="搜索技能名称…"
+                      aria-label="搜索开源技能"
+                    />
+                  </div>
+                )}
+
+                <UiButton
+                  variant={ghBarOpen ? 'secondary' : 'outline'}
+                  size="sm"
+                  onClick={() => setGhBarOpen((v) => !v)}
+                >
+                  <Github size={13} />
+                  <span>GitHub 安装</span>
+                </UiButton>
+
                 <UiButton
                   variant="outline"
                   size="sm"
-                  loading={stateRefreshing}
-                  onClick={() => void handleRefreshAppState()}
+                  loading={skillViewTab === 'installed' ? stateRefreshing : skillDiscoverLoading}
+                  onClick={() => {
+                    if (skillViewTab === 'installed') {
+                      void handleRefreshAppState();
+                    } else if (skillSource !== 'featured') {
+                      void fetchSkillsDiscover(skillSource, skillSearchInput.trim(), true);
+                    }
+                  }}
                 >
-                  {!stateRefreshing && <RefreshCw size={13} />}
+                  {!(skillViewTab === 'installed' ? stateRefreshing : skillDiscoverLoading) && (
+                    <RefreshCw size={13} />
+                  )}
                   <span>刷新</span>
                 </UiButton>
               </div>
             </div>
 
-            {skillViewTab === 'installed' ? (
-              <>
-                <div className="plg-sec-label">
-                  <span>内置全端技能包 ({builtinSkills.length})</span>
-                  <UiButton variant="ghost" size="sm" onClick={() => setSkillViewTab('market')}>
-                    <Store size={13} />
-                    <span>前往技能市场 / GitHub 安装</span>
-                  </UiButton>
-                </div>
-                <div className="ohlao-hairline-list" role="list" aria-label="内置全端技能包">
-                  {builtinSkills.length === 0 ? (
-                    <div style={{ padding: '16px', fontSize: 13, color: 'var(--ui-muted)' }}>
-                      暂无内置技能包
-                    </div>
-                  ) : (
-                    builtinSkills.map((addon) => {
-                      const isBusy = busyKey === `addon:${addon.id}`;
-                      return (
-                        <div
-                          key={addon.id}
-                          className={`ohlao-hairline-row${addon.installed ? ' is-active' : ''}`}
-                          role="listitem"
-                        >
-                          <div className="plg-row-main">
-                            <div className="plg-row-top">
-                              <span className={`ohlao-dot${addon.installed ? ' ok' : ''}`} />
-                              <span className="plg-row-title">{addon.name}</span>
-                              {addon.badge && <span className="plg-badge plg-mono">{addon.badge}</span>}
-                              {addon.installed && <span className="plg-badge ok">已同步</span>}
-                            </div>
-                            <div className="plg-row-meta">
-                              <span>{addon.desc || ''}</span>
-                              {addon.syncedClients && addon.syncedClients.length > 0 && (
-                                <>
-                                  <span>·</span>
-                                  <span>{addon.syncedClients.join(' / ')}</span>
-                                </>
-                              )}
-                            </div>
-                          </div>
-                          <div className="plg-row-acts">
-                            <UiButton
-                              variant={addon.installed ? 'outline' : 'primary'}
-                              size="sm"
-                              loading={isBusy}
-                              onClick={() => void handleToggleAddon(addon, true)}
-                            >
-                              {addon.installed ? '重装同步' : '一键安装'}
-                            </UiButton>
-                            {addon.installed && (
-                              <UiButton
-                                variant="ghost"
-                                size="sm"
-                                style={{ color: 'var(--ui-danger)' }}
-                                disabled={isBusy}
-                                onClick={() => void handleToggleAddon(addon, false)}
-                              >
-                                卸载
-                              </UiButton>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-
-                {customSkills.length > 0 && (
-                  <>
-                    <div className="plg-sec-label">
-                      <span>已安装自选技能 ({customSkills.length})</span>
-                    </div>
-                    <div className="ohlao-hairline-list" role="list" aria-label="已安装自选技能">
-                      {customSkills.map((skill) => {
-                        const isBusy = busyKey === `cskill:${skill.name}`;
-                        const desc = skill.desc || skill.description;
-                        const src = skill.sourceUrl || skill.source;
-                        return (
-                          <div key={skill.name} className="ohlao-hairline-row is-active" role="listitem">
-                            <div className="plg-row-main">
-                              <div className="plg-row-top">
-                                <span className="ohlao-dot ok" />
-                                <span className="plg-row-title">{skill.title || skill.name}</span>
-                                <span className="plg-badge plg-mono">{skill.name}</span>
-                                {skill.syncedClients && skill.syncedClients.length > 0 && (
-                                  <span className="plg-badge ok">
-                                    已同步 {skill.syncedClients.length} 端
-                                  </span>
-                                )}
-                              </div>
-                              <div className="plg-row-meta">
-                                {desc && <span>{desc}</span>}
-                                {src && (
-                                  <>
-                                    {desc && <span>·</span>}
-                                    <span className="plg-mono">{src}</span>
-                                  </>
-                                )}
-                              </div>
-                            </div>
-                            <div className="plg-row-acts">
-                              {src && src.startsWith('https://') && (
-                                <button
-                                  type="button"
-                                  className="plg-ext-btn"
-                                  title="查看技能来源"
-                                  aria-label={`查看 ${skill.name} 来源`}
-                                  onClick={() => openExternalUrl(src)}
-                                >
-                                  <ExternalLink size={13} />
-                                </button>
-                              )}
-                              <UiButton
-                                variant="ghost"
-                                size="sm"
-                                style={{ color: 'var(--ui-danger)' }}
-                                loading={isBusy}
-                                onClick={() => void handleUninstallCustomSkill(skill)}
-                              >
-                                卸载
-                              </UiButton>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </>
-                )}
-              </>
-            ) : skillViewTab === 'market' ? (
+            {ghBarOpen && (
               <>
                 <div className="plg-gh-bar">
-                  <Github size={16} strokeWidth={1.9} style={{ color: 'var(--ui-muted)', flexShrink: 0 }} />
+                  <Github size={15} strokeWidth={1.9} style={{ color: 'var(--ui-muted)', flexShrink: 0 }} />
                   <input
                     type="url"
                     className="plg-gh-inp"
@@ -1620,414 +1510,286 @@ export function PluginsPage() {
                     一键安装
                   </UiButton>
                 </div>
-
                 {ghFeedback && (
                   <div className={`plg-feedback ${ghFeedback.tone}`} role="status">
                     {ghFeedback.text}
                   </div>
                 )}
+              </>
+            )}
 
-                <div className="plg-market-bar">
-                  <div className="plg-source-pills" role="tablist" aria-label="技能订阅源切换">
-                    {(
-                      [
-                        { id: 'all', label: '全部源' },
-                        { id: 'workshop', label: '创意工坊' },
-                        { id: 'anthropic', label: 'Anthropic 官方' },
-                        { id: 'openai', label: 'OpenAI 官方' },
-                      ] as const
-                    ).map((src) => (
-                      <button
-                        key={src.id}
-                        type="button"
-                        role="tab"
-                        aria-selected={skillSource === src.id}
-                        className={`plg-source-pill${skillSource === src.id ? ' active' : ''}`}
-                        onClick={() => setSkillSource(src.id)}
-                      >
-                        {src.label}
-                      </button>
-                    ))}
-                  </div>
-
-                  <div className="plg-search-group">
-                    <div className="plg-search-wrap">
-                      <Search size={13} className="plg-search-icon" />
-                      <input
-                        type="search"
-                        className="plg-search-inp"
-                        value={skillSearchInput}
-                        onChange={(e) => setSkillSearchInput(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            const kw = skillSearchInput.trim();
-                            setSkillSearchQuery(kw);
-                            void fetchSkillsDiscover(skillSource, kw, false);
-                          }
-                        }}
-                        placeholder="搜索开源技能名称…"
-                        aria-label="搜索开源技能"
-                      />
-                    </div>
-                    <UiButton
-                      variant="outline"
-                      size="sm"
-                      loading={skillDiscoverLoading}
-                      onClick={() => void fetchSkillsDiscover(skillSource, skillSearchInput.trim(), true)}
-                    >
-                      {!skillDiscoverLoading && <RefreshCw size={13} />}
-                      <span>刷新</span>
+            {skillViewTab === 'installed' ? (
+              realInstalledSkillsCount === 0 ? (
+                <div className="plg-empty-box" style={{ padding: 28 }}>
+                  <UiEmptyState title="尚未安装任何技能">
+                    <UiButton variant="primary" size="sm" onClick={() => setSkillViewTab('market')}>
+                      <Store size={13} />
+                      <span>逛技能市场</span>
                     </UiButton>
-                  </div>
+                  </UiEmptyState>
                 </div>
-
-                {skillDiscoverSources.length > 0 && (
-                  <div className="plg-status-row">
-                    {skillDiscoverSources.map((src) => (
-                      <span key={src.id} className={`plg-badge${src.ok ? '' : ' warn'}`}>
-                        {src.ok ? `${src.name} · ${src.count} 项` : `${src.name} 暂不可达`}
-                      </span>
-                    ))}
-                  </div>
-                )}
-
-                {skillDiscoverError && (
-                  <div className="plg-feedback err" role="alert">
-                    开源技能订阅拉取失败：{skillDiscoverError}
-                  </div>
-                )}
-
-                {skillDiscoverLoading && !skillDiscoverLoadedOnce ? (
-                  <div className="plg-empty-box">正在同步开源技能订阅源…</div>
-                ) : skillDiscoverItems.length === 0 ? (
-                  <div className="plg-empty-box">未找到匹配的开源技能，可切换订阅源或清空关键词重试</div>
-                ) : (
-                  <div className="plg-preset-grid">
-                    {skillDiscoverItems.map((item) => {
-                      const isInstalled = item.installed || installedSkillNames.has(item.name.toLowerCase());
-                      const key = `dskill:${item.source}:${item.name}`;
-                      const isBusy = busyKey === key;
-
-                      return (
-                        <article
-                          key={`${item.source}:${item.name}`}
-                          className="plg-preset-card"
-                          data-skill-discover={item.name}
-                        >
-                          <div className="plg-preset-body">
-                            <div className="plg-preset-top">
-                              <span className="plg-preset-name" title={item.title || item.name}>
-                                {item.title || item.name}
-                              </span>
-                              {item.repoUrl && (
-                                <button
-                                  type="button"
-                                  className="plg-ext-btn"
-                                  title="在 GitHub 查看技能源码"
-                                  aria-label={`查看 ${item.name} 源码`}
-                                  onClick={() => openExternalUrl(item.repoUrl!)}
+              ) : (
+                <>
+                  {installedBuiltinSkills.length > 0 && (
+                    <>
+                      <div className="plg-sec-label">
+                        <span>已装精选技能包 ({installedBuiltinSkills.length})</span>
+                      </div>
+                      <div className="ohlao-hairline-list" role="list" aria-label="已装精选技能包">
+                        {installedBuiltinSkills.map((addon) => {
+                          const isBusy = busyKey === `addon:${addon.id}`;
+                          return (
+                            <div key={addon.id} className="ohlao-hairline-row is-active" role="listitem">
+                              <div className="plg-row-main">
+                                <div className="plg-row-top">
+                                  <span className="ohlao-dot ok" />
+                                  <span className="plg-row-title">{addon.name}</span>
+                                  {addon.badge && <span className="plg-badge plg-mono">{addon.badge}</span>}
+                                  <span className="plg-badge ok">已同步</span>
+                                </div>
+                                <div className="plg-row-meta">
+                                  <span>{addon.desc || ''}</span>
+                                  {addon.syncedClients && addon.syncedClients.length > 0 && (
+                                    <>
+                                      <span>·</span>
+                                      <span>{addon.syncedClients.join(' / ')}</span>
+                                    </>
+                                  )}
+                                </div>
+                              </div>
+                              <div className="plg-row-acts">
+                                <UiButton
+                                  variant="outline"
+                                  size="sm"
+                                  loading={isBusy}
+                                  onClick={() => void handleToggleAddon(addon, true)}
                                 >
-                                  <ExternalLink size={13} />
-                                </button>
-                              )}
+                                  重装同步
+                                </UiButton>
+                                <UiButton
+                                  variant="ghost"
+                                  size="sm"
+                                  style={{ color: 'var(--ui-danger)' }}
+                                  disabled={isBusy}
+                                  onClick={() => void handleToggleAddon(addon, false)}
+                                >
+                                  卸载
+                                </UiButton>
+                              </div>
                             </div>
-                            <div className="plg-preset-tags">
-                              <span className="plg-badge">{item.sourceName}</span>
-                              <span className="plg-badge plg-mono">{item.name}</span>
+                          );
+                        })}
+                      </div>
+                    </>
+                  )}
+
+                  {customSkills.length > 0 && (
+                    <>
+                      <div className="plg-sec-label">
+                        <span>本机已安装 Skills ({customSkills.length})</span>
+                      </div>
+                      <div className="ohlao-hairline-list" role="list" aria-label="本机已安装 Skills">
+                        {customSkills.map((skill) => {
+                          const isBusy = busyKey === `cskill:${skill.name}`;
+                          const desc = skill.desc || skill.description;
+                          const src = skill.sourceUrl || skill.source;
+                          return (
+                            <div key={skill.name} className="ohlao-hairline-row is-active" role="listitem">
+                              <div className="plg-row-main">
+                                <div className="plg-row-top">
+                                  <span className="ohlao-dot ok" />
+                                  <span className="plg-row-title">{skill.title || skill.name}</span>
+                                  <span className="plg-badge plg-mono">{skill.name}</span>
+                                  {skill.syncedClients && skill.syncedClients.length > 0 && (
+                                    <span className="plg-badge ok">
+                                      {skill.syncedClients.join(' · ')}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="plg-row-meta">
+                                  {desc && <span>{desc}</span>}
+                                  {src && (
+                                    <>
+                                      {desc && <span>·</span>}
+                                      <span className="plg-mono">{src}</span>
+                                    </>
+                                  )}
+                                </div>
+                              </div>
+                              <div className="plg-row-acts">
+                                {src && src.startsWith('https://') && (
+                                  <button
+                                    type="button"
+                                    className="plg-ext-btn"
+                                    title="查看技能来源"
+                                    aria-label={`查看 ${skill.name} 来源`}
+                                    onClick={() => openExternalUrl(src)}
+                                  >
+                                    <ExternalLink size={13} />
+                                  </button>
+                                )}
+                                <UiButton
+                                  variant="ghost"
+                                  size="sm"
+                                  style={{ color: 'var(--ui-danger)' }}
+                                  loading={isBusy}
+                                  onClick={() => void handleUninstallCustomSkill(skill)}
+                                >
+                                  卸载
+                                </UiButton>
+                              </div>
                             </div>
-                            {item.desc && <div className="plg-preset-desc">{item.desc}</div>}
-                          </div>
-
-                          <div className="plg-preset-foot">
-                            <span className="plg-badge">SKILL.md</span>
-                            {isInstalled ? (
-                              <span className="plg-badge ok">已安装</span>
-                            ) : (
-                              <UiButton
-                                variant="outline"
-                                size="sm"
-                                loading={isBusy}
-                                onClick={() => void handleInstallDiscoverSkill(item)}
-                              >
-                                一键安装
-                              </UiButton>
-                            )}
-                          </div>
-                        </article>
-                      );
-                    })}
-                  </div>
-                )}
-              </>
-            ) : null}
-          </>
-        )}
-
-        {/* Section 3: Client Plugins — rendered inline when Skills sub-tab is 'plugins' */}
-        {pluginSection === 'skills' && skillViewTab === 'plugins' && (
-          <>
-            <div className="plg-sec-label">
-              <span>客户端插件 · 共发现 {totalPluginsCount} 项</span>
-              <span className="plg-token-pill">
-                Node {state?.nodeOk === false ? '未检测到' : state?.nodeVer || '就绪'}
-              </span>
-            </div>
-
-            <div className="plg-source-pills" role="tablist" aria-label="按客户端筛选插件">
-              {PLUGIN_CLIENT_TABS.map((tab) => {
-                let cnt = 0;
-                if (tab.id === 'all') cnt = totalPluginsCount;
-                else if (tab.id === 'shared') cnt = pluginAddons.length;
-                else if (tab.id === 'antigravity') cnt = 1 + (localPluginsByClient.antigravity?.length ?? 0);
-                else cnt = localPluginsByClient[tab.id]?.length ?? 0;
-
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={pluginClientFilter === tab.id}
-                    className={`plg-source-pill${pluginClientFilter === tab.id ? ' active' : ''}`}
-                    onClick={() => setPluginClientFilter(tab.id)}
-                  >
-                    <span>{tab.label}</span>
-                    <span className="plg-tab-cnt">{cnt}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Group A: Cross-client shared plugin packs */}
-            {(pluginClientFilter === 'all' || pluginClientFilter === 'shared') && (
+                          );
+                        })}
+                      </div>
+                    </>
+                  )}
+                </>
+              )
+            ) : (
               <>
-                <div className="plg-sec-label">
-                  <span>全端通用插件包</span>
-                  <span className="plg-badge">自动同步至已装客户端</span>
-                </div>
-                <div className="ohlao-hairline-list" role="list" aria-label="全端通用插件包">
-                  {pluginAddons.map((addon) => {
-                    const isBusy = busyKey === `addon:${addon.id}`;
-                    return (
-                      <div
-                        key={addon.id}
-                        className={`ohlao-hairline-row${addon.installed ? ' is-active' : ''}`}
-                        role="listitem"
-                      >
-                        <div className="plg-row-main">
-                          <div className="plg-row-top">
-                            <span className={`ohlao-dot${addon.installed ? ' ok' : ''}`} />
-                            <span className="plg-row-title">{addon.name}</span>
-                            {addon.badge && <span className="plg-badge plg-mono">{addon.badge}</span>}
-                            {addon.installed && <span className="plg-badge ok">已同步</span>}
-                          </div>
-                          <div className="plg-row-meta">
-                            <span>{addon.desc || ''}</span>
-                            {addon.syncedClients && addon.syncedClients.length > 0 && (
-                              <>
-                                <span>·</span>
-                                <span>{addon.syncedClients.join(' / ')}</span>
-                              </>
-                            )}
-                          </div>
-                        </div>
-                        <div className="plg-row-acts">
-                          <UiButton
-                            variant={addon.installed ? 'outline' : 'primary'}
-                            size="sm"
-                            loading={isBusy}
-                            onClick={() => void handleToggleAddon(addon, true)}
-                          >
-                            {addon.installed ? '重装同步' : '一键安装'}
-                          </UiButton>
-                          {addon.installed && (
-                            <UiButton
-                              variant="ghost"
-                              size="sm"
-                              style={{ color: 'var(--ui-danger)' }}
-                              disabled={isBusy}
-                              onClick={() => void handleToggleAddon(addon, false)}
-                            >
-                              卸载
-                            </UiButton>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </>
-            )}
-
-            {/* Group B: Antigravity Exclusive Plugins */}
-            {(pluginClientFilter === 'all' || pluginClientFilter === 'antigravity') && (
-              <>
-                <div className="plg-sec-label">
-                  <span>Antigravity 专属插件</span>
-                  <span className="plg-badge">仅作用于 Antigravity</span>
-                </div>
-                <div className="ohlao-hairline-list" role="list" aria-label="Antigravity 专属插件">
-                  <div
-                    className={`ohlao-hairline-row${state?.agyFast ? ' is-active' : ''}`}
-                    role="listitem"
-                  >
-                    <div className="plg-row-main">
-                      <div className="plg-row-top">
-                        <Zap
-                          size={14}
-                          style={{ color: state?.agyFast ? 'var(--ui-success)' : 'var(--ui-muted)' }}
-                        />
-                        <span className="plg-row-title">agy-fast 极速省流插件</span>
-                        <span className="plg-badge">Antigravity 专属</span>
-                        {state?.agyFastVersion && (
-                          <span className="plg-badge plg-mono">v{state.agyFastVersion}</span>
-                        )}
-                        <span className={`plg-badge${state?.agyFast ? ' ok' : ''}`}>
-                          {state?.agyFast ? '已安装' : '未安装'}
-                        </span>
-                      </div>
-                      <div className="plg-row-meta">
-                        <span>批量读取与检索提速，降低 Antigravity 多轮工具调用 Token 消耗</span>
-                        {state?.nodeOk === false && (
-                          <>
-                            <span>·</span>
-                            <span style={{ color: 'var(--ui-warning)' }}>需 Node 22+</span>
-                          </>
-                        )}
-                      </div>
-                    </div>
-                    <div className="plg-row-acts">
-                      <UiButton
-                        variant={state?.agyFast ? 'outline' : 'primary'}
-                        size="sm"
-                        loading={busyKey === 'agy-fast'}
-                        onClick={() => void handleAgyFast(true)}
-                      >
-                        {state?.agyFast ? '更新/重装' : '一键安装'}
-                      </UiButton>
-                      {state?.agyFast && (
-                        <UiButton
-                          variant="ghost"
-                          size="sm"
-                          style={{ color: 'var(--ui-danger)' }}
-                          disabled={busyKey === 'agy-fast'}
-                          onClick={() => void handleAgyFast(false)}
-                        >
-                          卸载
-                        </UiButton>
-                      )}
-                    </div>
-                  </div>
-
-                  {(localPluginsByClient.antigravity ?? []).map((plug) => (
-                    <div key={plug.id} className="ohlao-hairline-row is-active" role="listitem">
-                      <div className="plg-row-main">
-                        <div className="plg-row-top">
-                          <span className="ohlao-dot ok" />
-                          <span className="plg-row-title">{plug.name}</span>
-                          {plug.version && <span className="plg-badge plg-mono">v{plug.version}</span>}
-                          <span className="plg-badge ok">本地已装</span>
-                        </div>
-                        <div className="plg-row-meta" title={plug.path}>
-                          {plug.desc ? <span>{plug.desc}</span> : <span className="plg-mono">{plug.path}</span>}
-                        </div>
-                      </div>
-                      <div className="plg-row-acts">
-                        <UiButton variant="ghost" size="sm" onClick={() => void handleOpenPluginDir(plug.path)}>
-                          <FolderOpen size={13} />
-                          <span>打开目录</span>
-                        </UiButton>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </>
-            )}
-
-            {/* Group C: Per-client Local Plugins (Claude / Codex / Gemini / Cursor / OpenCode) */}
-            {(['claude', 'codex', 'gemini', 'cursor', 'opencode'] as const)
-              .filter((cid) => pluginClientFilter === 'all' || pluginClientFilter === cid)
-              .map((cid) => {
-                const list = localPluginsByClient[cid] ?? [];
-                if (pluginClientFilter === 'all' && list.length === 0) return null;
-                return (
-                  <React.Fragment key={cid}>
+                {(skillSource === 'featured' || (skillSource === 'all' && !skillSearchQuery)) && builtinSkills.length > 0 && (
+                  <>
                     <div className="plg-sec-label">
-                      <span>{PLUGIN_CLIENT_NAME[cid]} 插件</span>
-                      <span className="plg-badge">{list.length} 项本地已装</span>
+                      <span>内置精选全端技能包 ({builtinSkills.length})</span>
                     </div>
-                    {list.length === 0 ? (
-                      <div className="plg-empty-box">
-                        暂未在 {PLUGIN_CLIENT_NAME[cid]} 本地插件目录检测到已安装插件
-                      </div>
-                    ) : (
-                      <div className="ohlao-hairline-list" role="list" aria-label={`${PLUGIN_CLIENT_NAME[cid]} 本地插件`}>
-                        {list.map((plug) => (
-                          <div key={plug.id} className="ohlao-hairline-row is-active" role="listitem">
-                            <div className="plg-row-main">
-                              <div className="plg-row-top">
-                                <span className="ohlao-dot ok" />
-                                <span className="plg-row-title">{plug.name}</span>
-                                {plug.version && <span className="plg-badge plg-mono">v{plug.version}</span>}
-                                <span className="plg-badge ok">本地已装</span>
+                    <div className="plg-preset-grid">
+                      {builtinSkills
+                        .filter((a) => !skillSearchQuery || `${a.name} ${a.desc}`.toLowerCase().includes(skillSearchQuery.toLowerCase()))
+                        .map((addon) => {
+                          const isBusy = busyKey === `addon:${addon.id}`;
+                          return (
+                            <article key={addon.id} className="plg-preset-card">
+                              <div className="plg-preset-body">
+                                <div className="plg-preset-top">
+                                  <span className="plg-preset-name">{addon.name}</span>
+                                  {addon.badge && <span className="plg-badge">{addon.badge}</span>}
+                                </div>
+                                {addon.desc && <div className="plg-preset-desc">{addon.desc}</div>}
                               </div>
-                              <div className="plg-row-meta" title={plug.path}>
-                                {plug.desc ? <span>{plug.desc}</span> : <span className="plg-mono">{plug.path}</span>}
+                              <div className="plg-preset-foot">
+                                <span className="plg-badge">全端内置</span>
+                                {addon.installed ? (
+                                  <span className="plg-badge ok">已安装</span>
+                                ) : (
+                                  <UiButton
+                                    variant="primary"
+                                    size="sm"
+                                    loading={isBusy}
+                                    onClick={() => void handleToggleAddon(addon, true)}
+                                  >
+                                    一键安装
+                                  </UiButton>
+                                )}
                               </div>
-                            </div>
-                            <div className="plg-row-acts">
-                              <UiButton variant="ghost" size="sm" onClick={() => void handleOpenPluginDir(plug.path)}>
-                                <FolderOpen size={13} />
-                                <span>打开目录</span>
-                              </UiButton>
-                            </div>
-                          </div>
+                            </article>
+                          );
+                        })}
+                    </div>
+                  </>
+                )}
+
+                {skillSource !== 'featured' && (
+                  <>
+                    {skillDiscoverSources.length > 0 && (
+                      <div className="plg-status-row">
+                        {skillDiscoverSources.map((src) => (
+                          <span key={src.id} className={`plg-badge${src.ok ? '' : ' warn'}`}>
+                            {src.ok ? `${src.name} · ${src.count} 项` : `${src.name} 暂不可达`}
+                          </span>
                         ))}
                       </div>
                     )}
-                  </React.Fragment>
-                );
-              })}
+
+                    {skillDiscoverError && (
+                      <div className="plg-feedback err" role="alert">
+                        开源技能订阅拉取失败：{skillDiscoverError}
+                      </div>
+                    )}
+
+                    {skillDiscoverLoading && !skillDiscoverLoadedOnce ? (
+                      <div className="plg-empty-box">正在同步开源技能订阅源…</div>
+                    ) : skillDiscoverItems.length === 0 ? (
+                      <div className="plg-empty-box">未找到匹配的开源技能，可切换来源下拉或清空关键词重试</div>
+                    ) : (
+                      <div className="plg-preset-grid">
+                        {skillDiscoverItems.map((item) => {
+                          const isInstalled = item.installed || installedSkillNames.has(item.name.toLowerCase());
+                          const key = `dskill:${item.source}:${item.name}`;
+                          const isBusy = busyKey === key;
+
+                          return (
+                            <article
+                              key={`${item.source}:${item.name}`}
+                              className="plg-preset-card"
+                              data-skill-discover={item.name}
+                            >
+                              <div className="plg-preset-body">
+                                <div className="plg-preset-top">
+                                  <span className="plg-preset-name" title={item.title || item.name}>
+                                    {item.title || item.name}
+                                  </span>
+                                  {item.repoUrl && (
+                                    <button
+                                      type="button"
+                                      className="plg-ext-btn"
+                                      title="在浏览器打开项目源码"
+                                      aria-label={`查看 ${item.name} 源码`}
+                                      onClick={() => openExternalUrl(item.repoUrl!)}
+                                    >
+                                      <ExternalLink size={13} />
+                                    </button>
+                                  )}
+                                </div>
+                                <div className="plg-preset-tags">
+                                  <span className="plg-badge">{item.sourceName}</span>
+                                  <span className="plg-badge plg-mono">{item.name}</span>
+                                </div>
+                                {item.desc && <div className="plg-preset-desc">{item.desc}</div>}
+                              </div>
+
+                              <div className="plg-preset-foot">
+                                <span className="plg-badge">SKILL.md</span>
+                                {isInstalled ? (
+                                  <span className="plg-badge ok">已安装</span>
+                                ) : (
+                                  <UiButton
+                                    variant="outline"
+                                    size="sm"
+                                    loading={isBusy}
+                                    onClick={() => void handleInstallDiscoverSkill(item)}
+                                  >
+                                    一键安装
+                                  </UiButton>
+                                )}
+                              </div>
+                            </article>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </>
+                )}
+              </>
+            )}
           </>
         )}
 
-        {/* Section 4: Unified Rules & Safety Guard (安全护栏 | 跨端规则同步 | 压缩记忆回灌) */}
+        {/* Section 4: Unified Rules & Safety Guard with Category Dropdown */}
         {pluginSection === 'guard' && (
           <>
-            <div className="plg-head">
+            <div className="plg-market-bar">
               <div className="plg-head-left">
-                <h2 className="plg-title">规则与护栏</h2>
-                <div className="plg-subtabs" role="tablist" aria-label="规则与护栏模式切换">
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={guardSubTab === 'guard'}
-                    className={`plg-subtab${guardSubTab === 'guard' ? ' active' : ''}`}
-                    onClick={() => setGuardSubTab('guard')}
-                  >
-                    <ShieldCheck size={13} />
-                    <span>安全护栏 ({enabledGuardClients}/3)</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={guardSubTab === 'rules'}
-                    className={`plg-subtab${guardSubTab === 'rules' ? ' active' : ''}`}
-                    onClick={() => setGuardSubTab('rules')}
-                  >
-                    <BookOpen size={13} />
-                    <span>跨端规则同步</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={guardSubTab === 'rehydrate'}
-                    className={`plg-subtab${guardSubTab === 'rehydrate' ? ' active' : ''}`}
-                    onClick={() => setGuardSubTab('rehydrate')}
-                  >
-                    <Zap size={13} />
-                    <span>压缩记忆回灌</span>
-                  </button>
-                </div>
+                <select
+                  className="plg-cat-select"
+                  aria-label="选择规则与护栏模块"
+                  value={guardSubTab}
+                  onChange={(e) => setGuardSubTab(e.target.value as 'guard' | 'rules' | 'rehydrate')}
+                >
+                  <option value="guard">高危命令安全护栏 ({enabledGuardClients}/3)</option>
+                  <option value="rules">跨端全局规则模板同步</option>
+                  <option value="rehydrate">压缩后记忆自动回灌</option>
+                </select>
               </div>
               {guardSubTab === 'guard' && (
                 <div className="plg-head-acts">
