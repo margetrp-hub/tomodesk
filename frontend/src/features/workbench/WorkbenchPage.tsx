@@ -1227,37 +1227,39 @@ export function WorkbenchPage() {
                   </div>
                 )}
 
-            {/* Config path footer with Auto-Rescan & Manual Directory Picker */}
-            <div className="wb-quiet-foot" style={{ flexWrap: 'wrap', gap: 8 }}>
-              <span style={{ flexShrink: 0 }}>配置</span>
-              <button
-                type="button"
-                className="wb-path-copy"
-                title={activePlat.configPath ? `点击复制：${activePlat.configPath}` : ''}
-                onClick={() => void handleCopyPath(activePlat.configPath ?? '')}
-              >
-                {activePlat.configPath || `尚未检测到 ${activePlat.name} 目录`}
-              </button>
-              <span className="wb-meta-sep">·</span>
-              <button
-                type="button"
-                className="wb-path-copy"
-                style={{ color: 'var(--ui-accent)', fontWeight: 500 }}
-                disabled={busyId.startsWith(`cfgdir:${activePlat.id}`)}
-                onClick={() => void handleConfigDirAction(activePlat, 'reset')}
-              >
-                自动重扫
-              </button>
-              <span className="wb-meta-sep">·</span>
-              <button
-                type="button"
-                className="wb-path-copy"
-                style={{ color: 'var(--ui-accent)', fontWeight: 500 }}
-                disabled={busyId.startsWith(`cfgdir:${activePlat.id}`)}
-                onClick={() => void handleConfigDirAction(activePlat, 'pick')}
-              >
-                手动选择目录
-              </button>
+            {/* Config path bar with clean subtle pill buttons */}
+            <div className="wb-quiet-foot">
+              <div className="wb-quiet-foot-left">
+                <span className="wb-quiet-lbl">配置</span>
+                <button
+                  type="button"
+                  className="wb-path-copy"
+                  title={activePlat.configPath ? `点击复制：${activePlat.configPath}` : ''}
+                  onClick={() => void handleCopyPath(activePlat.configPath ?? '')}
+                >
+                  {activePlat.configPath || `尚未检测到 ${activePlat.name} 目录`}
+                </button>
+              </div>
+              <div className="wb-quiet-foot-acts">
+                <button
+                  type="button"
+                  className="wb-foot-btn"
+                  disabled={busyId.startsWith(`cfgdir:${activePlat.id}`)}
+                  onClick={() => void handleConfigDirAction(activePlat, 'reset')}
+                >
+                  <RefreshCw size={11} />
+                  <span>自动重扫</span>
+                </button>
+                <button
+                  type="button"
+                  className="wb-foot-btn"
+                  disabled={busyId.startsWith(`cfgdir:${activePlat.id}`)}
+                  onClick={() => void handleConfigDirAction(activePlat, 'pick')}
+                >
+                  <FolderOpen size={11} />
+                  <span>改目录</span>
+                </button>
+              </div>
             </div>
 
             {/* Antigravity dedicated launch + collapsed maintenance disclosure */}

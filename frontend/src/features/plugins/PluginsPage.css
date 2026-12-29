@@ -255,16 +255,17 @@
 .plg-search-group {
   display: inline-flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 6px;
-  flex: 1;
-  min-width: 210px;
-  max-width: 360px;
+  flex: 0 1 auto;
+  min-width: 0;
 }
 
 .plg-search-wrap {
   position: relative;
-  flex: 1;
-  min-width: 0;
+  width: 220px;
+  min-width: 150px;
+  max-width: 100%;
   display: flex;
   align-items: center;
 }

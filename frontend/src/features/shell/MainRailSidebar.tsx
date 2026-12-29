@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronRight,
@@ -14,6 +14,23 @@ import { sortPlatformsByTier } from '@/lib/platformOrder';
 import { useApp } from '@/store/AppContext';
 import type { PlatformInfo } from '@/shared/types';
 import './MainRailSidebar.css';
+
+const RAIL_WIDTH_KEY = 'ohlao_rail_width';
+const RAIL_DEFAULT_WIDTH = 184;
+const RAIL_MIN_WIDTH = 152;
+const RAIL_MAX_WIDTH = 280;
+
+function readSavedRailWidth(): number {
+  try {
+    const n = Number(window.localStorage.getItem(RAIL_WIDTH_KEY));
+    if (Number.isFinite(n) && n >= RAIL_MIN_WIDTH && n <= RAIL_MAX_WIDTH) {
+      return Math.round(n);
+    }
+  } catch {
+    // ignore
+  }
+  return RAIL_DEFAULT_WIDTH;
+}
 
 export function MainRailSidebar() {
   const {
@@ -34,6 +51,45 @@ export function MainRailSidebar() {
   const [uninstalledOpen, setUninstalledOpen] = useState(false);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<{ id: string; pos: 'before' | 'after' } | null>(null);
+  const [railWidth, setRailWidth] = useState<number>(readSavedRailWidth);
+  const [resizing, setResizing] = useState(false);
+  const resizeStartRef = useRef<{ x: number; w: number } | null>(null);
+
+  useEffect(() => {
+    if (!resizing) return;
+    const onMove = (e: PointerEvent) => {
+      const st = resizeStartRef.current;
+      if (!st) return;
+      const next = Math.max(RAIL_MIN_WIDTH, Math.min(RAIL_MAX_WIDTH, Math.round(st.w + (e.clientX - st.x))));
+      setRailWidth(next);
+    };
+    const onUp = () => {
+      setResizing(false);
+      resizeStartRef.current = null;
+      try {
+        window.localStorage.setItem(RAIL_WIDTH_KEY, String(railWidth));
+      } catch {
+        // ignore
+      }
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+    };
+  }, [resizing, railWidth]);
+
+  useEffect(() => {
+    if (resizing) return;
+    try {
+      window.localStorage.setItem(RAIL_WIDTH_KEY, String(railWidth));
+    } catch {
+      // ignore
+    }
+  }, [railWidth, resizing]);
 
   const sorted = useMemo(
     () => sortPlatformsByTier(state?.platforms ?? [], platformOrder),
@@ -150,7 +206,8 @@ export function MainRailSidebar() {
 
   return (
     <aside
-      className={`ohlao-sidebar rail-shell${sidebarCollapsed ? ' is-collapsed' : ''}`}
+      className={`ohlao-sidebar rail-shell${sidebarCollapsed ? ' is-collapsed' : ''}${resizing ? ' is-resizing' : ''}`}
+      style={sidebarCollapsed ? undefined : { width: railWidth }}
       aria-label="我的 AI 工具导航"
     >
       <div className="ohlao-side-head">
@@ -242,6 +299,22 @@ export function MainRailSidebar() {
           {!sidebarCollapsed && <span>安装更多工具</span>}
         </button>
       </div>
+
+      {!sidebarCollapsed && (
+        <div
+          className={`rail-resizer${resizing ? ' active' : ''}`}
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="拖拽调整侧栏宽度（双击恢复默认）"
+          title="拖拽调整宽度，双击恢复默认"
+          onPointerDown={(e) => {
+            e.preventDefault();
+            resizeStartRef.current = { x: e.clientX, w: railWidth };
+            setResizing(true);
+          }}
+          onDoubleClick={() => setRailWidth(RAIL_DEFAULT_WIDTH)}
+        />
+      )}
     </aside>
   );
 }

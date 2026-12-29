@@ -1,12 +1,46 @@
-/* Scheme A Permanent Dual-Section Left Rail (Tools + Global Hub) */
+/* Slim Resizable Left Rail (default 184px, drag 152–280px, collapse 54px) */
 
 .rail-shell {
-  width: 232px;
-  gap: 6px;
+  position: relative;
+  width: 184px;
+  gap: 5px;
+  padding-bottom: 2px;
+}
+
+.rail-shell.is-resizing {
+  transition: none;
+  user-select: none;
 }
 
 .rail-shell.is-collapsed {
-  width: 58px;
+  width: 54px;
+}
+
+.rail-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: -8px;
+  width: 10px;
+  cursor: col-resize;
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.rail-resizer::after {
+  content: '';
+  width: 2px;
+  height: 100%;
+  border-radius: 999px;
+  background: transparent;
+  transition: background-color 140ms ease;
+}
+
+.rail-resizer:hover::after,
+.rail-resizer.active::after {
+  background: color-mix(in srgb, var(--ui-accent) 62%, transparent);
 }
 
 .rail-head-acts {
@@ -52,19 +86,19 @@
 }
 
 .rail-tool-item {
-  min-height: 40px;
-  padding: 5px 8px 5px 4px;
-  gap: 7px;
+  min-height: 38px;
+  padding: 5px 7px 5px 5px;
+  gap: 6px;
 }
 
 .rail-shell.is-collapsed .rail-tool-item {
-  padding: 6px;
+  padding: 5px;
   gap: 0;
 }
 
 .rail-drag-grip {
-  width: 14px;
-  height: 24px;
+  width: 10px;
+  height: 22px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -134,11 +168,11 @@
 }
 
 .rail-install-more-btn {
-  margin-top: 6px;
+  margin-top: 2px;
   width: 100%;
-  height: 32px;
-  padding: 0 10px;
-  border-radius: 9px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 8px;
   border: 1px dashed var(--ui-border);
   background: transparent;
   color: var(--ui-muted);
@@ -150,6 +184,7 @@
   justify-content: center;
   gap: 5px;
   cursor: pointer;
+  flex-shrink: 0;
   transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
 }
 

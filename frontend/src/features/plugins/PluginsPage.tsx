@@ -962,11 +962,8 @@ export function PluginsPage() {
                 </div>
 
                 {mcpViewTab === 'installed' ? (
-                  <span
-                    className={`plg-token-pill${totalEstTokens > 12000 ? ' warn' : ''}`}
-                    title="当前已启用 MCP 的预估启动上下文开销"
-                  >
-                    已启用 {enabledServerCount} 项 · {fmtTok(totalEstTokens)}
+                  <span className="plg-token-pill">
+                    已启用 {enabledServerCount} / {servers.length}
                   </span>
                 ) : (
                   <select
@@ -1087,11 +1084,7 @@ export function PluginsPage() {
                             <div className="plg-row-top">
                               <span className={`ohlao-dot${anyEnabled ? ' ok' : ''}`} />
                               <span className="plg-row-title">{srv.name}</span>
-                              <span className="plg-badge plg-mono">{transportBadge(srv.transport)}</span>
-                              {Number(srv.estTokens ?? 0) > 0 && (
-                                <span className="plg-badge">{fmtTok(srv.estTokens)}</span>
-                              )}
-                              {envCount > 0 && <span className="plg-badge">环境变量 {envCount}</span>}
+                              {envCount > 0 && <span className="plg-badge">含 {envCount} 项变量</span>}
                             </div>
 
                             {summary && (
@@ -1145,16 +1138,6 @@ export function PluginsPage() {
               </>
             ) : (
               <>
-                {mcpMarketSource !== 'presets' && mcpDiscoverSources.length > 0 && (
-                  <div className="plg-status-row">
-                    {mcpDiscoverSources.map((src) => (
-                      <span key={src.id} className={`plg-badge${src.ok ? '' : ' warn'}`}>
-                        {src.ok ? `${src.name} · ${src.count} 项` : `${src.name} 暂不可达`}
-                      </span>
-                    ))}
-                  </div>
-                )}
-
                 {mcpMarketSource === 'presets' ? (
                   filteredPresets.length === 0 ? (
                     <div className="plg-empty-box">未找到匹配的精选 MCP</div>
@@ -1425,9 +1408,24 @@ export function PluginsPage() {
                   >
                     <option value="all">来源：全部开源技能</option>
                     <option value="featured">来源：内置精选包 ({builtinSkills.length})</option>
-                    <option value="anthropic">来源：Anthropic 官方</option>
-                    <option value="openai">来源：OpenAI 官方</option>
-                    <option value="workshop">来源：创意工坊</option>
+                    <option value="anthropic">
+                      来源：Anthropic 官方
+                      {skillDiscoverSources.find((s) => s.id === 'anthropic')?.ok
+                        ? ` (${skillDiscoverSources.find((s) => s.id === 'anthropic')?.count ?? 0})`
+                        : ''}
+                    </option>
+                    <option value="openai">
+                      来源：OpenAI 官方
+                      {skillDiscoverSources.find((s) => s.id === 'openai')?.ok
+                        ? ` (${skillDiscoverSources.find((s) => s.id === 'openai')?.count ?? 0})`
+                        : ''}
+                    </option>
+                    <option value="workshop">
+                      来源：创意工坊
+                      {skillDiscoverSources.find((s) => s.id === 'workshop')?.ok
+                        ? ` (${skillDiscoverSources.find((s) => s.id === 'workshop')?.count ?? 0})`
+                        : ''}
+                    </option>
                   </select>
                 )}
               </div>
@@ -1691,16 +1689,6 @@ export function PluginsPage() {
 
                 {skillSource !== 'featured' && (
                   <>
-                    {skillDiscoverSources.length > 0 && (
-                      <div className="plg-status-row">
-                        {skillDiscoverSources.map((src) => (
-                          <span key={src.id} className={`plg-badge${src.ok ? '' : ' warn'}`}>
-                            {src.ok ? `${src.name} · ${src.count} 项` : `${src.name} 暂不可达`}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-
                     {skillDiscoverError && (
                       <div className="plg-feedback err" role="alert">
                         开源技能订阅拉取失败：{skillDiscoverError}
