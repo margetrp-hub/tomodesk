@@ -105,6 +105,9 @@ export interface OverlayFeedbackContextValue {
   updatePromptOpen: boolean;
   setUpdatePromptOpen: (open: boolean) => void;
 
+  localProxyDrawerOpen: boolean;
+  setLocalProxyDrawerOpen: (open: boolean) => void;
+
   closeAllPrimaryModals: () => void;
   closeTopmostModal: () => boolean;
 }
@@ -135,6 +138,7 @@ export function OverlayFeedbackProvider({ children }: { children: React.ReactNod
   const [sessionReplayModal, setSessionReplayModal] = useState<SessionReplayModalState>({ open: false });
   const [workshopPublishOpen, setWorkshopPublishOpen] = useState(false);
   const [updatePromptOpen, setUpdatePromptOpen] = useState(false);
+  const [localProxyDrawerOpen, setLocalProxyDrawerOpen] = useState(false);
 
   const appendLog = useCallback((text: string, level: LogLine['level'] = 'dim') => {
     const clean = text.trim();
@@ -185,6 +189,7 @@ export function OverlayFeedbackProvider({ children }: { children: React.ReactNod
     setCommandPaletteOpen(false);
     setSessionReplayModal((prev) => (prev.open ? { ...prev, open: false } : prev));
     setWorkshopPublishOpen(false);
+    setLocalProxyDrawerOpen(false);
   }, []);
 
   const openMcpModal = useCallback(
@@ -283,13 +288,14 @@ export function OverlayFeedbackProvider({ children }: { children: React.ReactNod
     if (officialModal.open) { closeOfficialModal(); return true; }
     if (sessionReplayModal.open) { closeSessionReplayModal(); return true; }
     if (workshopPublishOpen) { setWorkshopPublishOpen(false); return true; }
+    if (localProxyDrawerOpen) { setLocalProxyDrawerOpen(false); return true; }
     if (cloudAccountModal.open) { closeCloudAccountModal(); return true; }
     if (installAppsOpen) { setInstallAppsOpen(false); return true; }
     if (settingsModal.open) { closeSettingsModal(); return true; }
     return false;
   }, [
     commandPaletteOpen, updatePromptOpen, mcpModal.open, costAuditModal.open, ccsKeyModal.open,
-    officialModal.open, sessionReplayModal.open, workshopPublishOpen,
+    officialModal.open, sessionReplayModal.open, workshopPublishOpen, localProxyDrawerOpen,
     cloudAccountModal.open, installAppsOpen, settingsModal.open,
     closeMcpModal, closeCostAuditModal, closeCcsKeyModal, closeOfficialModal,
     closeSessionReplayModal, closeCloudAccountModal, closeSettingsModal,
@@ -310,6 +316,7 @@ export function OverlayFeedbackProvider({ children }: { children: React.ReactNod
       sessionReplayModal, openSessionReplayModal, closeSessionReplayModal,
       workshopPublishOpen, setWorkshopPublishOpen,
       updatePromptOpen, setUpdatePromptOpen,
+      localProxyDrawerOpen, setLocalProxyDrawerOpen,
       closeAllPrimaryModals, closeTopmostModal,
     }),
     [
@@ -322,7 +329,7 @@ export function OverlayFeedbackProvider({ children }: { children: React.ReactNod
       cloudAccountModal, openCloudAccountModal, closeCloudAccountModal,
       installAppsOpen, settingsModal, openSettingsModal, closeSettingsModal,
       commandPaletteOpen, sessionReplayModal, openSessionReplayModal, closeSessionReplayModal,
-      workshopPublishOpen, updatePromptOpen, closeAllPrimaryModals, closeTopmostModal,
+      workshopPublishOpen, updatePromptOpen, localProxyDrawerOpen, closeAllPrimaryModals, closeTopmostModal,
     ],
   );
 

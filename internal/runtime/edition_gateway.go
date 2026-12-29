@@ -36,8 +36,10 @@ func editionBrandMap() map[string]any {
 		"workshopUrl":      activeWorkshopOrigin(),
 		"defaultWorkshop":  defaultWorkshopOrigin,
 		"repoUrl":          defaultRepoURL,
-		"hasShim":          editionHasEmbeddedShim,
-		"lockOfficialSite": editionLockOfficialSite,
+		"hasShim":               editionHasEmbeddedShim,
+		"lockOfficialSite":      editionLockOfficialSite,
+		"localProxyEnabled":     editionLocalProxyEnabled,
+		"localProxyDefaultPort": editionLocalProxyPort,
 		"sponsor": map[string]any{
 			"enabled":  editionSponsorEnabled && !hideSponsor,
 			"hidden":   hideSponsor,

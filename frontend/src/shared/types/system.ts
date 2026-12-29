@@ -22,6 +22,8 @@ export interface BrandMeta {
   repoUrl?: string;
   hasShim?: boolean;
   lockOfficialSite?: boolean;
+  localProxyEnabled?: boolean;
+  localProxyDefaultPort?: number;
   sponsor?: BrandSponsorInfo;
 }
 

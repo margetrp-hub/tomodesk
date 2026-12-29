@@ -38,10 +38,10 @@ import {
 
 const COMPACT_NAV_ITEMS: ReadonlyArray<BottomNavItem> = [
   { id: 'main', label: '工作台', icon: 'home' },
-  { id: 'usage', label: '用量', icon: 'chart' },
-  { id: 'plugins', label: '插件', icon: 'layers' },
+  { id: 'usage', label: '额度', icon: 'chart' },
+  { id: 'plugins', label: '扩展', icon: 'layers' },
   { id: 'memory', label: '记忆', icon: 'bookmark' },
-  { id: 'enhance', label: '外观', icon: 'sparkles' },
+  { id: 'enhance', label: '工具箱', icon: 'sparkles' },
 ];
 
 function resolveCompactDockVariant(appearance: AppearancePrefs): BottomNavKineticVariant {

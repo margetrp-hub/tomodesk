@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useMemo, useState } from
 import type {
   AppearanceViewMode,
   ClientZoneTabId,
+  GuardSubTabId,
   MemorySectionId,
   PluginSectionId,
   TopTabId,
@@ -27,6 +28,8 @@ export interface NavigationContextValue {
   pluginSection: PluginSectionId;
   setPluginSection: (sec: PluginSectionId) => void;
   openPluginSection: (sec: PluginSectionId) => void;
+  guardSubTab: GuardSubTabId;
+  setGuardSubTab: (sub: GuardSubTabId) => void;
   sidebarCollapsed: boolean;
   toggleSidebarCollapsed: () => void;
   setSidebarCollapsed: (collapsed: boolean) => void;
@@ -72,6 +75,7 @@ export function NavigationProvider({ children }: { children: React.ReactNode }) 
   const [diyItem, setDiyItemState] = useState<string>('themes');
   const [memorySection, setMemorySection] = useState<MemorySectionId>('graph');
   const [pluginSection, setPluginSection] = useState<PluginSectionId>('mcp');
+  const [guardSubTab, setGuardSubTab] = useState<GuardSubTabId>('guard');
   const [sidebarCollapsed, setSidebarCollapsedState] = useState<boolean>(readSavedSidebarCollapsed);
 
   const setSidebarCollapsed = useCallback((collapsed: boolean) => {
@@ -96,17 +100,28 @@ export function NavigationProvider({ children }: { children: React.ReactNode }) 
   }, []);
 
   const openUsageTab = useCallback((sub: UsageSubTab) => {
-    setUsageSubTab(sub);
+    if (sub === 'insights') {
+      setMemorySection('insights');
+      setActiveTab('memory');
+      return;
+    }
+    setUsageSubTab(sub === 'audit' ? 'audit' : 'quota');
     setActiveTab('usage');
   }, []);
 
   const openMemorySection = useCallback((sec: MemorySectionId) => {
+    if (sec === 'rules' || sec === 'rehydrate') {
+      setPluginSection('guard');
+      setGuardSubTab(sec);
+      setActiveTab('plugins');
+      return;
+    }
     setMemorySection(sec);
     setActiveTab('memory');
   }, []);
 
   const openPluginSection = useCallback((sec: PluginSectionId) => {
-    setPluginSection(sec);
+    setPluginSection(sec === 'plugins' ? 'skills' : sec);
     setActiveTab('plugins');
   }, []);
 
@@ -117,8 +132,9 @@ export function NavigationProvider({ children }: { children: React.ReactNode }) 
 
   const setDiyItem = useCallback((item: string) => {
     if (item === 'rehydrate') {
-      setMemorySection('rehydrate');
-      setActiveTab('memory');
+      setPluginSection('guard');
+      setGuardSubTab('rehydrate');
+      setActiveTab('plugins');
       return;
     }
     setDiyItemState(normalizeAppearanceModule(item));
@@ -126,8 +142,9 @@ export function NavigationProvider({ children }: { children: React.ReactNode }) 
 
   const openDiyItem = useCallback((item: string) => {
     if (item === 'rehydrate') {
-      setMemorySection('rehydrate');
-      setActiveTab('memory');
+      setPluginSection('guard');
+      setGuardSubTab('rehydrate');
+      setActiveTab('plugins');
       return;
     }
     const next = normalizeAppearanceModule(item);
@@ -145,12 +162,14 @@ export function NavigationProvider({ children }: { children: React.ReactNode }) 
       appearanceView, setAppearanceView,
       memorySection, setMemorySection, openMemorySection,
       pluginSection, setPluginSection, openPluginSection,
+      guardSubTab, setGuardSubTab,
       sidebarCollapsed, toggleSidebarCollapsed, setSidebarCollapsed,
     }),
     [
       activeTab, usageSubTab, openUsageTab, clientZoneTab,
       diyItem, setDiyItem, openDiyItem, appearanceView, setAppearanceView,
       memorySection, openMemorySection, pluginSection, openPluginSection,
+      guardSubTab,
       sidebarCollapsed, toggleSidebarCollapsed, setSidebarCollapsed,
     ],
   );

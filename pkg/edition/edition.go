@@ -37,6 +37,13 @@ type OAuthClientConfig struct {
 	RedirectURI  string
 }
 
+// LocalProxyConfig configures the optional local subscription proxy (e.g. 127.0.0.1:8317/v1).
+// Enabled in open-source TomoDesk; kept disabled in commercial gateway distributions.
+type LocalProxyConfig struct {
+	Enabled     bool
+	DefaultPort int
+}
+
 // Config is the single, strict contract injected by any distribution (OSS TomoDesk
 // or downstream commercial distributions like OHLAO Assistant) into TomoDesk Core.
 type Config struct {
@@ -68,6 +75,7 @@ type Config struct {
 
 	AntigravityOAuth OAuthClientConfig
 	GeminiOAuth      OAuthClientConfig
+	LocalProxy       LocalProxyConfig
 
 	HasEmbeddedShim      bool
 	LockOfficialSite     bool

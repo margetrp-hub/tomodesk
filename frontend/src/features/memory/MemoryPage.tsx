@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  BarChart3,
   BookMarked,
   Brain,
   Check,
@@ -19,6 +20,7 @@ import {
 } from 'lucide-react';
 import { UiBadge, UiButton, UiEmptyState, UiSkeleton } from '@ai-design-system/react/core';
 import { CollapsibleSidebar, type SidebarNavItem } from '@/features/shell';
+import { InsightsPage } from '@/features/usage';
 import { PlatformLogo } from '@/shared/ui/PlatformLogo';
 import { KnowledgeGraphPage } from './KnowledgeGraphPage';
 import { apiGet, apiPost } from '@/lib/api';
@@ -138,7 +140,7 @@ function engineClientEnabled(engine: MemoryMcpEngine, clientId: string): boolean
   return false;
 }
 
-export function MemoryPage() {
+export function MemoryPage({ embeddedSection }: { embeddedSection?: 'rules' | 'rehydrate' } = {}) {
   const {
     memorySection,
     setMemorySection,
@@ -149,7 +151,11 @@ export function MemoryPage() {
     pushToast,
     appendLog,
   } = useApp();
-  const activeSection: MemorySectionId = memorySection;
+  const activeSection: MemorySectionId = embeddedSection
+    ? embeddedSection
+    : memorySection === 'rules' || memorySection === 'rehydrate'
+      ? 'graph'
+      : memorySection;
   const setSection = setMemorySection;
 
   // 1. Global Rules Sync & Per-Client Original File Viewer/Editor
@@ -807,15 +813,8 @@ export function MemoryPage() {
         dotTone: 'ok',
       },
       {
-        id: 'rules',
-        label: '全局规则同步',
-        sub: syncedRuleCount > 0 ? `已同步 ${syncedRuleCount} 端` : `${ruleTargets.length || 8} 端规则管理`,
-        icon: <FileText size={14} strokeWidth={1.9} />,
-        dotTone: syncedRuleCount > 0 ? 'ok' : '',
-      },
-      {
         id: 'shared-mcp',
-        label: '跨端持久记忆',
+        label: '各端记忆',
         sub:
           totalNativeFiles > 0
             ? `各端 ${totalNativeFiles} 份 · 图谱 ${graphData?.entityCount ?? mcpStatus?.entityCount ?? 0}`
@@ -826,20 +825,17 @@ export function MemoryPage() {
         dotTone: sharedMemoryMountedCount > 0 || totalNativeFiles > 0 ? 'ok' : '',
       },
       {
-        id: 'rehydrate',
-        label: '压缩后记忆回灌',
-        sub: rehydrateActiveCount > 0 ? `${rehydrateActiveCount}/6 端已启` : '未启用',
-        icon: <Brain size={14} strokeWidth={1.9} />,
-        dotTone: rehydrateActiveCount === 6 ? 'ok' : rehydrateActiveCount > 0 ? 'info' : '',
+        id: 'insights',
+        label: '会话与用量',
+        sub: '跨端本地会话回放与 Token 趋势',
+        icon: <BarChart3 size={14} strokeWidth={1.9} />,
+        dotTone: '',
       },
     ],
     [
       graphData?.entityCount,
       mcpStatus?.entityCount,
-      rehydrateActiveCount,
-      ruleTargets.length,
       sharedMemoryMountedCount,
-      syncedRuleCount,
       totalNativeFiles,
     ],
   );
@@ -853,50 +849,14 @@ export function MemoryPage() {
     return inspectDraft;
   }, [inspectViewMode, inspectData?.userContent, inspectData?.syncedBlock, inspectDraft]);
 
-  return (
-    <main
-      className="ohlao-inset-pane"
-      style={activeSection === 'graph' ? { padding: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' } : undefined}
-      aria-label="跨端记忆与图谱内容"
-    >
-      <div
-        className="hub-topbar"
-        style={activeSection === 'graph' ? { padding: '12px 16px', marginBottom: 0 } : undefined}
-      >
-        <div className="hub-topbar-title">
-          <Brain size={16} strokeWidth={1.9} />
-          <span>跨端记忆与图谱</span>
-        </div>
-        <div className="hub-seg-nav" role="tablist" aria-label="记忆与图谱导航">
-          {sidebarItems.map((item) => {
-            const active = activeSection === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                className={`hub-seg-btn${active ? ' active' : ''}`}
-                onClick={() => setSection(item.id as MemorySectionId)}
-              >
-                {item.icon}
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
-        </div>
-        <UiButton
-          variant="ghost"
-          size="sm"
-          title="全端缓存与过期备份清理已统一收口至「设置 → 环境与维护」"
-          onClick={() => openSettingsModal('env')}
-        >
-          <HeartPulse size={13} strokeWidth={1.9} />
-          <span>{totalHealthBytes > 0 ? `缓存清理 (${fmtBytes(totalHealthBytes)})` : '环境缓存清理'}</span>
-        </UiButton>
-      </div>
-        {/* Section 0: Interactive Obsidian-Style Knowledge Graph */}
-        {activeSection === 'graph' && <KnowledgeGraphPage />}
+  const isFullHeightView = !embeddedSection && (activeSection === 'graph' || activeSection === 'insights');
+  const innerSections = (
+    <>
+      {/* Section 0: Interactive Obsidian-Style Knowledge Graph */}
+      {activeSection === 'graph' && <KnowledgeGraphPage />}
+
+      {/* Section 0b: Cross-Client Session Replay & Usage Insights */}
+      {activeSection === 'insights' && <InsightsPage />}
 
         {/* Section 1: Global Rules — Separate Per-Client Original Inspector + Cross-Client Preset Batch Sync */}
         {activeSection === 'rules' && (
@@ -1724,6 +1684,56 @@ export function MemoryPage() {
             )}
           </>
         )}
+    </>
+  );
+
+  if (embeddedSection) {
+    return <div className="mem-embedded-wrap">{innerSections}</div>;
+  }
+
+  return (
+    <main
+      className="ohlao-inset-pane"
+      style={isFullHeightView ? { padding: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' } : undefined}
+      aria-label="记忆与图谱"
+    >
+      <div
+        className="hub-topbar"
+        style={isFullHeightView ? { padding: '12px 16px', marginBottom: 0 } : undefined}
+      >
+        <div className="hub-topbar-title">
+          <Brain size={16} strokeWidth={1.9} />
+          <span>记忆与图谱</span>
+        </div>
+        <div className="hub-seg-nav" role="tablist" aria-label="记忆与图谱导航">
+          {sidebarItems.map((item) => {
+            const active = activeSection === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                className={`hub-seg-btn${active ? ' active' : ''}`}
+                onClick={() => setSection(item.id as MemorySectionId)}
+              >
+                {item.icon}
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+        <UiButton
+          variant="ghost"
+          size="sm"
+          title="全端缓存与过期备份清理已统一收口至「设置 → 环境与维护」"
+          onClick={() => openSettingsModal('env')}
+        >
+          <HeartPulse size={13} strokeWidth={1.9} />
+          <span>{totalHealthBytes > 0 ? `缓存清理 (${fmtBytes(totalHealthBytes)})` : '环境缓存清理'}</span>
+        </UiButton>
+      </div>
+      {innerSections}
     </main>
   );
 }

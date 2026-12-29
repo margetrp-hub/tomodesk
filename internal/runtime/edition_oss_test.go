@@ -26,9 +26,15 @@ func TestDualEditionBrandAndWorkshopSettings(t *testing.T) {
 		if editionLockOfficialSite || len(officialAccountSitesCopy()) != 0 {
 			t.Fatalf("OSS edition must not lock official provider sites")
 		}
+		if brand["localProxyEnabled"] != true {
+			t.Fatalf("OSS edition must expose localProxyEnabled=true, got %+v", brand["localProxyEnabled"])
+		}
 	} else if editionID == "ohlao" {
 		if brand["cliName"] != "ohlao" || !editionLockOfficialSite {
 			t.Fatalf("unexpected ohlao brand: %+v", brand)
+		}
+		if brand["localProxyEnabled"] != false {
+			t.Fatalf("OHLAO commercial edition must keep localProxyEnabled=false")
 		}
 	}
 

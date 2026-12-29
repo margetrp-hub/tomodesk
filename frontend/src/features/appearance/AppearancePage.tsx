@@ -270,6 +270,31 @@ export function AppearancePage() {
   const [workshopFilter, setWorkshopFilter] = useState<WorkshopFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [paletteTuneOpen, setPaletteTuneOpen] = useState(false);
+  const [lastHeroTab, setLastHeroTab] = useState<'pet' | 'themes'>('pet');
+
+  const isAdvancedModule =
+    activeModule.id === 'wallpapers' ||
+    activeModule.id === 'editor' ||
+    activeModule.id === 'splash-sound' ||
+    activeModule.id === 'ag-sidebar' ||
+    activeModule.id === 'cli-hud';
+  const heroTab: 'pet' | 'themes' =
+    activeModule.id === 'pet' ? 'pet' : activeModule.id === 'themes' ? 'themes' : lastHeroTab;
+
+  useEffect(() => {
+    if (activeModule.id === 'pet' || activeModule.id === 'themes') {
+      setLastHeroTab(activeModule.id);
+    }
+  }, [activeModule.id]);
+
+  useEffect(() => {
+    if (!isAdvancedModule) return;
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDiyItem(heroTab);
+    };
+    document.addEventListener('keydown', onEsc);
+    return () => document.removeEventListener('keydown', onEsc);
+  }, [isAdvancedModule, heroTab, setDiyItem]);
 
   useEffect(() => {
     if (!moreMenuOpen) return;
@@ -735,22 +760,26 @@ export function AppearancePage() {
     () => new Map(equippedSlots.map((s) => [s.id, `${s.label}：${s.val}`])),
     [equippedSlots],
   );
-  const isTerminalSubModule = activeModule.group === '终端专属';
+  const advancedModules = useMemo(
+    () => APPEARANCE_MODULES.filter((m) => m.id !== 'pet' && m.id !== 'themes'),
+    [],
+  );
   const equippedRemovable = equippedSlots.filter((s) => s.equipped);
 
   return (
-    <main className="ohlao-inset-pane" aria-label={activeModule.label}>
-      {/* Single flattened top bar */}
+    <main className="ohlao-inset-pane" aria-label="桌宠与主题">
+      {/* Streamlined 2-stage hero bar (桌宠 | 主题与工坊) + 高级外观 drawer trigger */}
       <div className="hub-topbar">
         <div className="hub-topbar-title">
           <Sparkles size={16} strokeWidth={1.9} />
-          <span>外观与桌宠</span>
+          <span>桌宠与主题</span>
         </div>
 
-        <div className="hub-seg-nav" role="tablist" aria-label="全局外观导航">
-          {APPEARANCE_MODULES.filter((m) => m.group === '全端通用').map((m) => {
+        <div className="hub-seg-nav" role="tablist" aria-label="桌宠与主题切换">
+          {(['pet', 'themes'] as const).map((id) => {
+            const m = APPEARANCE_MODULES.find((item) => item.id === id)!;
             const Icon = m.icon;
-            const active = activeModule.id === m.id;
+            const active = heroTab === id;
             const hasActive = equippedDotMap[m.id];
             return (
               <button
@@ -763,7 +792,7 @@ export function AppearancePage() {
                 onClick={() => setDiyItem(m.id)}
               >
                 <Icon size={13} strokeWidth={1.9} />
-                <span>{m.label}</span>
+                <span>{id === 'themes' ? '主题与工坊' : '桌宠'}</span>
                 {hasActive && <span className="ohlao-dot ok" aria-hidden="true" />}
               </button>
             );
@@ -771,6 +800,15 @@ export function AppearancePage() {
         </div>
 
         <div className="app-topbar-actions">
+          <UiButton
+            variant={isAdvancedModule ? 'primary' : 'outline'}
+            size="sm"
+            title="壁纸、字体光标、开机音效、Antigravity 侧栏与 CLI 状态栏"
+            onClick={() => setDiyItem(isAdvancedModule ? heroTab : 'wallpapers')}
+          >
+            <SlidersHorizontal size={13} strokeWidth={1.9} />
+            <span>高级外观</span>
+          </UiButton>
           <UiButton
             variant="ghost"
             size="sm"
@@ -792,19 +830,19 @@ export function AppearancePage() {
           </UiButton>
           <div className="app-more-wrap" ref={moreMenuRef}>
             <UiButton
-              variant={isTerminalSubModule || moreMenuOpen ? 'outline' : 'ghost'}
+              variant={moreMenuOpen ? 'outline' : 'ghost'}
               size="sm"
               aria-expanded={moreMenuOpen}
               aria-haspopup="menu"
-              title="终端专属模块与已装扮管理"
+              title="已装扮管理与还原默认"
               onClick={() => setMoreMenuOpen((v) => !v)}
             >
               <MoreHorizontal size={14} strokeWidth={2} />
             </UiButton>
             {moreMenuOpen && (
               <div className="app-more-menu" role="menu">
-                <div className="app-more-label">终端专属</div>
-                {APPEARANCE_MODULES.filter((m) => m.group === '终端专属').map((m) => {
+                <div className="app-more-label">高级外观抽屉</div>
+                {advancedModules.map((m) => {
                   const Icon = m.icon;
                   const active = activeModule.id === m.id;
                   return (
@@ -870,25 +908,12 @@ export function AppearancePage() {
         </div>
       </div>
 
-      {isTerminalSubModule && (
-        <div className="app-submod-bar">
-          <UiButton variant="ghost" size="sm" onClick={() => setDiyItem('themes')}>
-            <ArrowLeft size={13} strokeWidth={2} />
-            <span>返回</span>
-          </UiButton>
-          <span className="app-submod-title">{activeModule.label}</span>
-          {activeModule.scopeBadge && (
-            <UiBadge variant="quiet" tone="info">{activeModule.scopeBadge}</UiBadge>
-          )}
-        </div>
-      )}
-
-      {activeModule.pickerScope && <CompactTargetPicker scopeFilter={activeModule.pickerScope} />}
+      {heroTab === 'themes' && <CompactTargetPicker scopeFilter="theme" />}
       <SkinApplyReceiptBar items={lastReceipt} />
 
       <div className="diy-stage-body">
-          {/* Module 1: 主题（统一卡片口径：所有社区 .agtheme + 全部经典配色同格同卡） */}
-          {activeModule.id === 'themes' && themeTab === 'installed' && (
+          {/* Hero Stage 1: 主题与工坊（统一卡片口径：所有社区 .agtheme + 全部经典配色同格同卡） */}
+          {heroTab === 'themes' && themeTab === 'installed' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12, paddingBottom: 14 }}>
               <div className="app-toolbar">
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', flex: 1 }}>
@@ -1139,7 +1164,8 @@ export function AppearancePage() {
             </div>
           )}
 
-          {activeModule.id === 'themes' && themeTab === 'workshop' && (
+          {/* Hero Stage 1b: 创意工坊 */}
+          {heroTab === 'themes' && themeTab === 'workshop' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12, paddingBottom: 14 }}>
               <div className="diy-actions-row" style={{ width: '100%' }}>
                 <input
@@ -1326,29 +1352,73 @@ export function AppearancePage() {
             </div>
           )}
 
-          {/* Module 2: 壁纸 */}
-          {activeModule.id === 'wallpapers' && <WallpapersPanel />}
-
-          {/* Module 3: 桌宠（3D 动态 · 像素 · Live2D · 创意工坊） */}
-          {activeModule.id === 'pet' && <MascotPanel />}
-
-          {/* Module 4: 字体与光标 */}
-          {activeModule.id === 'editor' && <EditorFeelPanel />}
-
-          {/* Module 5: 开机与提示音 */}
-          {activeModule.id === 'splash-sound' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              <SplashPanel />
-              <StatuslineSoundPanel mode="sound" />
-            </div>
-          )}
-
-          {/* Module 6 (终端专属): Antigravity · 侧栏装饰与打包 */}
-          {activeModule.id === 'ag-sidebar' && <AgThemePanel />}
-
-          {/* Module 7 (终端专属): CLI · 状态栏与提示符 */}
-          {activeModule.id === 'cli-hud' && <StatuslineSoundPanel mode="cli" />}
+          {/* Hero Stage 2: 桌宠（3D 动态 · 像素 · Live2D · 创意工坊） */}
+          {heroTab === 'pet' && <MascotPanel />}
         </div>
+
+      {/* Right-side Advanced Appearance Drawer (壁纸 / 字体光标 / 开机音效 / AG 侧栏 / CLI HUD) */}
+      {isAdvancedModule && (
+        <div
+          className="app-adv-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="高级外观微调"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setDiyItem(heroTab);
+          }}
+        >
+          <aside className="app-adv-drawer">
+            <div className="app-adv-head">
+              <div className="app-adv-title">
+                <SlidersHorizontal size={15} strokeWidth={1.9} />
+                <span>高级外观微调</span>
+              </div>
+              <button
+                type="button"
+                className="ohlao-icon-btn"
+                aria-label="关闭高级外观抽屉"
+                onClick={() => setDiyItem(heroTab)}
+              >
+                <X size={15} />
+              </button>
+            </div>
+
+            <div className="app-adv-tabs" role="tablist" aria-label="高级外观模块">
+              {advancedModules.map((m) => {
+                const Icon = m.icon;
+                const active = activeModule.id === m.id;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    className={`app-adv-tab${active ? ' active' : ''}`}
+                    onClick={() => setDiyItem(m.id)}
+                  >
+                    <Icon size={13} strokeWidth={1.9} />
+                    <span>{m.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="app-adv-body">
+              {activeModule.pickerScope && <CompactTargetPicker scopeFilter={activeModule.pickerScope} />}
+              {activeModule.id === 'wallpapers' && <WallpapersPanel />}
+              {activeModule.id === 'editor' && <EditorFeelPanel />}
+              {activeModule.id === 'splash-sound' && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                  <SplashPanel />
+                  <StatuslineSoundPanel mode="sound" />
+                </div>
+              )}
+              {activeModule.id === 'ag-sidebar' && <AgThemePanel />}
+              {activeModule.id === 'cli-hud' && <StatuslineSoundPanel mode="cli" />}
+            </div>
+          </aside>
+        </div>
+      )}
     </main>
   );
 }

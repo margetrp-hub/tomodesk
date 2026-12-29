@@ -76,6 +76,7 @@ export function CommandPaletteModal() {
     openCcsKeyModal,
     openCloudAccountModal,
     setInstallAppsOpen,
+    setLocalProxyDrawerOpen,
     openSettingsModal,
     resolvedMode,
     setAppearance,
@@ -112,8 +113,8 @@ export function CommandPaletteModal() {
       {
         id: 'nav-quota',
         group: '导航',
-        label: '前往 · 用量与额度 / 官方额度',
-        keywords: 'quota 额度 看板 官方账号',
+        label: state?.brand?.localProxyEnabled ? '前往 · 额度与代理 / 官方号池' : '前往 · 额度与验真 / 官方号池',
+        keywords: 'quota proxy 额度 号池 官方账号 代理',
         shortcut: 'Ctrl+2',
         Icon: Gauge,
         run: () => {
@@ -122,21 +123,21 @@ export function CommandPaletteModal() {
         },
       },
       {
-        id: 'nav-insights',
+        id: 'nav-audit',
         group: '导航',
-        label: '前往 · 用量与额度 / 会话用量',
-        keywords: 'insights usage 用量 费用 统计 数据源',
-        Icon: BarChart3,
+        label: '前往 · 额度与验真 / 实扣与验真',
+        keywords: 'audit cost cache 实扣 缓存 巡检 智商',
+        Icon: ShieldCheck,
         run: () => {
           close();
-          openUsageTab('insights');
+          openUsageTab('audit');
         },
       },
       {
         id: 'nav-plugins',
         group: '导航',
-        label: '前往 · 插件中心',
-        keywords: 'plugins mcp skills 插件 技能 服务器',
+        label: '前往 · 扩展与规则',
+        keywords: 'plugins mcp skills rules guard 插件 技能 规则 护栏',
         shortcut: 'Ctrl+3',
         Icon: Blocks,
         run: () => {
@@ -148,7 +149,7 @@ export function CommandPaletteModal() {
         id: 'nav-memory',
         group: '导航',
         label: '前往 · 记忆与图谱',
-        keywords: 'memory rules rehydrate graph obsidian 记忆 规则 回灌 知识图谱',
+        keywords: 'memory insights graph obsidian 记忆 会话 用量 知识图谱',
         shortcut: 'Ctrl+4',
         Icon: Brain,
         run: () => {
@@ -157,28 +158,55 @@ export function CommandPaletteModal() {
         },
       },
       {
+        id: 'nav-insights',
+        group: '导航',
+        label: '前往 · 记忆与图谱 / 会话与用量',
+        keywords: 'insights usage session 用量 费用 会话 回放',
+        Icon: BarChart3,
+        run: () => {
+          close();
+          openMemorySection('insights');
+        },
+      },
+      {
         id: 'nav-enhance',
         group: '导航',
-        label: '前往 · 外观与主题中心',
-        keywords: 'appearance theme workshop 外观 主题 工坊',
+        label: '工具箱 · 桌宠与主题',
+        keywords: 'appearance theme workshop pet 桌宠 主题 工坊 工具箱',
         shortcut: 'Ctrl+5',
         Icon: Palette,
         run: () => {
           close();
-          setActiveTab('enhance');
+          openDiyItem('pet');
         },
       },
       {
         id: 'nav-diy',
         group: '导航',
-        label: '前往 · 外观 / DIY 改造',
-        keywords: 'diy studio 个性改造 壁纸 看板娘',
+        label: '工具箱 · 高级外观微调',
+        keywords: 'diy studio 高级外观 壁纸 字体 音效 侧栏 hud',
         Icon: SlidersHorizontal,
         run: () => {
           close();
           openDiyItem('wallpapers');
         },
       },
+      ...(state?.brand?.localProxyEnabled
+        ? [
+            {
+              id: 'act-local-proxy',
+              group: '快捷操作',
+              label: '工具箱 · 本地订阅代理池 (:8317)',
+              keywords: 'proxy local 8317 akproxy 代理 号池 反代',
+              Icon: Network,
+              run: () => {
+                close();
+                openUsageTab('quota');
+                setLocalProxyDrawerOpen(true);
+              },
+            },
+          ]
+        : []),
 
       // 常用操作
       {
@@ -399,6 +427,7 @@ export function CommandPaletteModal() {
     openCcsKeyModal,
     openCloudAccountModal,
     setInstallAppsOpen,
+    setLocalProxyDrawerOpen,
     openSettingsModal,
     setAppearance,
     refreshState,

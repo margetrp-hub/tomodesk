@@ -131,6 +131,7 @@ var (
 		"/api/cost-audit/state": true,
 		"/api/alerts":           true, "/api/usage/summary": true,
 		"/api/doctor/wizard": true, "/api/doctor/report": true,
+		"/api/local-proxy/status": true,
 	}
 	apiGetOrPostPaths = map[string]bool{
 		"/api/hotkey": true, "/api/skins/diy": true, "/api/profile/export": true,
@@ -487,6 +488,11 @@ func buildMux() *http.ServeMux {
 	mux.HandleFunc("/api/official-accounts/oauth/status", apiOfficialAccountsOAuthStatus)
 	mux.HandleFunc("/api/official-accounts/oauth/exchange", apiOfficialAccountsOAuthExchange)
 	mux.HandleFunc("/api/official-accounts/oauth/cancel", apiOfficialAccountsOAuthCancel)
+	mux.HandleFunc("/api/local-proxy/status", apiLocalProxyStatus)
+	mux.HandleFunc("/api/local-proxy/start", apiLocalProxyStart)
+	mux.HandleFunc("/api/local-proxy/stop", apiLocalProxyStop)
+	mux.HandleFunc("/api/local-proxy/config", apiLocalProxyConfig)
+	mux.HandleFunc("/api/local-proxy/regenerate-key", apiLocalProxyRegenerateKey)
 	mux.HandleFunc("/api/repair", apiSimple(runRepair))
 	mux.HandleFunc("/api/billing", apiBilling)
 	mux.HandleFunc("/api/cost-audit/state", apiCostAuditState)

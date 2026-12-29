@@ -1,15 +1,21 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpCircle,
   BarChart3,
   Blocks,
   Brain,
+  ChevronDown,
   Copy,
+  Download,
+  HeartPulse,
   Layers,
   Minus,
+  Network,
   Settings,
+  SlidersHorizontal,
   Sparkles,
   Square,
+  Wrench,
   X,
 } from 'lucide-react';
 import {
@@ -33,14 +39,6 @@ interface NavTabDef {
   Icon: React.ComponentType<{ size?: number; strokeWidth?: number }>;
 }
 
-const NAV_TABS: NavTabDef[] = [
-  { id: 'main', label: '我的工具', shortLabel: '工具', shortcut: 'Ctrl+1', Icon: Layers },
-  { id: 'usage', label: '额度与用量', shortLabel: '额度', shortcut: 'Ctrl+2', Icon: BarChart3 },
-  { id: 'memory', label: '记忆与图谱', shortLabel: '记忆', shortcut: 'Ctrl+4', Icon: Brain },
-  { id: 'enhance', label: '桌宠与外观', shortLabel: '桌宠', shortcut: 'Ctrl+5', Icon: Sparkles },
-  { id: 'plugins', label: '插件与工坊', shortLabel: '工坊', shortcut: 'Ctrl+3', Icon: Blocks },
-];
-
 const RESIZE_EDGES: ResizeEdge[] = ['n', 's', 'w', 'e', 'nw', 'ne', 'sw', 'se'];
 
 export function TitleBar() {
@@ -48,7 +46,10 @@ export function TitleBar() {
     state,
     activeTab,
     setActiveTab,
+    openUsageTab,
     openDiyItem,
+    setInstallAppsOpen,
+    setLocalProxyDrawerOpen,
     settingsModal,
     openSettingsModal,
     updateInfo,
@@ -56,6 +57,26 @@ export function TitleBar() {
   } = useApp();
 
   const [maximized, setMaximized] = useState(false);
+  const [toolboxOpen, setToolboxOpen] = useState(false);
+  const toolboxRef = useRef<HTMLDivElement | null>(null);
+
+  const localProxyEnabled = Boolean(state?.brand?.localProxyEnabled);
+
+  const navTabs = useMemo<NavTabDef[]>(
+    () => [
+      { id: 'main', label: '工作台', shortLabel: '工作台', shortcut: 'Ctrl+1', Icon: Layers },
+      {
+        id: 'usage',
+        label: localProxyEnabled ? '额度与代理' : '额度与验真',
+        shortLabel: '额度',
+        shortcut: 'Ctrl+2',
+        Icon: BarChart3,
+      },
+      { id: 'plugins', label: '扩展与规则', shortLabel: '扩展', shortcut: 'Ctrl+3', Icon: Blocks },
+      { id: 'memory', label: '记忆与图谱', shortLabel: '记忆', shortcut: 'Ctrl+4', Icon: Brain },
+    ],
+    [localProxyEnabled],
+  );
 
   const tablistRef = useRef<HTMLDivElement | null>(null);
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -67,13 +88,34 @@ export function TitleBar() {
 
   const syncIndicator = () => {
     const btn = tabRefs.current[activeTab];
-    if (!btn) return;
+    if (!btn) {
+      setIndicator((prev) => (prev.ready ? { ...prev, ready: false } : prev));
+      return;
+    }
     setIndicator({ left: btn.offsetLeft, width: btn.offsetWidth, ready: true });
   };
 
   useLayoutEffect(() => {
     syncIndicator();
-  }, [activeTab]);
+  }, [activeTab, localProxyEnabled]);
+
+  useEffect(() => {
+    if (!toolboxOpen) return;
+    const onDocDown = (e: MouseEvent) => {
+      if (toolboxRef.current && !toolboxRef.current.contains(e.target as Node)) {
+        setToolboxOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setToolboxOpen(false);
+    };
+    document.addEventListener('mousedown', onDocDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDocDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [toolboxOpen]);
 
   useEffect(() => {
     const onResize = () => syncIndicator();
@@ -166,7 +208,7 @@ export function TitleBar() {
             style={{ width: indicator.width, transform: `translateX(${indicator.left}px)` }}
             aria-hidden="true"
           />
-          {NAV_TABS.map(({ id, label, shortLabel, shortcut, Icon }) => {
+          {navTabs.map(({ id, label, shortLabel, shortcut, Icon }) => {
             const active = activeTab === id;
             return (
               <button
@@ -180,13 +222,7 @@ export function TitleBar() {
                 data-nav={id}
                 className={`ohlao-nav-tab${active ? ' active' : ''}`}
                 title={`${label} (${shortcut})`}
-                onClick={() => {
-                  if (id === 'enhance') {
-                    openDiyItem('pet');
-                  } else {
-                    setActiveTab(id);
-                  }
-                }}
+                onClick={() => setActiveTab(id)}
               >
                 <Icon size={14} strokeWidth={1.9} />
                 <span className="ohlao-tab-full">{label}</span>
@@ -208,6 +244,106 @@ export function TitleBar() {
               <span>升级 v{updateInfo?.latestVersion ?? ''}</span>
             </button>
           )}
+
+          <div className="ohlao-toolbox-wrap" ref={toolboxRef}>
+            <button
+              type="button"
+              className={`ohlao-toolbox-btn${activeTab === 'enhance' || toolboxOpen ? ' active' : ''}`}
+              aria-expanded={toolboxOpen}
+              aria-haspopup="menu"
+              data-testid="topbar-toolbox-btn"
+              title="工具箱（桌宠与主题、高级外观、环境医生、安装工具）"
+              onClick={() => setToolboxOpen((v) => !v)}
+            >
+              <Wrench size={13} strokeWidth={1.9} />
+              <span>工具箱</span>
+              <ChevronDown size={12} strokeWidth={2} />
+            </button>
+
+            {toolboxOpen && (
+              <div className="ohlao-toolbox-menu" role="menu" aria-label="工具箱">
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={`ohlao-toolbox-item${activeTab === 'enhance' ? ' is-active' : ''}`}
+                  onClick={() => {
+                    setToolboxOpen(false);
+                    openDiyItem('pet');
+                  }}
+                >
+                  <Sparkles size={14} strokeWidth={1.9} />
+                  <span className="ohlao-toolbox-item-meta">
+                    <span className="ohlao-toolbox-item-title">桌宠与主题</span>
+                    <span className="ohlao-toolbox-item-sub">60fps 全屏桌宠 · 主题工坊</span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="ohlao-toolbox-item"
+                  onClick={() => {
+                    setToolboxOpen(false);
+                    openDiyItem('wallpapers');
+                  }}
+                >
+                  <SlidersHorizontal size={14} strokeWidth={1.9} />
+                  <span className="ohlao-toolbox-item-meta">
+                    <span className="ohlao-toolbox-item-title">高级外观微调</span>
+                    <span className="ohlao-toolbox-item-sub">壁纸 · 字体 · 音效 · 侧栏 · HUD</span>
+                  </span>
+                </button>
+                {localProxyEnabled && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="ohlao-toolbox-item"
+                    onClick={() => {
+                      setToolboxOpen(false);
+                      openUsageTab('quota');
+                      setLocalProxyDrawerOpen(true);
+                    }}
+                  >
+                    <Network size={14} strokeWidth={1.9} />
+                    <span className="ohlao-toolbox-item-meta">
+                      <span className="ohlao-toolbox-item-title">本地订阅代理池</span>
+                      <span className="ohlao-toolbox-item-sub">127.0.0.1:{state?.brand?.localProxyDefaultPort || 8317}/v1</span>
+                    </span>
+                  </button>
+                )}
+                <div className="ohlao-toolbox-sep" />
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="ohlao-toolbox-item"
+                  onClick={() => {
+                    setToolboxOpen(false);
+                    setInstallAppsOpen(true);
+                  }}
+                >
+                  <Download size={14} strokeWidth={1.9} />
+                  <span className="ohlao-toolbox-item-meta">
+                    <span className="ohlao-toolbox-item-title">安装更多 AI 工具</span>
+                    <span className="ohlao-toolbox-item-sub">CLI 与桌面 IDE 一键安装</span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="ohlao-toolbox-item"
+                  onClick={() => {
+                    setToolboxOpen(false);
+                    openSettingsModal('env');
+                  }}
+                >
+                  <HeartPulse size={14} strokeWidth={1.9} />
+                  <span className="ohlao-toolbox-item-meta">
+                    <span className="ohlao-toolbox-item-title">环境医生与维护</span>
+                    <span className="ohlao-toolbox-item-sub">环境体检 · 缓存清理 · 快照</span>
+                  </span>
+                </button>
+              </div>
+            )}
+          </div>
 
           <NotificationCenter />
 

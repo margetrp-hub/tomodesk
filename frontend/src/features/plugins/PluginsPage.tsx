@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { UiButton, UiEmptyState } from '@ai-design-system/react/core';
 import { CollapsibleSidebar, type SidebarNavItem } from '@/features/shell';
+import { MemoryPage } from '@/features/memory';
 import { apiGet, apiPost, openExternalUrl } from '@/lib/api';
 import { useApp } from '@/store/AppContext';
 import type {
@@ -46,6 +47,7 @@ import './PluginsPage.css';
 type McpMarketSource = 'presets' | 'official' | 'workshop';
 type SkillMarketSource = 'all' | 'workshop' | 'anthropic' | 'openai';
 type SubPageMode = 'installed' | 'market';
+type SkillSubMode = 'installed' | 'market' | 'plugins';
 type PluginClientFilter = 'all' | 'shared' | 'antigravity' | 'claude' | 'codex' | 'gemini' | 'cursor' | 'opencode';
 
 const PLUGIN_CLIENT_TABS: Array<{ id: PluginClientFilter; label: string }> = [
@@ -146,6 +148,8 @@ export function PluginsPage() {
     refreshState,
     pluginSection,
     setPluginSection,
+    guardSubTab,
+    setGuardSubTab,
     sidebarCollapsed,
     toggleSidebarCollapsed,
     mcpVersion,
@@ -162,8 +166,15 @@ export function PluginsPage() {
 
   // Installed vs Marketplace split tabs (separate pages, no vertical stacking)
   const [mcpViewTab, setMcpViewTab] = useState<SubPageMode>('installed');
-  const [skillViewTab, setSkillViewTab] = useState<SubPageMode>('installed');
+  const [skillViewTab, setSkillViewTab] = useState<SkillSubMode>('installed');
   const [pluginClientFilter, setPluginClientFilter] = useState<PluginClientFilter>('all');
+
+  useEffect(() => {
+    if (pluginSection === 'plugins') {
+      setSkillViewTab('plugins');
+      setPluginSection('skills');
+    }
+  }, [pluginSection, setPluginSection]);
 
   // Online MCP Discovery Market state
   const [mcpMarketSource, setMcpMarketSource] = useState<McpMarketSource>('presets');
@@ -473,22 +484,22 @@ export function PluginsPage() {
       },
       {
         id: 'skills',
-        label: '扩展技能 (Skills)',
-        sub: `${builtinSkills.length + customSkills.length} 项`,
+        label: 'Skills 与插件',
+        sub: `${builtinSkills.length + customSkills.length + totalPluginsCount} 项`,
         icon: <BookOpen size={14} strokeWidth={1.9} />,
-        dotTone: builtinSkills.some((s) => s.installed) || customSkills.length > 0 ? 'ok' : '',
-      },
-      {
-        id: 'plugins',
-        label: '客户端插件',
-        sub: `${totalPluginsCount} 项 · 分端管理`,
-        icon: <Blocks size={14} strokeWidth={1.9} />,
-        dotTone: state?.agyFast || pluginAddons.some((p) => p.installed) || localClientPlugins.length > 0 ? 'ok' : '',
+        dotTone:
+          builtinSkills.some((s) => s.installed) ||
+          customSkills.length > 0 ||
+          state?.agyFast ||
+          pluginAddons.some((p) => p.installed) ||
+          localClientPlugins.length > 0
+            ? 'ok'
+            : '',
       },
       {
         id: 'guard',
-        label: '安全护栏',
-        sub: `${enabledGuardClients}/3 端 · ${enabledGuardRules}/${guardRules.length || 6} 规则`,
+        label: '规则与护栏',
+        sub: `护栏 ${enabledGuardClients}/3 · 规则与回灌`,
         icon:
           enabledGuardClients > 0 ? (
             <ShieldCheck size={14} strokeWidth={1.9} />
@@ -892,13 +903,13 @@ export function PluginsPage() {
   }, [servers]);
 
   return (
-    <main className="ohlao-inset-pane" aria-label="插件库与开放工坊">
+    <main className="ohlao-inset-pane" aria-label="扩展与规则">
       <div className="hub-topbar">
         <div className="hub-topbar-title">
           <Blocks size={16} strokeWidth={1.9} />
-          <span>插件库 & 开放工坊</span>
+          <span>扩展与规则</span>
         </div>
-        <div className="hub-seg-nav" role="tablist" aria-label="插件库导航">
+        <div className="hub-seg-nav" role="tablist" aria-label="扩展与规则导航">
           {sidebarItems.map((item) => {
             const active = pluginSection === item.id;
             return (
@@ -1373,13 +1384,13 @@ export function PluginsPage() {
           </>
         )}
 
-        {/* Section 2: Extended Skills — Clean 2-page split: 已安装 | 技能市场 */}
+        {/* Section 2: Unified Skills & Client Plugins (已安装 Skills | 技能市场 | 客户端插件) */}
         {pluginSection === 'skills' && (
           <>
             <div className="plg-head">
               <div className="plg-head-left">
-                <h2 className="plg-title">扩展技能 (Skills)</h2>
-                <div className="plg-subtabs" role="tablist" aria-label="扩展技能页面切换">
+                <h2 className="plg-title">Skills 与插件</h2>
+                <div className="plg-subtabs" role="tablist" aria-label="Skills 与插件切换">
                   <button
                     type="button"
                     role="tab"
@@ -1387,7 +1398,7 @@ export function PluginsPage() {
                     className={`plg-subtab${skillViewTab === 'installed' ? ' active' : ''}`}
                     onClick={() => setSkillViewTab('installed')}
                   >
-                    <span>已安装 ({builtinSkills.length + customSkills.length})</span>
+                    <span>已安装 Skills ({builtinSkills.length + customSkills.length})</span>
                   </button>
                   <button
                     type="button"
@@ -1398,6 +1409,16 @@ export function PluginsPage() {
                   >
                     <Store size={13} />
                     <span>技能市场</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={skillViewTab === 'plugins'}
+                    className={`plg-subtab${skillViewTab === 'plugins' ? ' active' : ''}`}
+                    onClick={() => setSkillViewTab('plugins')}
+                  >
+                    <Blocks size={13} />
+                    <span>客户端插件 ({totalPluginsCount})</span>
                   </button>
                 </div>
               </div>
@@ -1543,7 +1564,7 @@ export function PluginsPage() {
                   </>
                 )}
               </>
-            ) : (
+            ) : skillViewTab === 'market' ? (
               <>
                 <div className="plg-gh-bar">
                   <Github size={16} strokeWidth={1.9} style={{ color: 'var(--ui-muted)', flexShrink: 0 }} />
@@ -1707,31 +1728,18 @@ export function PluginsPage() {
                   </div>
                 )}
               </>
-            )}
+            ) : null}
           </>
         )}
 
-        {/* Section 3: Client Plugins — Strictly Grouped & Filtered by Client */}
-        {pluginSection === 'plugins' && (
+        {/* Section 3: Client Plugins — rendered inline when Skills sub-tab is 'plugins' */}
+        {pluginSection === 'skills' && skillViewTab === 'plugins' && (
           <>
-            <div className="plg-head">
-              <div className="plg-head-left">
-                <h2 className="plg-title">客户端插件</h2>
-                <span className="plg-token-pill">
-                  共发现 {totalPluginsCount} 项 · Node {state?.nodeOk === false ? '未检测到' : state?.nodeVer || '就绪'}
-                </span>
-              </div>
-              <div className="plg-head-acts">
-                <UiButton
-                  variant="outline"
-                  size="sm"
-                  loading={stateRefreshing}
-                  onClick={() => void handleRefreshAppState()}
-                >
-                  {!stateRefreshing && <RefreshCw size={13} />}
-                  <span>刷新</span>
-                </UiButton>
-              </div>
+            <div className="plg-sec-label">
+              <span>客户端插件 · 共发现 {totalPluginsCount} 项</span>
+              <span className="plg-token-pill">
+                Node {state?.nodeOk === false ? '未检测到' : state?.nodeVer || '就绪'}
+              </span>
             </div>
 
             <div className="plg-source-pills" role="tablist" aria-label="按客户端筛选插件">
@@ -1951,45 +1959,77 @@ export function PluginsPage() {
           </>
         )}
 
-        {/* Section 4: Safety Guard (Safety Net) */}
+        {/* Section 4: Unified Rules & Safety Guard (安全护栏 | 跨端规则同步 | 压缩记忆回灌) */}
         {pluginSection === 'guard' && (
           <>
             <div className="plg-head">
               <div className="plg-head-left">
-                <h2 className="plg-title">安全护栏 (Safety Net)</h2>
-                <span className={`plg-token-pill${enabledGuardClients === 0 ? ' warn' : ''}`}>
-                  已守护 {enabledGuardClients}/3 端 · 启用 {enabledGuardRules}/{guardRules.length || 6} 规则
-                </span>
-                {guardData?.cliReady !== undefined && (
-                  <span className={`plg-badge${guardData.cliReady ? ' ok' : ''}`}>
-                    {guardData.cliReady ? 'ohlao guard 就绪' : '规则护栏模式'}
-                  </span>
-                )}
+                <h2 className="plg-title">规则与护栏</h2>
+                <div className="plg-subtabs" role="tablist" aria-label="规则与护栏模式切换">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={guardSubTab === 'guard'}
+                    className={`plg-subtab${guardSubTab === 'guard' ? ' active' : ''}`}
+                    onClick={() => setGuardSubTab('guard')}
+                  >
+                    <ShieldCheck size={13} />
+                    <span>安全护栏 ({enabledGuardClients}/3)</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={guardSubTab === 'rules'}
+                    className={`plg-subtab${guardSubTab === 'rules' ? ' active' : ''}`}
+                    onClick={() => setGuardSubTab('rules')}
+                  >
+                    <BookOpen size={13} />
+                    <span>跨端规则同步</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={guardSubTab === 'rehydrate'}
+                    className={`plg-subtab${guardSubTab === 'rehydrate' ? ' active' : ''}`}
+                    onClick={() => setGuardSubTab('rehydrate')}
+                  >
+                    <Zap size={13} />
+                    <span>压缩记忆回灌</span>
+                  </button>
+                </div>
               </div>
-              <div className="plg-head-acts">
-                <UiButton
-                  variant="outline"
-                  size="sm"
-                  loading={guardLoading}
-                  onClick={() => void loadGuardState(false)}
-                >
-                  {!guardLoading && <RefreshCw size={13} />}
-                  <span>刷新</span>
-                </UiButton>
-                <UiButton
-                  variant={enabledGuardClients >= 3 ? 'outline' : 'primary'}
-                  size="sm"
-                  loading={busyKey === 'guard-toggle:all'}
-                  onClick={() =>
-                    void handleToggleGuardClient('all', enabledGuardClients < 3)
-                  }
-                >
-                  {busyKey !== 'guard-toggle:all' && <ShieldCheck size={13} />}
-                  <span>{enabledGuardClients >= 3 ? '全部停用' : '一键全端开启'}</span>
-                </UiButton>
-              </div>
+              {guardSubTab === 'guard' && (
+                <div className="plg-head-acts">
+                  <UiButton
+                    variant="outline"
+                    size="sm"
+                    loading={guardLoading}
+                    onClick={() => void loadGuardState(false)}
+                  >
+                    {!guardLoading && <RefreshCw size={13} />}
+                    <span>刷新</span>
+                  </UiButton>
+                  <UiButton
+                    variant={enabledGuardClients >= 3 ? 'outline' : 'primary'}
+                    size="sm"
+                    loading={busyKey === 'guard-toggle:all'}
+                    onClick={() =>
+                      void handleToggleGuardClient('all', enabledGuardClients < 3)
+                    }
+                  >
+                    {busyKey !== 'guard-toggle:all' && <ShieldCheck size={13} />}
+                    <span>{enabledGuardClients >= 3 ? '全部停用' : '一键全端开启'}</span>
+                  </UiButton>
+                </div>
+              )}
             </div>
 
+            {guardSubTab === 'rules' ? (
+              <MemoryPage embeddedSection="rules" />
+            ) : guardSubTab === 'rehydrate' ? (
+              <MemoryPage embeddedSection="rehydrate" />
+            ) : (
+              <>
             {guardError && (
               <div className="plg-feedback err" role="alert">
                 安全护栏状态加载失败：{guardError}
@@ -2232,6 +2272,8 @@ export function PluginsPage() {
                 )}
               </div>
             </details>
+              </>
+            )}
           </>
         )}
     </main>

@@ -40,6 +40,8 @@ var (
 	editionSponsorEndpoint    = "https://api.ohlaoai.com"
 	editionHasEmbeddedShim    = false
 	editionLockOfficialSite   = false
+	editionLocalProxyEnabled  = true
+	editionLocalProxyPort     = 8317
 
 	defaultConfigJSON           = []byte("{}")
 	editionOfficialAccountSites []string
@@ -114,6 +116,12 @@ func ApplyEdition(ed edition.Config) {
 	editionSponsorEndpoint = ed.Sponsor.Endpoint
 	editionHasEmbeddedShim = ed.HasEmbeddedShim
 	editionLockOfficialSite = ed.LockOfficialSite
+	editionLocalProxyEnabled = ed.LocalProxy.Enabled
+	if ed.LocalProxy.DefaultPort > 0 {
+		editionLocalProxyPort = ed.LocalProxy.DefaultPort
+	} else {
+		editionLocalProxyPort = 8317
+	}
 
 	if len(ed.DefaultConfigJSON) > 0 {
 		defaultConfigJSON = append([]byte(nil), ed.DefaultConfigJSON...)
