@@ -332,6 +332,10 @@ body,
   min-height: 0;
 }
 
+.ohlao-shell-split.is-full-stage {
+  gap: 0;
+}
+
 .ohlao-shell-content {
   flex: 1;
   min-width: 0;

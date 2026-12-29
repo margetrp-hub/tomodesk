@@ -299,6 +299,12 @@ export function PluginsPage() {
   useEffect(() => {
     if (pluginSection !== 'mcp' || mcpViewTab !== 'market') return;
     if (mcpMarketSource === 'presets') return;
+    if (mcpMarketSource === 'official' && !mcpSearchQuery) {
+      setMcpDiscoverItems([]);
+      setMcpDiscoverSources([]);
+      setMcpDiscoverError(null);
+      return;
+    }
     void fetchMcpDiscover(mcpMarketSource, mcpSearchQuery, false);
   }, [pluginSection, mcpViewTab, mcpMarketSource, mcpSearchQuery, fetchMcpDiscover]);
 
@@ -1264,11 +1270,33 @@ export function PluginsPage() {
                     {mcpDiscoverLoading && mcpDiscoverItems.length === 0 ? (
                       <div className="plg-empty-box">正在拉取在线 MCP 列表…</div>
                     ) : mcpDiscoverItems.length === 0 ? (
-                      <div className="plg-empty-box">
-                        {mcpMarketSource === 'workshop'
-                          ? '创意工坊暂未收录匹配条件的 MCP 作品，可切换至「MCP 官方注册表」查找'
-                          : '未找到匹配的 MCP 服务器，可更换关键词后重试'}
-                      </div>
+                      mcpMarketSource === 'official' && !mcpSearchQuery ? (
+                        <div className="plg-empty-box" style={{ display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'center' }}>
+                          <span>输入关键词按需搜索 MCP 官方注册表，或点选常用开发者词条</span>
+                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'center' }}>
+                            {['github', 'notion', 'postgres', 'supabase', 'cloudflare', 'docker', 'linear', 'slack', 'figma'].map((kw) => (
+                              <button
+                                key={kw}
+                                type="button"
+                                className="plg-source-pill"
+                                onClick={() => {
+                                  setMcpSearchInput(kw);
+                                  setMcpSearchQuery(kw);
+                                  void fetchMcpDiscover('official', kw, false);
+                                }}
+                              >
+                                {kw}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="plg-empty-box">
+                          {mcpMarketSource === 'workshop'
+                            ? '创意工坊暂未收录匹配条件的 MCP 作品，可切换至「精选内置」或按关键词查「MCP 官方注册表」'
+                            : '未找到匹配的 MCP 服务器，可更换关键词后重试'}
+                        </div>
+                      )
                     ) : (
                       <div className="plg-preset-grid">
                         {mcpDiscoverItems.map((item) => {
@@ -1317,7 +1345,11 @@ export function PluginsPage() {
                               </div>
 
                               <div className="plg-preset-foot">
-                                <span className="plg-badge plg-mono">{fmtTok(item.estTokens)}</span>
+                                {item.source !== 'official' && item.estTokens > 0 ? (
+                                  <span className="plg-badge plg-mono">{fmtTok(item.estTokens)}</span>
+                                ) : (
+                                  <span className="plg-badge">{item.transport === 'stdio' ? '本地进程' : '远程接口'}</span>
+                                )}
                                 <div className="plg-preset-acts">
                                   {existing ? (
                                     <>

@@ -79,12 +79,12 @@ const DEFAULT_SETTINGS: ForceSettings = {
 };
 
 const GROUP_META: Record<string, { label: string; cssVar: string }> = {
-  shared: { label: '共享图谱', cssVar: '--ui-accent' },
-  native: { label: '原生记忆', cssVar: '--ui-success' },
-  rules: { label: '全局规则', cssVar: '--ui-warning' },
-  vault: { label: '本地知识库', cssVar: '--ui-info' },
-  tag: { label: '标签 #tag', cssVar: '--ui-muted' },
-  hub: { label: '集群枢纽', cssVar: '--ui-text' },
+  shared: { label: '共享记忆', cssVar: '--ui-accent' },
+  native: { label: '本机记忆', cssVar: '--ui-success' },
+  rules: { label: '规则文件', cssVar: '--ui-warning' },
+  vault: { label: '持久记忆库', cssVar: '--ui-info' },
+  tag: { label: '标签', cssVar: '--ui-muted' },
+  hub: { label: '工具分组', cssVar: '--ui-text' },
 };
 
 function fmtBytes(bytes?: number): string {
@@ -1222,7 +1222,7 @@ export function KnowledgeGraphPage() {
         setRelTo('');
         setCreateOpen(false);
         await loadGraph(true);
-        pushToast({ text: `已连线：${from} → ${to}`, tone: 'ok' });
+        pushToast({ text: `已建立关联：${from} / ${to}`, tone: 'ok' });
       }
     } catch (err) {
       pushToast({ text: err instanceof Error ? err.message : String(err), tone: 'err' });
@@ -1284,10 +1284,10 @@ export function KnowledgeGraphPage() {
             {(
               [
                 { id: 'all', label: '全部', cnt: stats?.totalNodes ?? 0 },
-                { id: 'shared', label: '共享图谱', cnt: stats?.sharedCount ?? 0 },
-                { id: 'native', label: '本地记忆', cnt: stats?.nativeCount ?? 0 },
-                { id: 'rules', label: '全局规则', cnt: stats?.rulesCount ?? 0 },
-                { id: 'vault', label: '知识库', cnt: stats?.vaultCount ?? 0 },
+                { id: 'vault', label: '持久记忆库', cnt: stats?.vaultCount ?? 0 },
+                { id: 'native', label: '本机记忆', cnt: stats?.nativeCount ?? 0 },
+                { id: 'shared', label: '共享记忆', cnt: stats?.sharedCount ?? 0 },
+                { id: 'rules', label: '规则文件', cnt: stats?.rulesCount ?? 0 },
               ] as const
             ).map((g) => (
               <button
@@ -1319,12 +1319,12 @@ export function KnowledgeGraphPage() {
 
         <div className="kg-topbar-right">
           {selectedId && (
-            <div className="kg-local-seg" role="group" aria-label="局部图谱深度">
+            <div className="kg-local-seg" role="group" aria-label="关系范围">
               {(
                 [
-                  { v: 0, lbl: '全局' },
-                  { v: 1, lbl: '1跳' },
-                  { v: 2, lbl: '2跳' },
+                  { v: 0, lbl: '全部关系' },
+                  { v: 1, lbl: '相邻节点' },
+                  { v: 2, lbl: '展开2层' },
                 ] as const
               ).map((opt) => (
                 <button
@@ -1349,7 +1349,7 @@ export function KnowledgeGraphPage() {
             }}
           >
             <FolderPlus size={13} />
-            <span>知识库 ({vaults.length})</span>
+            <span>笔记目录 ({vaults.length})</span>
           </UiButton>
 
           <UiButton
@@ -1582,7 +1582,7 @@ export function KnowledgeGraphPage() {
               <div className="kg-pop-head">
                 <span className="kg-pop-title">
                   <SlidersHorizontal size={14} />
-                  <span>图谱设置（Obsidian 模式）</span>
+                  <span>图谱视图设置</span>
                 </span>
                 <button type="button" className="ohlao-icon-btn" onClick={() => setSettingsOpen(false)}>
                   <X size={13} />
@@ -1592,7 +1592,7 @@ export function KnowledgeGraphPage() {
               <div className="kg-set-sec">
                 <span className="kg-set-sec-title">过滤与显示</span>
                 <label className="kg-toggle-row">
-                  <span>显示标签节点 (#tag)</span>
+                  <span>显示标签节点</span>
                   <input
                     type="checkbox"
                     checked={settings.showTags}
@@ -1600,7 +1600,7 @@ export function KnowledgeGraphPage() {
                   />
                 </label>
                 <label className="kg-toggle-row">
-                  <span>显示孤立节点 (Orphans)</span>
+                  <span>显示独立节点</span>
                   <input
                     type="checkbox"
                     checked={settings.showOrphans}
@@ -1608,7 +1608,7 @@ export function KnowledgeGraphPage() {
                   />
                 </label>
                 <label className="kg-toggle-row">
-                  <span>显示客户端/目录枢纽</span>
+                  <span>显示工具分组</span>
                   <input
                     type="checkbox"
                     checked={settings.showHubs}
@@ -1616,7 +1616,7 @@ export function KnowledgeGraphPage() {
                   />
                 </label>
                 <label className="kg-toggle-row">
-                  <span>显示方向箭头</span>
+                  <span>显示连线方向</span>
                   <input
                     type="checkbox"
                     checked={settings.showArrows}
@@ -1639,7 +1639,7 @@ export function KnowledgeGraphPage() {
                   />
                 </label>
                 <label className="kg-slider-row">
-                  <span>文字淡入阈值 ({settings.textFadeZoom.toFixed(2)})</span>
+                  <span>文字显示缩放 ({settings.textFadeZoom.toFixed(2)})</span>
                   <input
                     type="range"
                     min={0.35}
@@ -1652,9 +1652,9 @@ export function KnowledgeGraphPage() {
               </div>
 
               <div className="kg-set-sec">
-                <span className="kg-set-sec-title">物理力学</span>
+                <span className="kg-set-sec-title">布局力度</span>
                 <label className="kg-slider-row">
-                  <span>向心力 Center ({settings.centerForce.toFixed(2)})</span>
+                  <span>向心力 ({settings.centerForce.toFixed(2)})</span>
                   <input
                     type="range"
                     min={0.01}
@@ -1665,7 +1665,7 @@ export function KnowledgeGraphPage() {
                   />
                 </label>
                 <label className="kg-slider-row">
-                  <span>排斥力 Repel ({Math.round(settings.repelForce)})</span>
+                  <span>散开力度 ({Math.round(settings.repelForce)})</span>
                   <input
                     type="range"
                     min={120}
@@ -1676,7 +1676,7 @@ export function KnowledgeGraphPage() {
                   />
                 </label>
                 <label className="kg-slider-row">
-                  <span>链接张力 Link ({settings.linkForce.toFixed(2)})</span>
+                  <span>连线弹力 ({settings.linkForce.toFixed(2)})</span>
                   <input
                     type="range"
                     min={0.02}
@@ -1687,7 +1687,7 @@ export function KnowledgeGraphPage() {
                   />
                 </label>
                 <label className="kg-slider-row">
-                  <span>链接距离 Distance ({Math.round(settings.linkDistance)})</span>
+                  <span>连线距离 ({Math.round(settings.linkDistance)})</span>
                   <input
                     type="range"
                     min={40}
@@ -1810,7 +1810,7 @@ export function KnowledgeGraphPage() {
                 onClick={() => setLocalDepth((d) => (d === 0 ? 1 : d === 1 ? 2 : 0))}
               >
                 <GitBranch size={13} />
-                <span>{localDepth === 0 ? '聚焦局部图谱' : `局部 ${localDepth} 跳（点击切换）`}</span>
+                <span>{localDepth === 0 ? '只看它的关联' : `已聚焦 ${localDepth} 层关系（切换）`}</span>
               </UiButton>
               {nodeDetail?.node?.path && (
                 <UiButton
@@ -1858,10 +1858,10 @@ export function KnowledgeGraphPage() {
               <div className="kg-insp-sec">
                 <span className="kg-insp-sec-lbl">
                   <Link2 size={12} />
-                  <span>出链 ({nodeDetail?.outlinks?.length ?? 0})</span>
+                  <span>引用了 ({nodeDetail?.outlinks?.length ?? 0})</span>
                 </span>
                 {(nodeDetail?.outlinks ?? []).length === 0 ? (
-                  <span className="kg-insp-empty">无出链</span>
+                  <span className="kg-insp-empty">暂无引用</span>
                 ) : (
                   <div className="kg-link-chips">
                     {(nodeDetail?.outlinks ?? []).slice(0, 24).map((nb) => (
@@ -1883,10 +1883,10 @@ export function KnowledgeGraphPage() {
               <div className="kg-insp-sec">
                 <span className="kg-insp-sec-lbl">
                   <Link2 size={12} />
-                  <span>反向链接 ({nodeDetail?.backlinks?.length ?? 0})</span>
+                  <span>被引用 ({nodeDetail?.backlinks?.length ?? 0})</span>
                 </span>
                 {(nodeDetail?.backlinks ?? []).length === 0 ? (
-                  <span className="kg-insp-empty">无反向链接</span>
+                  <span className="kg-insp-empty">暂无反向引用</span>
                 ) : (
                   <div className="kg-link-chips">
                     {(nodeDetail?.backlinks ?? []).slice(0, 24).map((nb) => (

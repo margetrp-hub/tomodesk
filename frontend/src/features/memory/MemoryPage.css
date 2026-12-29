@@ -588,3 +588,248 @@
   line-height: 1.45;
   word-break: break-word;
 }
+
+/* Persistent Markdown Memory Vault */
+.mem-vault-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+
+.mem-vault-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.mem-vault-cats {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.mem-vault-acts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.mem-vault-search {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.mem-vault-search-ico {
+  position: absolute;
+  left: 9px;
+  color: var(--ui-muted);
+  pointer-events: none;
+}
+
+.mem-vault-search-inp {
+  height: 30px;
+  width: 210px;
+  padding: 0 10px 0 28px;
+  border-radius: 8px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  font-family: inherit;
+  font-size: 12.5px;
+}
+
+.mem-vault-search-inp:focus {
+  outline: none;
+  border-color: var(--ui-accent);
+}
+
+.mem-vault-split {
+  display: grid;
+  grid-template-columns: minmax(270px, 340px) minmax(0, 1fr);
+  gap: 12px;
+  align-items: stretch;
+  min-height: 460px;
+}
+
+@media (max-width: 920px) {
+  .mem-vault-split {
+    grid-template-columns: 1fr;
+  }
+}
+
+.mem-vault-list {
+  border: 1px solid var(--ui-border);
+  border-radius: 11px;
+  background: var(--ui-surface);
+  overflow-y: auto;
+  max-height: 580px;
+  display: flex;
+  flex-direction: column;
+}
+
+.mem-vault-item {
+  padding: 11px 13px;
+  border-bottom: 1px solid color-mix(in srgb, var(--ui-border) 62%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.mem-vault-item:last-child {
+  border-bottom: 0;
+}
+
+.mem-vault-item:hover {
+  background: color-mix(in srgb, var(--ui-soft) 55%, transparent);
+}
+
+.mem-vault-item.active {
+  background: color-mix(in srgb, var(--ui-accent) 9%, var(--ui-surface));
+  box-shadow: inset 2.5px 0 0 var(--ui-accent);
+}
+
+.mem-vault-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mem-vault-pin-mini {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ui-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.mem-vault-pin-mini:hover {
+  background: var(--ui-soft);
+  color: var(--ui-text);
+}
+
+.mem-vault-pin-mini.on {
+  color: var(--ui-accent);
+  background: color-mix(in srgb, var(--ui-accent) 12%, transparent);
+}
+
+.mem-vault-item-badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.mem-vault-item-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.mem-vault-tags-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.mem-vault-tag-chip {
+  font-size: 11.5px;
+  color: var(--ui-muted);
+}
+
+.mem-vault-editor {
+  border: 1px solid var(--ui-border);
+  border-radius: 11px;
+  background: var(--ui-surface);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-width: 0;
+}
+
+.mem-vault-form-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  width: 100%;
+}
+
+.mem-vault-title-inp {
+  flex: 1;
+  min-width: 180px;
+  font-weight: 500;
+}
+
+.mem-vault-select {
+  min-width: 110px;
+  max-width: 150px;
+}
+
+.mem-vault-submeta {
+  padding: 8px 12px;
+  border-bottom: 1px solid color-mix(in srgb, var(--ui-border) 55%, transparent);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.mem-vault-tags-inp {
+  flex: 1;
+  min-width: 200px;
+  font-size: 12.5px;
+}
+
+.mem-vault-links-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  color: var(--ui-muted);
+}
+
+.mem-vault-link-pill {
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-soft);
+  color: var(--ui-text);
+  font-family: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.mem-vault-link-pill:hover {
+  border-color: var(--ui-accent);
+  color: var(--ui-accent);
+}
+
+.mem-vault-textarea {
+  flex: 1;
+  min-height: 340px;
+  max-height: none;
+  font-family: inherit;
+  font-size: 13.5px;
+  line-height: 1.65;
+}

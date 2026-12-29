@@ -419,14 +419,25 @@ func buildKnowledgeGraphSnapshot() Snapshot {
 		addEdge(hid, nid, "rules", "cluster")
 	}
 
-	// 4. User-Mounted Local Markdown / Obsidian Vaults
-	vaultDirs := configuredKnowledgeVaults()
+	// 4. Built-in Persistent Memory Vault + User-Mounted Local Markdown / Obsidian Vaults
+	vaultDirs := make([]string, 0, 4)
+	builtinVault := memory.VaultDir()
+	if st, err := os.Stat(builtinVault); err == nil && st.IsDir() {
+		vaultDirs = append(vaultDirs, builtinVault)
+	}
+	for _, d := range configuredKnowledgeVaults() {
+		if !strings.EqualFold(filepath.Clean(d), filepath.Clean(builtinVault)) {
+			vaultDirs = append(vaultDirs, d)
+		}
+	}
 	vaultInfos := make([]VaultInfo, 0, len(vaultDirs))
 	remainingBudget := kgMaxVaultFiles
 	for _, vDir := range vaultDirs {
 		st, err := os.Stat(vDir)
 		vName := filepath.Base(vDir)
-		if vName == "" || vName == "." || vName == string(filepath.Separator) {
+		if strings.EqualFold(filepath.Clean(vDir), filepath.Clean(builtinVault)) {
+			vName = "持久记忆库"
+		} else if vName == "" || vName == "." || vName == string(filepath.Separator) {
 			vName = vDir
 		}
 		info := VaultInfo{Path: vDir, Name: vName, Exists: err == nil && st.IsDir()}
@@ -730,6 +741,20 @@ func HandleNodeDetail(w http.ResponseWriter, r *http.Request) {
 				break
 			}
 		}
+	} else if node.Group == "hub" {
+		var sb strings.Builder
+		sb.WriteString(fmt.Sprintf("%s 共关联 %d 条记忆与规则：\n\n", node.Label, len(outlinks)+len(backlinks)))
+		for i, nb := range outlinks {
+			if i >= 15 {
+				sb.WriteString(fmt.Sprintf("… 其余 %d 项请点击上方关联条目查看\n", len(outlinks)-15))
+				break
+			}
+			sb.WriteString(fmt.Sprintf("- %s\n", nb.Label))
+		}
+		if len(outlinks) == 0 && len(backlinks) == 0 {
+			sb.WriteString("暂无关联条目，可在「持久记忆 → 记忆库」新建记忆并添加 [[双链]]。")
+		}
+		content = sb.String()
 	} else if node.Path != "" && (node.Group == "native" || node.Group == "rules" || node.Group == "vault") {
 		if st, err := os.Lstat(node.Path); err == nil && !st.IsDir() && !memory.IsSymlinkOrReparse(st) {
 			if raw, rerr := os.ReadFile(node.Path); rerr == nil {

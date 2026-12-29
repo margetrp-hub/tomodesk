@@ -43,6 +43,7 @@ type Settings struct {
 	PlatformModes          map[string]string `json:"platformModes,omitempty"`
 	PlatformProtos         map[string]string `json:"platformProtos,omitempty"`
 	PlatformModels         map[string]string `json:"platformModels,omitempty"`
+	PlatformConfigDirs     map[string]string `json:"platformConfigDirs,omitempty"`
 	ClaudeSlots            map[string]string `json:"claudeSlots,omitempty"`
 	ActivePlatform         string            `json:"activePlatform,omitempty"`
 	PlatformOrder          []string          `json:"platformOrder,omitempty"`
@@ -114,6 +115,7 @@ func CloneSettings(src Settings) Settings {
 	c.PlatformModes = CloneStringMap(src.PlatformModes)
 	c.PlatformProtos = CloneStringMap(src.PlatformProtos)
 	c.PlatformModels = CloneStringMap(src.PlatformModels)
+	c.PlatformConfigDirs = CloneStringMap(src.PlatformConfigDirs)
 	c.ClaudeSlots = CloneStringMap(src.ClaudeSlots)
 	c.ActiveOfficialAccounts = CloneStringMap(src.ActiveOfficialAccounts)
 	return c

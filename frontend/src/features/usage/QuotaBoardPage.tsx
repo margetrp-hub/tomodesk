@@ -1,13 +1,14 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { Check, Plus, RefreshCw, X } from 'lucide-react';
+import { Check, KeyRound, LayoutGrid, List, Plus, RefreshCw, X } from 'lucide-react';
 import { UiButton, UiEmptyState } from '@ai-design-system/react/core';
 import { PlatformLogo } from '@/shared/ui/PlatformLogo';
-import { apiPost } from '@/lib/api';
+import { apiGet, apiPost, cleanHost } from '@/lib/api';
 import { useApp } from '@/store/AppContext';
-import type { OfficialAccount, OfficialLiveStatus } from '@/shared/types';
+import type { BillingResponse, KeyEntry, OfficialAccount, OfficialLiveStatus } from '@/shared/types';
 import './QuotaBoardPage.css';
 
-type FilterPlat = 'all' | 'antigravity' | 'codex' | 'claude' | 'gemini';
+type FilterPlat = 'all' | 'antigravity' | 'codex' | 'claude' | 'gemini' | 'keys';
+type QuotaLayoutMode = 'list' | 'grid';
 
 const PLAT_META: Array<{ id: Exclude<FilterPlat, 'all'>; name: string; abbr: string }> = [
   { id: 'antigravity', name: 'Antigravity', abbr: 'AG' },
@@ -31,14 +32,39 @@ function formatSyncAge(unixSec?: number): string {
 }
 
 export function QuotaBoardPage({ embedded = false }: { embedded?: boolean }) {
-  const { state, refreshState, openOfficialModal, pushToast } = useApp();
+  const { state, refreshState, openOfficialModal, openCcsKeyModal, pushToast } = useApp();
 
   const [filterPlat, setFilterPlat] = useState<FilterPlat>('all');
+  const [layoutMode, setLayoutMode] = useState<QuotaLayoutMode>('list');
   const [syncingAll, setSyncingAll] = useState(false);
   const [busyId, setBusyId] = useState<string>('');
   const [editingId, setEditingId] = useState<string>('');
   const [editingLabel, setEditingLabel] = useState<string>('');
   const [hiddenIds, setHiddenIds] = useState<Set<string>>(() => new Set());
+  const [keyBalances, setKeyBalances] = useState<Record<string, { ok: boolean; text: string; needsTopup?: boolean }>>({});
+
+  const relayKeys = useMemo<KeyEntry[]>(() => state?.keys ?? [], [state?.keys]);
+
+  const handleCheckKeyBalance = async (k: KeyEntry) => {
+    setBusyId(`kbal:${k.id}`);
+    try {
+      const res = await apiGet<BillingResponse>(`/api/billing?keyId=${encodeURIComponent(k.id)}`);
+      const text = res.ok
+        ? [res.primary, res.detail].filter(Boolean).join(' · ') || res.planName || '正常'
+        : res.error || '查询失败';
+      setKeyBalances((prev) => ({
+        ...prev,
+        [k.id]: { ok: Boolean(res.ok), text, needsTopup: res.needsTopup },
+      }));
+    } catch (err) {
+      setKeyBalances((prev) => ({
+        ...prev,
+        [k.id]: { ok: false, text: err instanceof Error ? err.message : '查询失败' },
+      }));
+    } finally {
+      setBusyId('');
+    }
+  };
 
   const pendingDeletesRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
 
@@ -56,6 +82,7 @@ export function QuotaBoardPage({ embedded = false }: { embedded?: boolean }) {
   }, [allAccounts]);
 
   const visibleAccounts = useMemo(() => {
+    if (filterPlat === 'keys') return [];
     const list = filterPlat === 'all' ? allAccounts : allAccounts.filter((a) => a.platform === filterPlat);
     const activeMap = state?.activeOfficialAccounts ?? {};
     return [...list].sort((a, b) => {
@@ -284,10 +311,40 @@ export function QuotaBoardPage({ embedded = false }: { embedded?: boolean }) {
                 <span className="qt-tab-cnt">{countByPlat[m.id] ?? 0}</span>
               </button>
             ))}
+            <button
+              type="button"
+              role="tab"
+              aria-selected={filterPlat === 'keys'}
+              className={`qt-filter-tab${filterPlat === 'keys' ? ' active' : ''}`}
+              onClick={() => setFilterPlat('keys')}
+            >
+              <span>API KEY</span>
+              <span className="qt-tab-cnt">{relayKeys.length}</span>
+            </button>
           </div>
         </div>
 
         <div className="qt-top-right">
+          <div className="qt-filter-tabs" role="group" aria-label="视图切换">
+            <button
+              type="button"
+              className={`qt-filter-tab${layoutMode === 'list' ? ' active' : ''}`}
+              title="逐行清晰列表"
+              onClick={() => setLayoutMode('list')}
+            >
+              <List size={13} />
+              <span>逐行</span>
+            </button>
+            <button
+              type="button"
+              className={`qt-filter-tab${layoutMode === 'grid' ? ' active' : ''}`}
+              title="卡片网格"
+              onClick={() => setLayoutMode('grid')}
+            >
+              <LayoutGrid size={13} />
+              <span>卡片</span>
+            </button>
+          </div>
           <UiButton
             variant="outline"
             size="sm"
@@ -301,10 +358,14 @@ export function QuotaBoardPage({ embedded = false }: { embedded?: boolean }) {
           <UiButton
             variant="primary"
             size="sm"
-            onClick={() => openOfficialModal(filterPlat === 'all' ? 'antigravity' : filterPlat)}
+            onClick={() =>
+              filterPlat === 'keys'
+                ? openCcsKeyModal({ mode: 'add' })
+                : openOfficialModal(filterPlat === 'all' ? 'antigravity' : filterPlat)
+            }
           >
             <Plus size={13} />
-            <span>添加官方账号</span>
+            <span>{filterPlat === 'keys' ? '添加 API KEY' : '添加官方账号'}</span>
           </UiButton>
         </div>
       </div>
@@ -342,179 +403,233 @@ export function QuotaBoardPage({ embedded = false }: { embedded?: boolean }) {
           </div>
         )}
 
-        {/* Responsive 1 / 2 / 3 Column Official Account Live Quota Cards */}
-        {visibleAccounts.length === 0 ? (
-          <UiEmptyState title="暂无已入库官方账号">
-            <UiButton
-              variant="primary"
-              size="sm"
-              onClick={() => openOfficialModal(filterPlat === 'all' ? 'antigravity' : filterPlat)}
-            >
-              添加官方账号
-            </UiButton>
-          </UiEmptyState>
-        ) : (
-          <div className="qt-card-grid">
-            {visibleAccounts.map((acc) => {
-              const active = isAccountActive(acc);
-              const title = acc.label || acc.email || '官方账号';
-              const planTxt = acc.plan || acc.quota?.tier || '';
-              const q = acc.quota;
-              const isEditing = editingId === acc.id;
+        {/* Official Account One-by-One List / Grid */}
+        {filterPlat !== 'keys' && (
+          visibleAccounts.length === 0 ? (
+            <UiEmptyState title="暂无已入库官方账号">
+              <UiButton
+                variant="primary"
+                size="sm"
+                onClick={() => openOfficialModal(filterPlat === 'all' ? 'antigravity' : filterPlat)}
+              >
+                添加官方账号
+              </UiButton>
+            </UiEmptyState>
+          ) : (
+            <div className={layoutMode === 'list' ? 'qt-account-list' : 'qt-card-grid'}>
+              {visibleAccounts.map((acc, idx) => {
+                const active = isAccountActive(acc);
+                const title = acc.label || acc.email || '官方账号';
+                const planTxt = acc.plan || acc.quota?.tier || '';
+                const q = acc.quota;
+                const isEditing = editingId === acc.id;
 
-              return (
-                <article
-                  key={acc.id}
-                  className={`qt-card${active ? ' is-active' : ''}`}
-                  data-official-card={acc.id}
-                >
-                  <div className="qt-card-hd">
-                    <div className="qt-card-id">
-                      <PlatformLogo id={acc.platform} size={28} title={platName(acc.platform)} />
-                      {isEditing ? (
-                        <div className="qt-rename-row">
-                          <input
-                            type="text"
-                            className="qt-rename-inp"
-                            value={editingLabel}
-                            autoFocus
-                            onChange={(e) => setEditingLabel(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') void handleSaveRename(acc);
-                              if (e.key === 'Escape') setEditingId('');
-                            }}
-                          />
-                          <button
-                            type="button"
-                            className="ohlao-icon-btn"
-                            style={{ width: 26, height: 26 }}
-                            aria-label="保存备注"
-                            onClick={() => void handleSaveRename(acc)}
-                          >
-                            <Check size={13} />
-                          </button>
-                          <button
-                            type="button"
-                            className="ohlao-icon-btn"
-                            style={{ width: 26, height: 26 }}
-                            aria-label="取消"
-                            onClick={() => setEditingId('')}
-                          >
-                            <X size={13} />
-                          </button>
-                        </div>
+                return (
+                  <article
+                    key={acc.id}
+                    className={`qt-card${layoutMode === 'list' ? ' is-row' : ''}${active ? ' is-active' : ''}`}
+                    data-official-card={acc.id}
+                  >
+                    <div className="qt-card-hd">
+                      <div className="qt-card-id">
+                        <span className="qt-seq-num">#{idx + 1}</span>
+                        <PlatformLogo id={acc.platform} size={28} title={platName(acc.platform)} />
+                        {isEditing ? (
+                          <div className="qt-rename-row">
+                            <input
+                              type="text"
+                              className="qt-rename-inp"
+                              value={editingLabel}
+                              autoFocus
+                              onChange={(e) => setEditingLabel(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') void handleSaveRename(acc);
+                                if (e.key === 'Escape') setEditingId('');
+                              }}
+                            />
+                            <button
+                              type="button"
+                              className="ohlao-icon-btn"
+                              style={{ width: 26, height: 26 }}
+                              aria-label="保存备注"
+                              onClick={() => void handleSaveRename(acc)}
+                            >
+                              <Check size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              className="ohlao-icon-btn"
+                              style={{ width: 26, height: 26 }}
+                              aria-label="取消"
+                              onClick={() => setEditingId('')}
+                            >
+                              <X size={13} />
+                            </button>
+                          </div>
+                        ) : (
+                          <>
+                            <span className="qt-card-name" title={title}>
+                              {title}
+                            </span>
+                            <span className="qt-plan-pill">{platName(acc.platform)}</span>
+                            {planTxt && <span className="qt-plan-pill">{planTxt}</span>}
+                          </>
+                        )}
+                      </div>
+
+                      {active ? (
+                        <span className="qt-active-pill">使用中</span>
                       ) : (
-                        <>
-                          <span className="qt-card-name" title={title}>
-                            {title}
-                          </span>
-                          {planTxt && <span className="qt-plan-pill">{planTxt}</span>}
-                        </>
-                      )}
-                    </div>
-
-                    {active ? (
-                      <span className="qt-active-pill">使用中</span>
-                    ) : (
-                      <UiButton
-                        variant="outline"
-                        size="sm"
-                        loading={busyId === `sw:${acc.id}`}
-                        onClick={() => void handleSwitchAccount(acc)}
-                      >
-                        切到此号
-                      </UiButton>
-                    )}
-                  </div>
-
-                  {/* Multi-bucket live quota bars (5h & Weekly windows) */}
-                  <div className="qt-buckets">
-                    {q?.status === 'ok' && q.buckets && q.buckets.length > 0 ? (
-                      <>
-                        {q.buckets.slice(0, 4).map((b) => {
-                          const pct = Math.max(0, Math.min(100, Math.round(Number(b.remainingPct ?? 0))));
-                          const lv = pct >= 50 ? 'ok' : pct >= 20 ? 'warn' : 'err';
-                          return (
-                            <div key={b.key || b.label} className="qt-bucket-row">
-                              <span className="qt-bucket-lbl" title={b.label}>
-                                {b.label || b.key}
-                              </span>
-                              <div className="qt-bucket-track" aria-hidden="true">
-                                <span className={`qt-bucket-fill ${lv}`} style={{ width: `${pct}%` }} />
-                              </div>
-                              <span className={`qt-bucket-pct${lv !== 'ok' ? ` ${lv}` : ''}`}>{pct}%</span>
-                              <span className="qt-bucket-reset">{b.resetLabel || ''}</span>
-                            </div>
-                          );
-                        })}
-                        {q.extraText && <div className="qt-extra-line">{q.extraText}</div>}
-                      </>
-                    ) : q?.status === 'expired' ? (
-                      <div className="qt-status-msg">
-                        <span className="qt-warn-pill" title={q.error || '令牌已过期'}>
-                          令牌已过期
-                        </span>
                         <UiButton
                           variant="outline"
                           size="sm"
-                          onClick={() =>
-                            openOfficialModal(acc.platform, {
-                              accountId: acc.id,
-                              email: acc.email || acc.label,
-                            })
-                          }
+                          loading={busyId === `sw:${acc.id}`}
+                          onClick={() => void handleSwitchAccount(acc)}
                         >
-                          重新授权
+                          切到此号
+                        </UiButton>
+                      )}
+                    </div>
+
+                    {/* Multi-bucket live quota bars (5h & Weekly windows) */}
+                    <div className="qt-buckets">
+                      {q?.status === 'ok' && q.buckets && q.buckets.length > 0 ? (
+                        <>
+                          {q.buckets.slice(0, 4).map((b) => {
+                            const pct = Math.max(0, Math.min(100, Math.round(Number(b.remainingPct ?? 0))));
+                            const lv = pct >= 50 ? 'ok' : pct >= 20 ? 'warn' : 'err';
+                            return (
+                              <div key={b.key || b.label} className="qt-bucket-row">
+                                <span className="qt-bucket-lbl" title={b.label}>
+                                  {b.label || b.key}
+                                </span>
+                                <div className="qt-bucket-track" aria-hidden="true">
+                                  <span className={`qt-bucket-fill ${lv}`} style={{ width: `${pct}%` }} />
+                                </div>
+                                <span className={`qt-bucket-pct${lv !== 'ok' ? ` ${lv}` : ''}`}>{pct}%</span>
+                                <span className="qt-bucket-reset">{b.resetLabel || ''}</span>
+                              </div>
+                            );
+                          })}
+                          {q.extraText && <div className="qt-extra-line">{q.extraText}</div>}
+                        </>
+                      ) : q?.status === 'expired' ? (
+                        <div className="qt-status-msg">
+                          <span className="qt-warn-pill" title={q.error || '令牌已过期'}>
+                            令牌已过期
+                          </span>
+                          <UiButton
+                            variant="outline"
+                            size="sm"
+                            onClick={() =>
+                              openOfficialModal(acc.platform, {
+                                accountId: acc.id,
+                                email: acc.email || acc.label,
+                              })
+                            }
+                          >
+                            重新授权
+                          </UiButton>
+                        </div>
+                      ) : q?.status === 'rate_limited' || q?.status === 'error' ? (
+                        <div className="qt-status-msg">
+                          <span className="qt-warn-pill" title={q.error || ''}>
+                            额度同步失败
+                          </span>
+                          <span>{q.error || '请稍后重试'}</span>
+                        </div>
+                      ) : (
+                        <div className="qt-status-msg">点击右下角「刷新」同步官方剩余配额</div>
+                      )}
+                    </div>
+
+                    <div className="qt-card-ft">
+                      <span className="qt-ft-meta" title={acc.email || ''}>
+                        {[acc.email, formatSyncAge(q?.fetchedAt)].filter(Boolean).join(' · ')}
+                      </span>
+                      <div className="qt-ft-acts">
+                        <UiButton
+                          variant="ghost"
+                          size="sm"
+                          loading={busyId === `q:${acc.id}`}
+                          onClick={() => void handleRefreshOne(acc)}
+                        >
+                          刷新
+                        </UiButton>
+                        <UiButton
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            setEditingId(acc.id);
+                            setEditingLabel(acc.label || acc.email || '');
+                          }}
+                        >
+                          编辑
+                        </UiButton>
+                        <UiButton
+                          variant="ghost"
+                          size="sm"
+                          style={{ color: 'var(--ui-danger)' }}
+                          onClick={() => handleSoftDelete(acc)}
+                        >
+                          删除
                         </UiButton>
                       </div>
-                    ) : q?.status === 'rate_limited' || q?.status === 'error' ? (
-                      <div className="qt-status-msg">
-                        <span className="qt-warn-pill" title={q.error || ''}>
-                          额度同步失败
-                        </span>
-                        <span>{q.error || '请稍后重试'}</span>
-                      </div>
-                    ) : (
-                      <div className="qt-status-msg">点击右下角「刷新」同步官方剩余配额</div>
-                    )}
-                  </div>
-
-                  <div className="qt-card-ft">
-                    <span className="qt-ft-meta" title={acc.email || ''}>
-                      {[acc.email, formatSyncAge(q?.fetchedAt)].filter(Boolean).join(' · ')}
-                    </span>
-                    <div className="qt-ft-acts">
-                      <UiButton
-                        variant="ghost"
-                        size="sm"
-                        loading={busyId === `q:${acc.id}`}
-                        onClick={() => void handleRefreshOne(acc)}
-                      >
-                        刷新
-                      </UiButton>
-                      <UiButton
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => {
-                          setEditingId(acc.id);
-                          setEditingLabel(acc.label || acc.email || '');
-                        }}
-                      >
-                        编辑
-                      </UiButton>
-                      <UiButton
-                        variant="ghost"
-                        size="sm"
-                        style={{ color: 'var(--ui-danger)' }}
-                        onClick={() => handleSoftDelete(acc)}
-                      >
-                        删除
-                      </UiButton>
                     </div>
-                  </div>
-                </article>
-              );
-            })}
+                  </article>
+                );
+              })}
+            </div>
+          )
+        )}
+
+        {/* Relay API KEY Account Balances (shown in 'all' and 'keys') */}
+        {(filterPlat === 'all' || filterPlat === 'keys') && relayKeys.length > 0 && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: filterPlat === 'all' ? 14 : 0 }}>
+            <div className="qt-summary-line" style={{ fontWeight: 600, color: 'var(--ui-text)' }}>
+              <KeyRound size={14} />
+              <span>中转 / API KEY 凭证余额（共 {relayKeys.length} 个）</span>
+            </div>
+            <div className="qt-account-list">
+              {relayKeys.map((k, idx) => {
+                const bal = keyBalances[k.id];
+                const hostTxt = cleanHost(k.baseUrl) || cleanHost(state?.endpoint);
+                return (
+                  <article key={k.id} className="qt-card is-row">
+                    <div className="qt-card-hd">
+                      <div className="qt-card-id">
+                        <span className="qt-seq-num">K{idx + 1}</span>
+                        <span className="qt-card-name">{k.label || k.groupName || '未命名凭证'}</span>
+                        <span className="qt-plan-pill">{k.mask}</span>
+                        {hostTxt && <span className="qt-plan-pill">{hostTxt}</span>}
+                        {bal && (
+                          <span className={bal.ok && !bal.needsTopup ? 'qt-active-pill' : 'qt-warn-pill'}>
+                            {bal.text}
+                          </span>
+                        )}
+                      </div>
+                      <div className="qt-ft-acts">
+                        <UiButton
+                          variant="outline"
+                          size="sm"
+                          loading={busyId === `kbal:${k.id}`}
+                          onClick={() => void handleCheckKeyBalance(k)}
+                        >
+                          查余额
+                        </UiButton>
+                        <UiButton
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => openCcsKeyModal({ mode: 'edit', keyId: k.id })}
+                        >
+                          编辑
+                        </UiButton>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
           </div>
         )}
       </div>

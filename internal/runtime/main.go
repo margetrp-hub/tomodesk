@@ -126,7 +126,7 @@ var (
 		"/api/account/state": true, "/api/account/groups": true, "/api/account/keys": true, "/api/official-accounts": true,
 		"/api/mcp/state": true, "/api/mcp/discover": true, "/api/skills/discover": true,
 		"/api/memory/rules": true, "/api/memory/rules/read": true, "/api/memory/mcp-status": true, "/api/memory/graph": true,
-		"/api/memory/native": true, "/api/memory/native/read": true, "/api/memory/health": true, "/api/guard/state": true,
+		"/api/memory/native": true, "/api/memory/native/read": true, "/api/memory/health": true, "/api/memory/vault": true, "/api/guard/state": true,
 		"/api/knowledge/graph": true, "/api/knowledge/node": true,
 		"/api/pet/events": true, "/api/pet/status": true, "/api/pet/mascot-pack": true, "/api/pet/video": true,
 		"/api/bootstrap/prereqs": true, "/api/bootstrap/catalog": true, "/api/bootstrap/jobs": true, "/api/tidy/scan": true,
@@ -242,6 +242,12 @@ func buildMux() *http.ServeMux {
 	mux.HandleFunc("/api/memory/native/open", apiMemoryNativeOpen)
 	mux.HandleFunc("/api/memory/health", apiMemoryHealth)
 	mux.HandleFunc("/api/memory/clean", apiMemoryClean)
+	mux.HandleFunc("/api/memory/vault", apiMemoryVaultList)
+	mux.HandleFunc("/api/memory/vault/save", apiMemoryVaultSave)
+	mux.HandleFunc("/api/memory/vault/delete", apiMemoryVaultDelete)
+	mux.HandleFunc("/api/memory/vault/distill", apiMemoryVaultDistill)
+	mux.HandleFunc("/api/memory/vault/sync-pinned", apiMemoryVaultSyncPinned)
+	mux.HandleFunc("/api/memory/vault/open", apiMemoryVaultOpen)
 	mux.HandleFunc("/api/knowledge/graph", apiKnowledgeGraph)
 	mux.HandleFunc("/api/knowledge/node", apiKnowledgeNodeDetail)
 	mux.HandleFunc("/api/knowledge/vaults", apiKnowledgeVaults)
@@ -520,6 +526,7 @@ func buildMux() *http.ServeMux {
 	mux.HandleFunc("/api/tidy/apply", apiTidyApply)
 	mux.HandleFunc("/api/tidy/workspace", apiTidyWorkspace)
 	mux.HandleFunc("/api/platform/apply-installed", apiPlatformApplyInstalled)
+	mux.HandleFunc("/api/platform/config-dir", apiPlatformConfigDir)
 	registerGatewayPlatformRoutes(mux)
 	return mux
 }

@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  BarChart3,
   BookMarked,
   Brain,
   Check,
@@ -19,9 +18,9 @@ import {
   Trash2,
 } from 'lucide-react';
 import { UiBadge, UiButton, UiEmptyState, UiSkeleton } from '@ai-design-system/react/core';
-import { InsightsPage } from '@/features/usage';
 import { PlatformLogo } from '@/shared/ui/PlatformLogo';
 import { KnowledgeGraphPage } from './KnowledgeGraphPage';
+import { MemoryVaultPanel } from './MemoryVaultPanel';
 import { apiGet, apiPost } from '@/lib/api';
 import { useApp } from '@/store/AppContext';
 import type {
@@ -150,8 +149,8 @@ export function MemoryPage({ embeddedSection }: { embeddedSection?: 'rules' | 'r
   } = useApp();
   const activeSection: MemorySectionId = embeddedSection
     ? embeddedSection
-    : memorySection === 'rules' || memorySection === 'rehydrate'
-      ? 'graph'
+    : memorySection === 'rules' || memorySection === 'rehydrate' || memorySection === 'insights'
+      ? 'vault'
       : memorySection;
   const setSection = setMemorySection;
 
@@ -805,30 +804,30 @@ export function MemoryPage({ embeddedSection }: { embeddedSection?: 'rules' | 'r
   >(
     () => [
       {
+        id: 'vault',
+        label: '记忆库',
+        sub: '跨端持久 Markdown 记忆',
+        icon: <BookMarked size={14} strokeWidth={1.9} />,
+        dotTone: 'ok',
+      },
+      {
         id: 'graph',
         label: '知识图谱',
-        sub: 'Obsidian 视图与知识库',
+        sub: '双链关系与笔记目录',
         icon: <Network size={14} strokeWidth={1.9} />,
         dotTone: 'ok',
       },
       {
         id: 'shared-mcp',
-        label: '各端记忆',
+        label: '同步与引擎',
         sub:
           totalNativeFiles > 0
-            ? `各端 ${totalNativeFiles} 份 · 图谱 ${graphData?.entityCount ?? mcpStatus?.entityCount ?? 0}`
+            ? `各端 ${totalNativeFiles} 份 · 共享 ${graphData?.entityCount ?? mcpStatus?.entityCount ?? 0}`
             : sharedMemoryMountedCount > 0
               ? `已挂载 ${sharedMemoryMountedCount} 端`
-              : '本地图谱',
+              : '共享引擎',
         icon: <Database size={14} strokeWidth={1.9} />,
         dotTone: sharedMemoryMountedCount > 0 || totalNativeFiles > 0 ? 'ok' : '',
-      },
-      {
-        id: 'insights',
-        label: '会话与用量',
-        sub: '跨端本地会话回放与 Token 趋势',
-        icon: <BarChart3 size={14} strokeWidth={1.9} />,
-        dotTone: '',
       },
     ],
     [
@@ -848,14 +847,14 @@ export function MemoryPage({ embeddedSection }: { embeddedSection?: 'rules' | 'r
     return inspectDraft;
   }, [inspectViewMode, inspectData?.userContent, inspectData?.syncedBlock, inspectDraft]);
 
-  const isFullHeightView = !embeddedSection && (activeSection === 'graph' || activeSection === 'insights');
+  const isFullHeightView = !embeddedSection && activeSection === 'graph';
   const innerSections = (
     <>
-      {/* Section 0: Interactive Obsidian-Style Knowledge Graph */}
-      {activeSection === 'graph' && <KnowledgeGraphPage />}
+      {/* Section 0a: True Persistent Cross-Client Markdown Memory Vault */}
+      {activeSection === 'vault' && <MemoryVaultPanel />}
 
-      {/* Section 0b: Cross-Client Session Replay & Usage Insights */}
-      {activeSection === 'insights' && <InsightsPage />}
+      {/* Section 0b: Interactive Obsidian-Style Knowledge Graph */}
+      {activeSection === 'graph' && <KnowledgeGraphPage />}
 
         {/* Section 1: Global Rules — Separate Per-Client Original Inspector + Cross-Client Preset Batch Sync */}
         {activeSection === 'rules' && (
@@ -1659,7 +1658,7 @@ export function MemoryPage({ embeddedSection }: { embeddedSection?: 'rules' | 'r
                                 <div className="mem-graph-obs">
                                   {ent.observations.map((obs, idx) => (
                                     <div key={idx} className="mem-graph-obs-line">
-                                      • {obs}
+                                      {obs}
                                     </div>
                                   ))}
                                 </div>
@@ -1694,7 +1693,7 @@ export function MemoryPage({ embeddedSection }: { embeddedSection?: 'rules' | 'r
     <main
       className="ohlao-inset-pane"
       style={isFullHeightView ? { padding: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' } : undefined}
-      aria-label="记忆与图谱"
+      aria-label="持久记忆"
     >
       <div
         className="hub-topbar"
@@ -1702,9 +1701,9 @@ export function MemoryPage({ embeddedSection }: { embeddedSection?: 'rules' | 'r
       >
         <div className="hub-topbar-title">
           <Brain size={16} strokeWidth={1.9} />
-          <span>记忆与图谱</span>
+          <span>持久记忆</span>
         </div>
-        <div className="hub-seg-nav" role="tablist" aria-label="记忆与图谱导航">
+        <div className="hub-seg-nav" role="tablist" aria-label="持久记忆导航">
           {sidebarItems.map((item) => {
             const active = activeSection === item.id;
             return (

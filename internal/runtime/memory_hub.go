@@ -145,3 +145,27 @@ func apiMemoryClean(w http.ResponseWriter, r *http.Request) {
 	ensureMemoryConfigured()
 	memory.HandleMemoryClean(w, r)
 }
+func apiMemoryVaultList(w http.ResponseWriter, r *http.Request) {
+	ensureMemoryConfigured()
+	memory.HandleMemoryVaultList(w, r)
+}
+func apiMemoryVaultSave(w http.ResponseWriter, r *http.Request) {
+	ensureMemoryConfigured()
+	memory.HandleMemoryVaultSave(w, r)
+}
+func apiMemoryVaultDelete(w http.ResponseWriter, r *http.Request) {
+	ensureMemoryConfigured()
+	memory.HandleMemoryVaultDelete(w, r)
+}
+func apiMemoryVaultDistill(w http.ResponseWriter, r *http.Request) {
+	ensureMemoryConfigured()
+	memory.HandleMemoryVaultDistill(w, r)
+}
+func apiMemoryVaultSyncPinned(w http.ResponseWriter, r *http.Request) {
+	ensureMemoryConfigured()
+	memory.HandleMemoryVaultSyncPinned(w, r)
+}
+func apiMemoryVaultOpen(w http.ResponseWriter, r *http.Request) {
+	ensureMemoryConfigured()
+	memory.HandleMemoryVaultOpen(w, r)
+}

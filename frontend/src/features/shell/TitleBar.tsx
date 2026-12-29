@@ -64,16 +64,16 @@ export function TitleBar() {
 
   const navTabs = useMemo<NavTabDef[]>(
     () => [
-      { id: 'main', label: '工作台', shortLabel: '工作台', shortcut: 'Ctrl+1', Icon: Layers },
+      { id: 'main', label: '我的工具', shortLabel: '工具', shortcut: 'Ctrl+1', Icon: Layers },
       {
         id: 'usage',
-        label: localProxyEnabled ? '额度与代理' : '额度与验真',
+        label: localProxyEnabled ? '额度与代理' : '额度与洞察',
         shortLabel: '额度',
         shortcut: 'Ctrl+2',
         Icon: BarChart3,
       },
-      { id: 'plugins', label: '扩展与规则', shortLabel: '扩展', shortcut: 'Ctrl+3', Icon: Blocks },
-      { id: 'memory', label: '记忆与图谱', shortLabel: '记忆', shortcut: 'Ctrl+4', Icon: Brain },
+      { id: 'memory', label: '持久记忆', shortLabel: '记忆', shortcut: 'Ctrl+3', Icon: Brain },
+      { id: 'plugins', label: '扩展市场', shortLabel: '扩展', shortcut: 'Ctrl+4', Icon: Blocks },
     ],
     [localProxyEnabled],
   );

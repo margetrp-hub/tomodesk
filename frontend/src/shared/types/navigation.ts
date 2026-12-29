@@ -4,5 +4,5 @@ export type UsageSubTab = 'quota' | 'audit' | 'summary' | 'insights';
 export type AppearanceViewMode = 'themes' | 'diy';
 export type PluginSectionId = 'mcp' | 'skills' | 'plugins' | 'guard';
 export type GuardSubTabId = 'guard' | 'rules' | 'rehydrate';
-export type MemorySectionId = 'graph' | 'shared-mcp' | 'insights' | 'rules' | 'rehydrate';
+export type MemorySectionId = 'vault' | 'graph' | 'shared-mcp' | 'insights' | 'rules' | 'rehydrate';
 export type StatuslineThemeId = 'obsidian' | 'nord' | 'amber' | 'mono';

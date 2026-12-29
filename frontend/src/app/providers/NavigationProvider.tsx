@@ -73,7 +73,7 @@ export function NavigationProvider({ children }: { children: React.ReactNode }) 
   const [clientZoneTab, setClientZoneTab] = useState<ClientZoneTabId>('keys');
   const [appearanceView, setAppearanceViewState] = useState<AppearanceViewMode>('themes');
   const [diyItem, setDiyItemState] = useState<string>('themes');
-  const [memorySection, setMemorySection] = useState<MemorySectionId>('graph');
+  const [memorySection, setMemorySection] = useState<MemorySectionId>('vault');
   const [pluginSection, setPluginSection] = useState<PluginSectionId>('mcp');
   const [guardSubTab, setGuardSubTab] = useState<GuardSubTabId>('guard');
   const [sidebarCollapsed, setSidebarCollapsedState] = useState<boolean>(readSavedSidebarCollapsed);
@@ -100,12 +100,7 @@ export function NavigationProvider({ children }: { children: React.ReactNode }) 
   }, []);
 
   const openUsageTab = useCallback((sub: UsageSubTab) => {
-    if (sub === 'insights') {
-      setMemorySection('insights');
-      setActiveTab('memory');
-      return;
-    }
-    setUsageSubTab(sub === 'audit' ? 'audit' : 'quota');
+    setUsageSubTab(sub === 'audit' ? 'audit' : sub === 'insights' ? 'insights' : 'quota');
     setActiveTab('usage');
   }, []);
 

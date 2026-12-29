@@ -607,8 +607,8 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
       ref={dockRef}
       className={`ohlao-pet-dock${sizeClass}${overlayMode ? ' is-overlay-mode' : ''}${dragging ? ' is-dragging' : ''}${pickerOpen ? ' is-picker-open' : ''}`}
       style={{
-        right: overlayMode ? 16 : pos.right,
-        bottom: overlayMode ? 18 : pos.bottom,
+        right: overlayMode ? 22 : pos.right,
+        bottom: overlayMode ? 20 : pos.bottom,
         ['--pet-accent' as string]: activePersona.accent,
       }}
       aria-label="3D 桌面桌宠"

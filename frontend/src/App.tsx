@@ -37,11 +37,11 @@ import {
 } from '@/features/appearance';
 
 const COMPACT_NAV_ITEMS: ReadonlyArray<BottomNavItem> = [
-  { id: 'main', label: '工作台', icon: 'home' },
+  { id: 'main', label: '工具', icon: 'home' },
   { id: 'usage', label: '额度', icon: 'chart' },
-  { id: 'plugins', label: '扩展', icon: 'layers' },
   { id: 'memory', label: '记忆', icon: 'bookmark' },
-  { id: 'enhance', label: '工具箱', icon: 'sparkles' },
+  { id: 'plugins', label: '市场', icon: 'layers' },
+  { id: 'enhance', label: '外观', icon: 'sparkles' },
 ];
 
 function resolveCompactDockVariant(appearance: AppearancePrefs): BottomNavKineticVariant {
@@ -130,8 +130,8 @@ function ShellView() {
         <TitleBar />
 
         <div ref={mainStageRef} className="ohlao-main-stage">
-          <div className="ohlao-split ohlao-shell-split">
-            <MainRailSidebar />
+          <div className={`ohlao-split ohlao-shell-split${activeTab === 'main' ? '' : ' is-full-stage'}`}>
+            {activeTab === 'main' && <MainRailSidebar />}
             <div className="ohlao-shell-content">
               {activeTab === 'main' && <WorkbenchPage />}
               {activeTab === 'usage' && <UsageQuotaPage />}

@@ -6,10 +6,37 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 
 	"github.com/margetrp-hub/tomodesk/internal/core/fsutil"
 	"github.com/margetrp-hub/tomodesk/internal/platform/sysutil"
 )
+
+var (
+	overrideMu   sync.RWMutex
+	overrideDirs = map[string]string{}
+)
+
+// SetOverrides registers user-selected manual config directories per platform ID.
+func SetOverrides(dirs map[string]string) {
+	overrideMu.Lock()
+	defer overrideMu.Unlock()
+	overrideDirs = make(map[string]string, len(dirs))
+	for k, v := range dirs {
+		id := strings.ToLower(strings.TrimSpace(k))
+		p := strings.TrimSpace(v)
+		if id != "" && p != "" {
+			overrideDirs[id] = p
+		}
+	}
+}
+
+// OverrideDir returns the user-selected manual config directory for a platform, if any.
+func OverrideDir(id string) string {
+	overrideMu.RLock()
+	defer overrideMu.RUnlock()
+	return overrideDirs[strings.ToLower(strings.TrimSpace(id))]
+}
 
 func HomeDir() string {
 	h, _ := os.UserHomeDir()
@@ -29,10 +56,19 @@ func LocalAppDataRoot() string {
 }
 
 func ClaudeSettingsPath() string {
+	if ov := OverrideDir("claude"); ov != "" {
+		if strings.HasSuffix(strings.ToLower(ov), ".json") {
+			return ov
+		}
+		return filepath.Join(ov, "settings.json")
+	}
 	return filepath.Join(HomeDir(), ".claude", "settings.json")
 }
 
 func CodexHomeDir() string {
+	if ov := OverrideDir("codex"); ov != "" {
+		return ov
+	}
 	if d := strings.TrimSpace(os.Getenv("CODEX_HOME")); d != "" {
 		return d
 	}
@@ -40,14 +76,26 @@ func CodexHomeDir() string {
 }
 
 func GeminiDir() string {
+	if ov := OverrideDir("gemini"); ov != "" {
+		return ov
+	}
 	return filepath.Join(HomeDir(), ".gemini")
 }
 
 func OpenCodeConfigPath() string {
+	if ov := OverrideDir("opencode"); ov != "" {
+		if strings.HasSuffix(strings.ToLower(ov), ".json") {
+			return ov
+		}
+		return filepath.Join(ov, "opencode.json")
+	}
 	return filepath.Join(HomeDir(), ".config", "opencode", "opencode.json")
 }
 
 func DSHHomeDir() string {
+	if ov := OverrideDir("dsh"); ov != "" {
+		return ov
+	}
 	if d := strings.TrimSpace(os.Getenv("DSH_HOME")); d != "" {
 		return d
 	}
@@ -55,10 +103,19 @@ func DSHHomeDir() string {
 }
 
 func MagpieProvidersPath() string {
+	if ov := OverrideDir("magpie"); ov != "" {
+		if strings.HasSuffix(strings.ToLower(ov), ".json") {
+			return ov
+		}
+		return filepath.Join(ov, "providers.json")
+	}
 	return filepath.Join(HomeDir(), ".config", "magpie", "providers.json")
 }
 
 func PiAgentDir() string {
+	if ov := OverrideDir("pi"); ov != "" {
+		return ov
+	}
 	if d := strings.TrimSpace(os.Getenv("PI_CODING_AGENT_DIR")); d != "" {
 		return d
 	}
@@ -66,6 +123,9 @@ func PiAgentDir() string {
 }
 
 func NisooDataDir() string {
+	if ov := OverrideDir("nisoo"); ov != "" {
+		return ov
+	}
 	if env := strings.TrimSpace(os.Getenv("NISOO_DATA_DIR")); env != "" {
 		return env
 	}

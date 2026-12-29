@@ -777,12 +777,26 @@ func DetectPlatformConfigured(id string) (configured bool, hasBak bool, detail s
 			if envMap, ok := m["env"].(map[string]any); ok {
 				u, _ := envMap["ANTHROPIC_BASE_URL"].(string)
 				tok, _ := envMap["ANTHROPIC_AUTH_TOKEN"].(string)
-				if strings.TrimSpace(u) != "" && strings.TrimSpace(tok) != "" && IsOHLAOURL(u) {
-					return true, hasBak, "已写入 " + cleanHostForDetail(u)
+				apiKey, _ := envMap["ANTHROPIC_API_KEY"].(string)
+				cred := strings.TrimSpace(tok)
+				if cred == "" {
+					cred = strings.TrimSpace(apiKey)
+				}
+				if strings.TrimSpace(u) != "" && cred != "" {
+					if IsOHLAOURL(u) {
+						return true, hasBak, "已写入 " + cleanHostForDetail(u)
+					}
+					return true, hasBak, "本地配置 · " + cleanHostForDetail(u)
+				}
+				if cred != "" {
+					return true, hasBak, "已配置本地 API Key"
 				}
 			}
+			if model, _ := m["model"].(string); strings.TrimSpace(model) != "" {
+				return true, hasBak, "本地配置 · " + strings.TrimSpace(model)
+			}
 		}
-		return false, hasBak, "未接入 OHLAO"
+		return false, hasBak, "未配置"
 
 	case "codex":
 		tomlPath := filepath.Join(codexHomeDir(), "config.toml")
@@ -792,17 +806,52 @@ func DetectPlatformConfigured(id string) (configured bool, hasBak bool, detail s
 		if strings.Contains(raw, "[model_providers.ohlao]") && HasTopLevelModelProvider(raw, "ohlao") {
 			return true, hasBak, "已配置 model_provider=ohlao"
 		}
-		return false, hasBak, "未接入 OHLAO"
+		cx := ParseCodexLocalConfig(raw)
+		authHasKey, authOfficial := inspectCodexAuthJSON(authPath)
+		if cx.Provider != "" && cx.BaseURL != "" {
+			parts := []string{cx.Provider, cleanHostForDetail(cx.BaseURL)}
+			if cx.Model != "" {
+				parts = append(parts, cx.Model)
+			}
+			return true, hasBak, strings.Join(parts, " · ")
+		}
+		if authOfficial {
+			detail := "已登录官方 ChatGPT"
+			if cx.Model != "" {
+				detail += " · " + cx.Model
+			}
+			return true, hasBak, detail
+		}
+		if authHasKey {
+			detail := "本地 API Key"
+			if cx.Provider != "" {
+				detail = cx.Provider
+			}
+			if cx.Model != "" {
+				detail += " · " + cx.Model
+			}
+			return true, hasBak, detail
+		}
+		return false, hasBak, "未配置"
 
 	case "gemini":
 		envPath := filepath.Join(geminiDir(), ".env")
 		setPath := filepath.Join(geminiDir(), "settings.json")
 		hasBak = hasBackup(envPath) || hasBackup(setPath)
 		envMap := ParseEnvLines(fsutil.ReadFileString(envPath))
-		if u := envMap["GOOGLE_GEMINI_BASE_URL"]; u != "" && envMap["GEMINI_API_KEY"] != "" && IsOHLAOURL(u) {
-			return true, hasBak, "已写入 " + cleanHostForDetail(u)
+		if u := strings.TrimSpace(envMap["GOOGLE_GEMINI_BASE_URL"]); u != "" && strings.TrimSpace(envMap["GEMINI_API_KEY"]) != "" {
+			if IsOHLAOURL(u) {
+				return true, hasBak, "已写入 " + cleanHostForDetail(u)
+			}
+			return true, hasBak, "本地配置 · " + cleanHostForDetail(u)
 		}
-		return false, hasBak, "未接入 OHLAO"
+		if strings.TrimSpace(envMap["GEMINI_API_KEY"]) != "" {
+			return true, hasBak, "已配置本地 GEMINI_API_KEY"
+		}
+		if fsutil.Exists(filepath.Join(geminiDir(), "oauth_creds.json")) {
+			return true, hasBak, "已登录官方 Google OAuth"
+		}
+		return false, hasBak, "未配置"
 
 	case "opencode":
 		p := opencodeConfigPath()
@@ -821,9 +870,17 @@ func DetectPlatformConfigured(id string) (configured bool, hasBak bool, detail s
 					}
 					return true, hasBak, "已写入 OHLAO 配置"
 				}
+				if len(provs) > 0 {
+					names := make([]string, 0, len(provs))
+					for k := range provs {
+						names = append(names, k)
+					}
+					sort.Strings(names)
+					return true, hasBak, fmt.Sprintf("本地配置 · %s", strings.Join(names[:minInt(2, len(names))], ", "))
+				}
 			}
 		}
-		return false, hasBak, "未接入 OHLAO"
+		return false, hasBak, "未配置"
 
 	case "magpie":
 		p := magpieProvidersPath()
@@ -903,6 +960,105 @@ func IsOHLAOURL(u string) bool {
 	return strings.Contains(lu, "ohlao") || strings.HasPrefix(lu, "http://127.0.0.1:") || strings.HasPrefix(lu, "http://localhost:")
 }
 
+// CodexLocalConfig captures active non-secret settings scanned from config.toml.
+type CodexLocalConfig struct {
+	Provider        string
+	Model           string
+	ReasoningEffort string
+	BaseURL         string
+}
+
+func minInt(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
+}
+
+func unquoteTOMLValue(raw string) string {
+	s := strings.TrimSpace(raw)
+	if idx := strings.Index(s, " #"); idx >= 0 {
+		s = strings.TrimSpace(s[:idx])
+	}
+	if len(s) >= 2 && ((s[0] == '"' && s[len(s)-1] == '"') || (s[0] == '\'' && s[len(s)-1] == '\'')) {
+		return strings.TrimSpace(s[1 : len(s)-1])
+	}
+	return s
+}
+
+// ParseCodexLocalConfig scans top-level provider/model/effort and matching [model_providers.<name>] base_url.
+func ParseCodexLocalConfig(raw string) CodexLocalConfig {
+	var out CodexLocalConfig
+	providerURLs := map[string]string{}
+	curSection := ""
+	for _, line := range strings.Split(strings.ReplaceAll(raw, "\r\n", "\n"), "\n") {
+		trim := strings.TrimSpace(line)
+		if trim == "" || strings.HasPrefix(trim, "#") {
+			continue
+		}
+		if strings.HasPrefix(trim, "[") && strings.HasSuffix(trim, "]") {
+			curSection = strings.TrimSpace(trim[1 : len(trim)-1])
+			continue
+		}
+		eq := strings.IndexByte(trim, '=')
+		if eq <= 0 {
+			continue
+		}
+		key := strings.TrimSpace(trim[:eq])
+		val := unquoteTOMLValue(trim[eq+1:])
+		if curSection == "" {
+			switch key {
+			case "model_provider":
+				out.Provider = val
+			case "model":
+				out.Model = val
+			case "model_reasoning_effort":
+				out.ReasoningEffort = val
+			}
+		} else if strings.HasPrefix(curSection, "model_providers.") && key == "base_url" {
+			provName := strings.Trim(strings.TrimPrefix(curSection, "model_providers."), `"' `)
+			if provName != "" && val != "" {
+				providerURLs[provName] = val
+			}
+		}
+	}
+	if out.Provider != "" {
+		out.BaseURL = providerURLs[out.Provider]
+	}
+	return out
+}
+
+func inspectCodexAuthJSON(authPath string) (hasAPIKey bool, isOfficial bool) {
+	m, err := readJSONMap(authPath)
+	if err != nil || m == nil {
+		return false, false
+	}
+	if k, _ := m["OPENAI_API_KEY"].(string); strings.TrimSpace(k) != "" {
+		hasAPIKey = true
+	}
+	if mode, _ := m["auth_mode"].(string); strings.EqualFold(strings.TrimSpace(mode), "chatgpt") {
+		if toks, ok := m["tokens"].(map[string]any); ok && len(toks) > 0 {
+			isOfficial = true
+		}
+	}
+	return hasAPIKey, isOfficial
+}
+
+func detectLocalDiskDefaultModel(id string) string {
+	switch id {
+	case "codex":
+		raw := fsutil.ReadFileString(filepath.Join(codexHomeDir(), "config.toml"))
+		return ParseCodexLocalConfig(raw).Model
+	case "claude":
+		if m, err := readJSONMap(claudeSettingsPath()); err == nil {
+			if model, _ := m["model"].(string); strings.TrimSpace(model) != "" {
+				return strings.TrimSpace(model)
+			}
+		}
+	}
+	return ""
+}
+
 func cleanHostForDetail(u string) string {
 	u = strings.TrimSpace(u)
 	u = strings.TrimPrefix(u, "https://")
@@ -954,7 +1110,7 @@ func CollectPlatformsState() []PlatformState {
 			EffectiveKeyMask:   effMask,
 			Protocol:           PlatformProto(meta.ID),
 			SupportsProto:      meta.SupportsProto,
-			DefaultModel:       PlatformDefaultModel(meta.ID),
+			DefaultModel:       textutil.FirstNonEmpty(PlatformDefaultModel(meta.ID), detectLocalDiskDefaultModel(meta.ID)),
 			ClaudeSlots:        cSlots,
 			ConfigPath:         PlatformConfigPrimaryPath(meta.ID),
 			ExecutablePath:     DetectPlatformExecutable(meta.ID),

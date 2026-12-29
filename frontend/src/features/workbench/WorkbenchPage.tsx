@@ -13,7 +13,11 @@ import {
 } from 'lucide-react';
 import { UiButton, UiEmptyState } from '@ai-design-system/react/core';
 import { PlatformLogo } from '@/shared/ui/PlatformLogo';
-import { ClientZoneSummaryStrip } from './zone/ClientZoneSummaryStrip';
+import {
+  ClientZoneCustomizePanel,
+  ClientZoneMcpPanel,
+  ClientZoneRulesPanel,
+} from './zone/ClientZonePanels';
 import { apiGet, apiPost, cleanHost, openExternalUrl } from '@/lib/api';
 import { getClientCapabilities, sortPlatformsByTier } from '@/lib/platformOrder';
 import { useApp } from '@/store/AppContext';
@@ -97,6 +101,7 @@ export function WorkbenchPage() {
   } = useApp();
 
   const [searchQuery, setSearchQuery] = useState('');
+  const [zoneTab, setZoneTab] = useState<'keys' | 'mcp' | 'rules' | 'customize'>('keys');
   const [showAllGroups, setShowAllGroups] = useState(false);
   const [busyId, setBusyId] = useState<string>('');
   const [testing, setTesting] = useState(false);
@@ -189,6 +194,45 @@ export function WorkbenchPage() {
     () => getClientCapabilities(activePlat?.id ?? ''),
     [activePlat?.id],
   );
+
+  const zoneTabItems = useMemo(() => {
+    const tabs: Array<{ id: 'keys' | 'mcp' | 'rules' | 'customize'; label: string }> = [
+      { id: 'keys', label: '账号与凭证' },
+    ];
+    if (activeCaps.hasPluginsTab) tabs.push({ id: 'mcp', label: 'MCP 扩展' });
+    if (activeCaps.hasMemoryTab) tabs.push({ id: 'rules', label: '规则与护栏' });
+    if (activeCaps.hasCustomizeTab) tabs.push({ id: 'customize', label: '装扮与宠物' });
+    return tabs;
+  }, [activeCaps]);
+
+  useEffect(() => {
+    if (!zoneTabItems.some((t) => t.id === zoneTab)) {
+      setZoneTab('keys');
+    }
+  }, [zoneTabItems, zoneTab]);
+
+  const handleConfigDirAction = async (plat: PlatformInfo, action: 'pick' | 'reset') => {
+    setBusyId(`cfgdir:${plat.id}:${action}`);
+    try {
+      const res = await apiPost<{ ok?: boolean; cancelled?: boolean; dir?: string; error?: string }>(
+        '/api/platform/config-dir',
+        { platform: plat.id, action },
+      );
+      if (res.cancelled) return;
+      await refreshState();
+      pushToast({
+        text:
+          action === 'reset'
+            ? `已恢复 ${plat.name} 自动扫描路径并重新识别`
+            : `已将 ${plat.name} 配置目录设为 ${res.dir || ''} 并重新扫描`,
+        tone: 'ok',
+      });
+    } catch (err) {
+      pushToast({ text: `路径更新失败：${err instanceof Error ? err.message : String(err)}`, tone: 'err' });
+    } finally {
+      setBusyId('');
+    }
+  };
 
   const matchedSyncCount = useMemo(() => {
     let count = 0;
@@ -552,6 +596,31 @@ export function WorkbenchPage() {
               </div>
             )}
 
+            {/* Dynamic Client-Centric Zone Tabs (only tabs supported by this tool) */}
+            {zoneTabItems.length > 1 && (
+              <div className="uq-tabs" role="tablist" aria-label={`${activePlat.name} 专区功能`} style={{ marginBottom: 10 }}>
+                {zoneTabItems.map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={zoneTab === tab.id}
+                    className={`uq-tab${zoneTab === tab.id ? ' active' : ''}`}
+                    onClick={() => setZoneTab(tab.id)}
+                  >
+                    <span>{tab.label}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {zoneTab === 'mcp' && <ClientZoneMcpPanel platform={activePlat} />}
+            {zoneTab === 'rules' && <ClientZoneRulesPanel platform={activePlat} />}
+            {zoneTab === 'customize' && <ClientZoneCustomizePanel platform={activePlat} caps={activeCaps} />}
+
+            {/* Keys & Credentials primary view */}
+            {zoneTab === 'keys' && (
+              <>
             {/* Single-line minimal toolbar */}
             <div className="wb-toolbar">
               <div className="wb-toolbar-left">
@@ -849,8 +918,8 @@ export function WorkbenchPage() {
               )}
             </div>
 
-            {/* Quiet 12px config path footer */}
-            <div className="wb-quiet-foot">
+            {/* Config path footer with Auto-Rescan & Manual Directory Picker */}
+            <div className="wb-quiet-foot" style={{ flexWrap: 'wrap', gap: 8 }}>
               <span style={{ flexShrink: 0 }}>配置</span>
               <button
                 type="button"
@@ -861,11 +930,26 @@ export function WorkbenchPage() {
                 {activePlat.configPath || `尚未检测到 ${activePlat.name} 目录`}
               </button>
               <span className="wb-meta-sep">·</span>
-              <span style={{ flexShrink: 0 }}>自动保留 .bak-ohlao 备份</span>
+              <button
+                type="button"
+                className="wb-path-copy"
+                style={{ color: 'var(--ui-accent)', fontWeight: 500 }}
+                disabled={busyId.startsWith(`cfgdir:${activePlat.id}`)}
+                onClick={() => void handleConfigDirAction(activePlat, 'reset')}
+              >
+                自动重扫
+              </button>
+              <span className="wb-meta-sep">·</span>
+              <button
+                type="button"
+                className="wb-path-copy"
+                style={{ color: 'var(--ui-accent)', fontWeight: 500 }}
+                disabled={busyId.startsWith(`cfgdir:${activePlat.id}`)}
+                onClick={() => void handleConfigDirAction(activePlat, 'pick')}
+              >
+                手动选择目录
+              </button>
             </div>
-
-            {/* Compact single-strip cross-hub capability summary */}
-            <ClientZoneSummaryStrip platform={activePlat} caps={activeCaps} />
 
             {/* Antigravity dedicated launch + collapsed maintenance disclosure */}
             {isAG && (
@@ -1025,6 +1109,8 @@ export function WorkbenchPage() {
                   </div>
                 </details>
               </div>
+            )}
+              </>
             )}
           </>
         )}

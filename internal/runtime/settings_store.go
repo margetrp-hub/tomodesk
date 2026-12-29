@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"github.com/margetrp-hub/tomodesk/internal/core/clientpaths"
 	"encoding/json"
 	"fmt"
 	"github.com/margetrp-hub/tomodesk/internal/core/billing"
@@ -90,6 +91,7 @@ func loadSettings() {
 	if cfg.RegisterURL == "" {
 		cfg.RegisterURL = defaultRegisterURL
 	}
+	clientpaths.SetOverrides(cfg.PlatformConfigDirs)
 }
 
 func isOfficialOhlaoNodeURL(rawURL string) bool {
@@ -690,6 +692,80 @@ func platformAssetKeyForExe(exePath string) (string, bool) {
 }
 
 func startBackgroundAutoSyncUpgradeLoop() { selfUpdateMgr.StartBackgroundLoop() }
+
+func apiPlatformConfigDir(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("content-type", "application/json; charset=utf-8")
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	var req struct {
+		Platform string `json:"platform"`
+		Action   string `json:"action"` // "pick" | "set" | "reset"
+		Dir      string `json:"dir"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "请求参数格式错误"})
+		return
+	}
+	pid := strings.ToLower(strings.TrimSpace(req.Platform))
+	action := strings.ToLower(strings.TrimSpace(req.Action))
+	if pid == "" {
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "缺少平台 ID"})
+		return
+	}
+
+	if action == "reset" {
+		setMu.Lock()
+		if pid == "antigravity" {
+			cfg.InstallDir = ""
+		}
+		if cfg.PlatformConfigDirs != nil {
+			delete(cfg.PlatformConfigDirs, pid)
+		}
+		clientpaths.SetOverrides(cfg.PlatformConfigDirs)
+		setMu.Unlock()
+		saveSettings()
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "mode": "auto", "dir": ""})
+		return
+	}
+
+	chosen := strings.TrimSpace(req.Dir)
+	if action == "pick" {
+		chosen = strings.TrimSpace(pickDirectoryDialog())
+		if chosen == "" {
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "cancelled": true})
+			return
+		}
+	}
+	if chosen == "" {
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "目录不能为空"})
+		return
+	}
+	st, err := os.Stat(chosen)
+	if err != nil || !st.IsDir() {
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "所选路径不存在或不是有效目录：" + chosen})
+		return
+	}
+
+	setMu.Lock()
+	if pid == "antigravity" {
+		cfg.InstallDir = chosen
+	} else {
+		if cfg.PlatformConfigDirs == nil {
+			cfg.PlatformConfigDirs = map[string]string{}
+		}
+		cfg.PlatformConfigDirs[pid] = chosen
+	}
+	clientpaths.SetOverrides(cfg.PlatformConfigDirs)
+	setMu.Unlock()
+	saveSettings()
+	_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "mode": "manual", "dir": chosen})
+}
 
 func apiAppUpdateCheck(w http.ResponseWriter, r *http.Request) { selfUpdateMgr.HandleUpdateCheck(w, r) }
 

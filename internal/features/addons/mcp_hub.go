@@ -125,13 +125,73 @@ var mcpPresetCatalog = []MCPPresetItem{
 	},
 	{
 		Name:      "memory",
-		Title:     "Memory 知识图谱",
+		Title:     "Memory 持久记忆",
 		Category:  "持久化记忆",
-		Desc:      "跨会话维护实体与关系知识图谱，沉淀项目长期约定",
+		Desc:      "跨会话维护实体与关系知识图谱，沉淀你的编码偏好与项目长期约定",
 		Transport: "stdio",
 		Command:   "npx",
 		Args:      []string{"-y", "@modelcontextprotocol/server-memory"},
 		EstTokens: 1200,
+	},
+	{
+		Name:      "github",
+		Title:     "GitHub 代码与 PR 协作",
+		Category:  "研发协作",
+		Desc:      "让 AI 直接读写 GitHub 仓库、查看 PR Diff、检索 Issue 与分析 Actions 日志",
+		Transport: "stdio",
+		Command:   "npx",
+		Args:      []string{"-y", "@modelcontextprotocol/server-github"},
+		EstTokens: 1800,
+	},
+	{
+		Name:      "filesystem",
+		Title:     "Filesystem 安全文件读写",
+		Category:  "本地工具",
+		Desc:      "按白名单目录授权 AI 搜索、批量读取与整理本地代码与文档",
+		Transport: "stdio",
+		Command:   "npx",
+		Args:      []string{"-y", "@modelcontextprotocol/server-filesystem", "."},
+		EstTokens: 700,
+	},
+	{
+		Name:      "postgres",
+		Title:     "PostgreSQL 只读查库",
+		Category:  "数据库",
+		Desc:      "直接读取 PostgreSQL 表结构并执行只读 SQL 排障分析（需填写连接串）",
+		Transport: "stdio",
+		Command:   "npx",
+		Args:      []string{"-y", "@modelcontextprotocol/server-postgres"},
+		EstTokens: 900,
+	},
+	{
+		Name:      "sqlite",
+		Title:     "SQLite 本地库检索",
+		Category:  "数据库",
+		Desc:      "查询与分析本地 SQLite 数据库表结构和数据，适合调试客户端本地状态库",
+		Transport: "stdio",
+		Command:   "uvx",
+		Args:      []string{"mcp-server-sqlite"},
+		EstTokens: 800,
+	},
+	{
+		Name:      "figma",
+		Title:     "Figma 设计稿直连",
+		Category:  "设计协作",
+		Desc:      "拉取 Figma 设计稿组件结构、色值变量与布局参数，辅助精准还原前端 UI",
+		Transport: "stdio",
+		Command:   "npx",
+		Args:      []string{"-y", "figma-developer-mcp", "--stdio"},
+		EstTokens: 1600,
+	},
+	{
+		Name:      "time",
+		Title:     "Time 时区与时间换算",
+		Category:  "实用工具",
+		Desc:      "提供准确当前时间与跨时区换算能力，极轻量零心智负担",
+		Transport: "stdio",
+		Command:   "uvx",
+		Args:      []string{"mcp-server-time"},
+		EstTokens: 250,
 	},
 }
 
@@ -1439,12 +1499,17 @@ func HandleMCPDiscover(w http.ResponseWriter, r *http.Request) {
 	items := make([]mcpDiscoverItem, 0, 24)
 	sources := make([]discoverSourceStatus, 0, 2)
 	if src == "all" || src == "official" {
-		list, err := fetchOfficialMCPRegistry(q)
-		if err != nil {
-			sources = append(sources, discoverSourceStatus{ID: "official", Name: "MCP 官方注册表", OK: false, Error: textutil.SanitizeErrorSnippet(err.Error())})
+		if q == "" && src == "official" {
+			// Avoid flooding users with unfiltered random spam from upstream registry on empty search.
+			sources = append(sources, discoverSourceStatus{ID: "official", Name: "MCP 官方注册表", OK: true, Count: 0})
 		} else {
-			sources = append(sources, discoverSourceStatus{ID: "official", Name: "MCP 官方注册表", OK: true, Count: len(list)})
-			items = append(items, list...)
+			list, err := fetchOfficialMCPRegistry(q)
+			if err != nil {
+				sources = append(sources, discoverSourceStatus{ID: "official", Name: "MCP 官方注册表", OK: false, Error: textutil.SanitizeErrorSnippet(err.Error())})
+			} else {
+				sources = append(sources, discoverSourceStatus{ID: "official", Name: "MCP 官方注册表", OK: true, Count: len(list)})
+				items = append(items, list...)
+			}
 		}
 	}
 	if src == "all" || src == "workshop" {
