@@ -84,6 +84,13 @@ func getAccountsService() *accounts.Service {
 					RedirectURI:  editionAntigravityOAuth.RedirectURI,
 				}
 			},
+			GeminiOAuth: func() accounts.OAuthClientConfig {
+				return accounts.OAuthClientConfig{
+					ClientID:     editionGeminiOAuth.ClientID,
+					ClientSecret: editionGeminiOAuth.ClientSecret,
+					RedirectURI:  editionGeminiOAuth.RedirectURI,
+				}
+			},
 		})
 	})
 	return accountsSvc

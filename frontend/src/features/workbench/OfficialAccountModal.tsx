@@ -1,15 +1,52 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Check, Copy, ExternalLink, Globe, KeyRound, Laptop, X } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Check, Copy, ExternalLink, FileUp, Globe, KeyRound, Laptop, X } from 'lucide-react';
 import { UiButton } from '@ai-design-system/react/core';
+import { PlatformLogo } from '@/shared/ui/PlatformLogo';
 import { apiGet, apiPost } from '@/lib/api';
 import { useApp } from '@/store/AppContext';
 import '@/shared/styles/CredentialModals.css';
 
 const OFFICIAL_PLATFORMS = [
-  { id: 'antigravity', name: 'Antigravity', importFile: 'refresh_token / JSON', supportsDirectOAuth: true },
-  { id: 'codex', name: 'Codex', importFile: 'auth.json', supportsDirectOAuth: true },
-  { id: 'claude', name: 'Claude Code', importFile: '.credentials.json', supportsDirectOAuth: false },
-  { id: 'gemini', name: 'Gemini CLI', importFile: 'oauth_creds.json', supportsDirectOAuth: false },
+  {
+    id: 'antigravity',
+    name: 'Antigravity',
+    oauthTabLabel: 'Google 授权',
+    codeLabel: '授权码 / 回调链接',
+    codePlaceholder: '粘贴 Google 授权码或 http://localhost:8085/callback?code=...',
+    importLabel: 'refresh_token 或导出 JSON（支持批量）',
+    importPlaceholder: '粘贴 1//...（每行一个）或 Antigravity / Cockpit 导出的 JSON / 数组…',
+    hasLoopback: true,
+  },
+  {
+    id: 'codex',
+    name: 'Codex',
+    oauthTabLabel: 'ChatGPT 授权',
+    codeLabel: '授权码 / 回调链接',
+    codePlaceholder: '粘贴回调链接 http://localhost:1455/auth/callback?code=... 或授权码',
+    importLabel: 'auth.json 或 refresh_token（支持批量）',
+    importPlaceholder: '粘贴 ~/.codex/auth.json、refresh_token（每行一个）或账号 JSON 数组…',
+    hasLoopback: true,
+  },
+  {
+    id: 'claude',
+    name: 'Claude Code',
+    oauthTabLabel: 'Claude 授权',
+    codeLabel: 'Claude 授权码（code#state）',
+    codePlaceholder: '浏览器允许后复制页面显示的 code#state 字符串粘贴到此…',
+    importLabel: '.credentials.json 或 refresh_token（支持批量）',
+    importPlaceholder: '粘贴 ~/.claude/.credentials.json、sk-ant-ort01-...（每行一个）或 JSON 数组…',
+    hasLoopback: false,
+  },
+  {
+    id: 'gemini',
+    name: 'Gemini CLI',
+    oauthTabLabel: 'Google 授权',
+    codeLabel: 'Google 授权码',
+    codePlaceholder: '浏览器允许后复制 codeassist.google.com 页面显示的授权码粘贴到此…',
+    importLabel: 'oauth_creds.json 或 refresh_token（支持批量）',
+    importPlaceholder: '粘贴 ~/.gemini/oauth_creds.json、1//...（每行一个）或 JSON 数组…',
+    hasLoopback: false,
+  },
 ] as const;
 
 type OfficialPlatId = (typeof OFFICIAL_PLATFORMS)[number]['id'];
@@ -43,9 +80,10 @@ export function OfficialAccountModal() {
   const [oauthAuthUrl, setOauthAuthUrl] = useState('');
   const [oauthListening, setOauthListening] = useState(false);
   const [oauthCodeInput, setOauthCodeInput] = useState('');
-  const [busy, setBusy] = useState<'none' | 'capture' | 'login' | 'copy' | 'exchange' | 'import'>('none');
+  const [busy, setBusy] = useState<'none' | 'capture' | 'captureAll' | 'login' | 'copy' | 'exchange' | 'import'>('none');
   const [feedback, setFeedback] = useState<{ text: string; tone: 'ok' | 'err' } | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const stopPolling = useCallback(() => {
     if (pollRef.current) {
@@ -73,8 +111,18 @@ export function OfficialAccountModal() {
   }, [officialModal.open, officialModal.platformId, stopPolling]);
 
   const meta = OFFICIAL_PLATFORMS.find((p) => p.id === platId) ?? OFFICIAL_PLATFORMS[0];
-  const live = state?.officialLive?.[platId];
+  const liveMap = state?.officialLive ?? {};
+  const live = liveMap[platId];
   const hasLive = Boolean(live && (live.loggedIn || live.email || live.accountUid));
+
+  const allLiveDetected = useMemo(
+    () =>
+      OFFICIAL_PLATFORMS.filter((p) => {
+        const lv = liveMap[p.id];
+        return Boolean(lv && (lv.loggedIn || lv.email || lv.accountUid));
+      }),
+    [liveMap],
+  );
 
   const startStatusPolling = useCallback(
     (sid: string, platformName: string) => {
@@ -87,7 +135,7 @@ export function OfficialAccountModal() {
               await refreshState();
               closeOfficialModal();
               pushToast({
-                text: `已授权接入 ${platformName} 账号 ${res.email || ''}（${res.plan || '已同步额度'}）`,
+                text: `已授权接入 ${platformName} 账号 ${res.email || ''}${res.plan ? `（${res.plan}）` : ''}`,
                 tone: 'ok',
               });
             } else if (res.status === 'error' || res.status === 'expired') {
@@ -112,9 +160,9 @@ export function OfficialAccountModal() {
     setFeedback(null);
   };
 
-  const triggerAutoQuota = (newId?: string) => {
-    if (!newId) return;
-    void apiPost('/api/official-accounts/quota', { id: newId })
+  const triggerAutoQuota = (platform: string, newId?: string) => {
+    const body = newId ? { id: newId } : { platform };
+    void apiPost('/api/official-accounts/quota', body)
       .then(() => refreshState())
       .catch(() => {});
   };
@@ -144,15 +192,15 @@ export function OfficialAccountModal() {
       if (!openBrowser) {
         try {
           await navigator.clipboard.writeText(res.authUrl);
-          pushToast({ text: '已复制授权链接，请在浏览器打开完成登录', tone: 'ok' });
+          pushToast({ text: `已复制 ${meta.name} 授权链接`, tone: 'ok' });
         } catch {
-          setFeedback({ text: '已生成授权链接，请手动复制或在浏览器打开', tone: 'ok' });
+          setFeedback({ text: '已生成授权链接，请手动复制后在浏览器打开', tone: 'ok' });
         }
       } else {
         setFeedback({
           text: res.callbackListening
             ? '已在浏览器打开授权页，点击允许后将自动入库并同步实时额度'
-            : '已在浏览器打开授权页，完成后请粘贴回调链接或授权码并点击「确认授权」',
+            : '已在浏览器打开授权页，完成后复制页面显示的授权码粘贴到下方并点「确认授权」',
           tone: 'ok',
         });
       }
@@ -169,11 +217,11 @@ export function OfficialAccountModal() {
   const handleExchangeCode = async () => {
     const raw = oauthCodeInput.trim();
     if (!oauthSessionId) {
-      setFeedback({ text: '请先点击「打开浏览器授权」或「复制授权链接」发起会话', tone: 'err' });
+      setFeedback({ text: '请先点击「打开浏览器授权」或「复制授权链接」发起本次授权', tone: 'err' });
       return;
     }
     if (!raw) {
-      setFeedback({ text: '请粘贴授权码或完整回调链接', tone: 'err' });
+      setFeedback({ text: `请粘贴 ${meta.codeLabel}`, tone: 'err' });
       return;
     }
     setBusy('exchange');
@@ -192,7 +240,7 @@ export function OfficialAccountModal() {
       await refreshState();
       closeOfficialModal();
       pushToast({
-        text: `已成功接入 ${meta.name} 账号 ${res.email || ''}${res.plan ? `（${res.plan}）` : ''}`,
+        text: `已接入 ${meta.name} 账号 ${res.email || ''}${res.plan ? `（${res.plan}）` : ''}`,
         tone: 'ok',
       });
     } catch (err) {
@@ -205,56 +253,20 @@ export function OfficialAccountModal() {
     }
   };
 
-  const handleCliBrowserLogin = async () => {
-    setBusy('login');
-    setFeedback(null);
+  const handlePickImportFile = async (file: File) => {
     try {
-      const res = await apiPost<{ ok?: boolean; message?: string }>('/api/official-accounts/login', {
-        platform: platId,
-      });
-      setFeedback({
-        text: res.message || `已发起 ${meta.name} 官方登录，完成后将自动捕获入库`,
-        tone: 'ok',
-      });
-      setTimeout(() => void refreshState(), 4000);
-      setTimeout(() => void refreshState(), 10000);
+      const txt = await file.text();
+      setImportJson(txt);
+      pushToast({ text: `已载入 ${file.name}`, tone: 'ok', durationMs: 2000 });
     } catch (err) {
-      setFeedback({
-        text: `启动登录失败：${err instanceof Error ? err.message : String(err)}`,
-        tone: 'err',
-      });
-    } finally {
-      setBusy('none');
-    }
-  };
-
-  const handleCapture = async () => {
-    setBusy('capture');
-    setFeedback(null);
-    try {
-      const res = await apiPost<{ ok?: boolean; id?: string; account?: { id?: string } }>(
-        '/api/official-accounts/capture',
-        { platform: platId, label: importLabel.trim() },
-      );
-      const newId = res.id || res.account?.id || '';
-      await refreshState();
-      closeOfficialModal();
-      pushToast({ text: `已捕获 ${meta.name} 官方账号入库，正在同步额度`, tone: 'ok' });
-      triggerAutoQuota(newId);
-    } catch (err) {
-      setFeedback({
-        text: `捕获失败：${err instanceof Error ? err.message : String(err)}`,
-        tone: 'err',
-      });
-    } finally {
-      setBusy('none');
+      setFeedback({ text: `读取文件失败：${err instanceof Error ? err.message : String(err)}`, tone: 'err' });
     }
   };
 
   const handleImport = async () => {
     const raw = importJson.trim();
     if (!raw) {
-      setFeedback({ text: `请先粘贴 ${meta.importFile} 内容`, tone: 'err' });
+      setFeedback({ text: `请先粘贴或选择凭证文件`, tone: 'err' });
       return;
     }
     setBusy('import');
@@ -273,9 +285,9 @@ export function OfficialAccountModal() {
       await refreshState();
       closeOfficialModal();
       const cnt = res.count && res.count > 1 ? `（共 ${res.count} 个）` : '';
-      pushToast({ text: `已导入 ${meta.name} 官方账号${cnt}并同步实时额度`, tone: 'ok' });
+      pushToast({ text: `已导入 ${meta.name} 官方账号${cnt}，正在同步额度`, tone: 'ok' });
       if (platId !== 'antigravity') {
-        triggerAutoQuota(newId);
+        triggerAutoQuota(platId, res.count && res.count > 1 ? undefined : newId);
       }
     } catch (err) {
       setFeedback({
@@ -284,6 +296,56 @@ export function OfficialAccountModal() {
       });
     } finally {
       setBusy('none');
+    }
+  };
+
+  const handleCaptureOne = async (targetPlat: OfficialPlatId) => {
+    setBusy('capture');
+    setFeedback(null);
+    try {
+      const res = await apiPost<{ ok?: boolean; id?: string; account?: { id?: string } }>(
+        '/api/official-accounts/capture',
+        { platform: targetPlat, label: targetPlat === platId ? importLabel.trim() : '' },
+      );
+      const newId = res.id || res.account?.id || '';
+      await refreshState();
+      const targetName = OFFICIAL_PLATFORMS.find((x) => x.id === targetPlat)?.name ?? targetPlat;
+      closeOfficialModal();
+      pushToast({ text: `已捕获 ${targetName} 本机登录并同步实时额度`, tone: 'ok' });
+      triggerAutoQuota(targetPlat, newId);
+    } catch (err) {
+      setFeedback({
+        text: `捕获失败：${err instanceof Error ? err.message : String(err)}`,
+        tone: 'err',
+      });
+    } finally {
+      setBusy('none');
+    }
+  };
+
+  const handleCaptureAllDetected = async () => {
+    if (allLiveDetected.length === 0) return;
+    setBusy('captureAll');
+    setFeedback(null);
+    let okCount = 0;
+    for (const p of allLiveDetected) {
+      try {
+        await apiPost('/api/official-accounts/capture', { platform: p.id, label: '' });
+        okCount += 1;
+      } catch {
+        // continue capturing other detected clients
+      }
+    }
+    await refreshState();
+    setBusy('none');
+    if (okCount > 0) {
+      closeOfficialModal();
+      pushToast({ text: `已一键捕获 ${okCount} 个本机官方账号，正在同步额度`, tone: 'ok' });
+      void apiPost('/api/official-accounts/quota', {})
+        .then(() => refreshState())
+        .catch(() => {});
+    } else {
+      setFeedback({ text: '未能捕获任何本机登录凭证', tone: 'err' });
     }
   };
 
@@ -297,7 +359,7 @@ export function OfficialAccountModal() {
         if (e.target === e.currentTarget) closeOfficialModal();
       }}
     >
-      <div className="ohlao-modal-card" style={{ width: 'min(540px, 94vw)' }}>
+      <div className="ohlao-modal-card" style={{ width: 'min(548px, 94vw)' }}>
         <div className="ohlao-modal-head">
           <div className="ohlao-modal-title">添加官方账号</div>
           <button type="button" className="ohlao-icon-btn" aria-label="关闭" onClick={closeOfficialModal}>
@@ -306,29 +368,35 @@ export function OfficialAccountModal() {
         </div>
 
         <div className="ohlao-modal-body">
-          {/* 4-Client Platform Pill Switcher */}
+          {/* 4-Client Platform Pill Switcher with real brand logos */}
           <div className="cm-field">
             <span className="cm-label">客户端</span>
             <div className="cm-pills" role="radiogroup" aria-label="选择客户端">
-              {OFFICIAL_PLATFORMS.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={platId === p.id}
-                  className={`cm-pill-btn${platId === p.id ? ' active' : ''}`}
-                  onClick={() => {
-                    setPlatId(p.id);
-                    resetOAuthState();
-                  }}
-                >
-                  {p.name}
-                </button>
-              ))}
+              {OFFICIAL_PLATFORMS.map((p) => {
+                const lv = liveMap[p.id];
+                const detected = Boolean(lv && (lv.loggedIn || lv.email || lv.accountUid));
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={platId === p.id}
+                    className={`cm-pill-btn${platId === p.id ? ' active' : ''}`}
+                    onClick={() => {
+                      setPlatId(p.id);
+                      resetOAuthState();
+                    }}
+                  >
+                    <PlatformLogo id={p.id} size={15} />
+                    <span>{p.name}</span>
+                    {detected && <span className="ohlao-dot ok" aria-hidden="true" />}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
-          {/* Unified 3-mode Tabs: OAuth | Token/JSON | Local Capture */}
+          {/* Unified 3-Mode Cockpit Tabs across ALL 4 Clients */}
           <div className="cm-seg-tabs" role="tablist" aria-label="接入方式">
             <button
               type="button"
@@ -341,7 +409,7 @@ export function OfficialAccountModal() {
               }}
             >
               <Globe size={13} strokeWidth={1.9} />
-              <span>{platId === 'antigravity' ? 'Google 统一授权' : '浏览器授权'}</span>
+              <span>{meta.oauthTabLabel}</span>
             </button>
             <button
               type="button"
@@ -368,11 +436,12 @@ export function OfficialAccountModal() {
             >
               <Laptop size={13} strokeWidth={1.9} />
               <span>本机捕获</span>
-              {hasLive && <span className="ohlao-dot ok" aria-hidden="true" />}
+              {allLiveDetected.length > 0 && <span className="ohlao-dot ok" aria-hidden="true" />}
             </button>
           </div>
 
-          {mode === 'oauth' && meta.supportsDirectOAuth && (
+          {/* Tab 1: Unified Browser OAuth for ALL 4 Clients */}
+          {mode === 'oauth' && (
             <div className="cm-action-card">
               <div className="cm-oauth-btn-row">
                 <UiButton
@@ -399,25 +468,24 @@ export function OfficialAccountModal() {
               {oauthListening && (
                 <div className="cm-oauth-listening">
                   <span className="ohlao-dot ok" />
-                  <span>本机回调监听中，浏览器授权完成后将自动入库</span>
+                  <span>本机回调监听中，浏览器点击允许后将自动入库</span>
                 </div>
               )}
 
               <div className="cm-field" style={{ marginTop: 4 }}>
-                <label className="cm-label" htmlFor="off-oauth-code">
-                  授权码 / 回调链接（手动兜底）
-                </label>
+                <div className="cm-field-head">
+                  <label className="cm-label" htmlFor="off-oauth-code">
+                    {meta.codeLabel}
+                  </label>
+                  <span className="cm-hint">{meta.hasLoopback ? '手动兜底' : '授权后复制粘贴'}</span>
+                </div>
                 <input
                   id="off-oauth-code"
                   type="text"
                   className="cm-input mono"
                   value={oauthCodeInput}
                   onChange={(e) => setOauthCodeInput(e.target.value)}
-                  placeholder={
-                    platId === 'antigravity'
-                      ? '粘贴 Google 授权码或 http://localhost:8085/callback?code=...'
-                      : '粘贴回调链接或授权码…'
-                  }
+                  placeholder={meta.codePlaceholder}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' && oauthCodeInput.trim()) void handleExchangeCode();
                   }}
@@ -425,7 +493,7 @@ export function OfficialAccountModal() {
               </div>
 
               <UiButton
-                variant="outline"
+                variant={oauthCodeInput.trim() ? 'primary' : 'outline'}
                 block
                 loading={busy === 'exchange'}
                 disabled={busy !== 'none' || !oauthCodeInput.trim()}
@@ -437,24 +505,20 @@ export function OfficialAccountModal() {
             </div>
           )}
 
-          {mode === 'oauth' && !meta.supportsDirectOAuth && (
-            <div className="cm-action-card">
-              <div style={{ fontSize: 13.5, fontWeight: 600 }}>{meta.name} 官方终端授权</div>
-              <UiButton
-                variant="primary"
-                block
-                loading={busy === 'login'}
-                disabled={busy !== 'none'}
-                onClick={() => void handleCliBrowserLogin()}
-              >
-                <Globe size={14} />
-                <span>启动 {meta.name} 官方登录</span>
-              </UiButton>
-            </div>
-          )}
-
+          {/* Tab 2: Token / JSON / File Import for ALL 4 Clients */}
           {mode === 'import' && (
             <div className="cm-action-card">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".json,.txt,application/json,text/plain"
+                style={{ display: 'none' }}
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) void handlePickImportFile(f);
+                  e.target.value = '';
+                }}
+              />
               <div className="cm-field">
                 <label className="cm-label" htmlFor="off-imp-label">
                   账号备注（选填）
@@ -465,25 +529,32 @@ export function OfficialAccountModal() {
                   className="cm-input"
                   value={importLabel}
                   onChange={(e) => setImportLabel(e.target.value)}
-                  placeholder="如：主力 Pro 号 / 备用号"
+                  placeholder="如：主力 Pro 号 / 公司账号"
                   autoComplete="off"
                 />
               </div>
               <div className="cm-field">
-                <label className="cm-label" htmlFor="off-imp-json">
-                  {platId === 'antigravity' ? 'refresh_token 或导出 JSON（支持批量）' : `${meta.importFile} 内容`}
-                </label>
+                <div className="cm-field-head">
+                  <label className="cm-label" htmlFor="off-imp-json">
+                    {meta.importLabel}
+                  </label>
+                  <UiButton
+                    variant="ghost"
+                    size="sm"
+                    style={{ height: 24, padding: '0 8px' }}
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    <FileUp size={12} />
+                    <span>选择文件</span>
+                  </UiButton>
+                </div>
                 <textarea
                   id="off-imp-json"
                   className="cm-textarea"
                   rows={5}
                   value={importJson}
                   onChange={(e) => setImportJson(e.target.value)}
-                  placeholder={
-                    platId === 'antigravity'
-                      ? '粘贴 1//...（每行一个）或 Cockpit / Antigravity 凭证 JSON / 数组…'
-                      : `粘贴 ${meta.importFile} 的 JSON 内容…`
-                  }
+                  placeholder={meta.importPlaceholder}
                   spellCheck={false}
                 />
               </div>
@@ -494,38 +565,74 @@ export function OfficialAccountModal() {
                 disabled={busy !== 'none'}
                 onClick={() => void handleImport()}
               >
-                <span>导入并同步实时额度</span>
+                <span>导入并同步额度</span>
               </UiButton>
             </div>
           )}
 
+          {/* Tab 3: Local Capture across ALL 4 Clients */}
           {mode === 'capture' && (
             <div className="cm-action-card">
-              {hasLive && live ? (
-                <div className="cm-live-card" style={{ border: 0, padding: 0, background: 'transparent' }}>
-                  <div style={{ minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                      <span className="ohlao-dot ok" />
-                      <span style={{ fontSize: 13, fontWeight: 600 }}>检测到本机官方登录</span>
-                      {live.plan && <span className="ohlao-side-count">{live.plan}</span>}
-                    </div>
-                    <span style={{ fontSize: 12.5, color: 'var(--ui-muted)', wordBreak: 'break-all' }}>
-                      {live.email || live.label || '已检测到官方凭据'}
-                    </span>
-                  </div>
-                  <UiButton
-                    variant="primary"
-                    size="sm"
-                    loading={busy === 'capture'}
-                    disabled={busy !== 'none'}
-                    onClick={() => void handleCapture()}
-                  >
-                    {live.captured ? '更新快照并刷新' : '捕获入库'}
-                  </UiButton>
+              {allLiveDetected.length === 0 ? (
+                <div style={{ fontSize: 12.5, color: 'var(--ui-muted)' }}>
+                  本机暂未检测到已登录的官方客户端凭据，可切到「{meta.oauthTabLabel}」或「Token / JSON」直接接入。
                 </div>
               ) : (
-                <div style={{ fontSize: 12.5, color: 'var(--ui-muted)' }}>
-                  未检测到本机 {meta.name} 已登录凭据，可切换上方「{platId === 'antigravity' ? 'Google 统一授权' : '浏览器授权'}」或「Token / JSON」直接接入。
+                <div className="cm-capture-list">
+                  {allLiveDetected.map((p) => {
+                    const lv = liveMap[p.id];
+                    return (
+                      <div key={p.id} className="cm-capture-row">
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flex: 1 }}>
+                          <PlatformLogo id={p.id} size={22} />
+                          <div style={{ minWidth: 0, flex: 1 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                              <span style={{ fontSize: 13, fontWeight: 600 }}>{p.name}</span>
+                              {lv?.plan && <span className="ohlao-side-count">{lv.plan}</span>}
+                            </div>
+                            <div
+                              style={{
+                                fontSize: 12,
+                                color: 'var(--ui-muted)',
+                                whiteSpace: 'nowrap',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                              }}
+                            >
+                              {lv?.email || lv?.label || '已检测到官方凭据'}
+                            </div>
+                          </div>
+                        </div>
+                        <UiButton
+                          variant={p.id === platId ? 'primary' : 'outline'}
+                          size="sm"
+                          loading={busy === 'capture' && p.id === platId}
+                          disabled={busy !== 'none'}
+                          onClick={() => void handleCaptureOne(p.id)}
+                        >
+                          {lv?.captured ? '更新快照' : '捕获入库'}
+                        </UiButton>
+                      </div>
+                    );
+                  })}
+
+                  {allLiveDetected.length > 1 && (
+                    <UiButton
+                      variant="outline"
+                      block
+                      loading={busy === 'captureAll'}
+                      disabled={busy !== 'none'}
+                      onClick={() => void handleCaptureAllDetected()}
+                    >
+                      <span>一键捕获全部本机登录（{allLiveDetected.length} 端）</span>
+                    </UiButton>
+                  )}
+                </div>
+              )}
+
+              {!hasLive && allLiveDetected.length > 0 && (
+                <div style={{ fontSize: 12, color: 'var(--ui-muted)' }}>
+                  当前未检测到 {meta.name} 本机登录；上方显示了其他已检测到的客户端。
                 </div>
               )}
             </div>

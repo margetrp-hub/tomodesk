@@ -26,11 +26,13 @@ type QuotaEndpoints struct {
 	CodexUsageURL       string
 	CodexTokenURL       string
 	ClaudeUsageURL      string
+	ClaudeTokenURL      string
 	AGDailyCloudCodeURL string
 	AGProdCloudCodeURL  string
 	AGTokenURL          string
 	AGUserInfoURL       string
 	GeminiCloudCodeURL  string
+	GeminiTokenURL      string
 }
 
 // OAuthClientConfig holds native desktop OAuth client parameters injected by an edition or env.
@@ -59,6 +61,7 @@ type Deps struct {
 	IsTestURLAllowed func(norm string) bool
 	QuotaEndpoints   func() QuotaEndpoints
 	AntigravityOAuth func() OAuthClientConfig
+	GeminiOAuth      func() OAuthClientConfig
 }
 
 // Service manages cloud site account auth, API key lifecycle sync, and official multi-account vaulting.
@@ -152,6 +155,9 @@ func (s *Service) quotaEndpoints() QuotaEndpoints {
 		if ov.ClaudeUsageURL != "" {
 			ep.ClaudeUsageURL = ov.ClaudeUsageURL
 		}
+		if ov.ClaudeTokenURL != "" {
+			ep.ClaudeTokenURL = ov.ClaudeTokenURL
+		}
 		if ov.AGDailyCloudCodeURL != "" {
 			ep.AGDailyCloudCodeURL = ov.AGDailyCloudCodeURL
 		}
@@ -167,15 +173,24 @@ func (s *Service) quotaEndpoints() QuotaEndpoints {
 		if ov.GeminiCloudCodeURL != "" {
 			ep.GeminiCloudCodeURL = ov.GeminiCloudCodeURL
 		}
+		if ov.GeminiTokenURL != "" {
+			ep.GeminiTokenURL = ov.GeminiTokenURL
+		}
 	}
 	if ep.CodexTokenURL == "" {
 		ep.CodexTokenURL = DefaultCodexTokenURL
+	}
+	if ep.ClaudeTokenURL == "" {
+		ep.ClaudeTokenURL = DefaultClaudeTokenURL
 	}
 	if ep.AGTokenURL == "" {
 		ep.AGTokenURL = DefaultAGGoogleTokenURL
 	}
 	if ep.AGUserInfoURL == "" {
 		ep.AGUserInfoURL = DefaultAGGoogleUserInfoURL
+	}
+	if ep.GeminiTokenURL == "" {
+		ep.GeminiTokenURL = DefaultAGGoogleTokenURL
 	}
 	s.quotaMu.RUnlock()
 	return ep

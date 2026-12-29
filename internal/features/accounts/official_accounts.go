@@ -912,102 +912,286 @@ func (s *Service) HandleOfficialAccountsImport(w http.ResponseWriter, r *http.Re
 		s.handleImportAntigravityAccounts(w, r, trimmedPayload, strings.TrimSpace(req.Email), strings.TrimSpace(req.Label))
 		return
 	}
-	payloadRaw := []byte(trimmedPayload)
-	if !json.Valid(payloadRaw) {
-		w.WriteHeader(http.StatusBadRequest)
-		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "凭证 JSON 内容为空或格式无效"})
+	if pid == "codex" || pid == "claude" || pid == "gemini" {
+		s.handleImportClientAccounts(w, r, pid, trimmedPayload, strings.TrimSpace(req.Email), strings.TrimSpace(req.Label))
 		return
 	}
-	rec := officialAccountRecord{
-		Platform:   pid,
-		Email:      strings.TrimSpace(req.Email),
-		Label:      strings.TrimSpace(req.Label),
-		CapturedAt: time.Now().Unix(),
-		Files:      map[string][]byte{},
+}
+
+func (s *Service) handleImportClientAccounts(w http.ResponseWriter, r *http.Request, pid, payload, fallbackEmail, fallbackLabel string) {
+	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+	defer cancel()
+	client := &http.Client{Timeout: officialQuotaHTTPTimeout}
+
+	var rawItems [][]byte
+	var rawTokens []string
+	if strings.HasPrefix(payload, "[") {
+		var arr []json.RawMessage
+		if json.Unmarshal([]byte(payload), &arr) != nil || len(arr) == 0 {
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "JSON 数组格式无效或为空"})
+			return
+		}
+		for _, elem := range arr {
+			if json.Valid(elem) {
+				rawItems = append(rawItems, []byte(elem))
+			}
+		}
+	} else if strings.HasPrefix(payload, "{") {
+		if !json.Valid([]byte(payload)) {
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "凭证 JSON 格式无效"})
+			return
+		}
+		rawItems = append(rawItems, []byte(payload))
+	} else {
+		for _, line := range strings.Split(strings.ReplaceAll(payload, "\r\n", "\n"), "\n") {
+			tok := strings.TrimSpace(line)
+			if tok != "" {
+				rawTokens = append(rawTokens, tok)
+			}
+		}
 	}
-	switch pid {
-	case "codex":
-		ok, email, plan, uid := extractCodexAuthMeta(payloadRaw)
-		if !ok {
-			w.WriteHeader(http.StatusBadRequest)
-			_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "导入内容不是有效的 Codex 官方 OAuth auth.json"})
-			return
-		}
-		if rec.Email == "" {
-			rec.Email = email
-		}
-		rec.Plan = plan
-		rec.AccountUID = uid
-		rec.Files["auth.json"] = payloadRaw
 
-	case "claude":
+	buildRecordFromJSON := func(idx int, itemRaw []byte) (officialAccountRecord, error) {
+		rec := officialAccountRecord{
+			Platform:   pid,
+			CapturedAt: time.Now().Unix(),
+			Files:      map[string][]byte{},
+		}
+		if idx == 0 {
+			rec.Email = fallbackEmail
+			rec.Label = fallbackLabel
+		}
 		var doc map[string]any
-		_ = json.Unmarshal(payloadRaw, &doc)
-		oauthObj, _ := doc["claudeAiOauth"].(map[string]any)
-		if oauthObj == nil {
-			w.WriteHeader(http.StatusBadRequest)
-			_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "导入内容缺少 claudeAiOauth 字段"})
-			return
-		}
-		if subType, _ := oauthObj["subscriptionType"].(string); strings.TrimSpace(subType) != "" {
-			rec.Plan = formatOfficialPlanLabel(subType)
-		} else {
-			rec.Plan = "Claude"
-		}
-		rec.Files[".credentials.json"] = payloadRaw
-		if rec.Email != "" {
-			rec.AccountUID = strings.ToLower(rec.Email)
-		}
-
-	case "gemini":
-		var doc map[string]any
-		_ = json.Unmarshal(payloadRaw, &doc)
-		accTok, _ := doc["access_token"].(string)
-		refTok, _ := doc["refresh_token"].(string)
-		idTok, _ := doc["id_token"].(string)
-		if strings.TrimSpace(accTok) == "" && strings.TrimSpace(refTok) == "" && strings.TrimSpace(idTok) == "" {
-			w.WriteHeader(http.StatusBadRequest)
-			_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "导入内容缺少 access_token / refresh_token"})
-			return
-		}
-		rec.Plan = "Google"
-		if rec.Email == "" && idTok != "" {
-			if claims := decodeJWTPayloadClaims(idTok); claims != nil {
-				if em, _ := claims["email"].(string); strings.TrimSpace(em) != "" {
+		_ = json.Unmarshal(itemRaw, &doc)
+		if doc != nil {
+			if rec.Email == "" {
+				if em, _ := doc["email"].(string); strings.TrimSpace(em) != "" {
 					rec.Email = strings.TrimSpace(em)
 				}
 			}
-		}
-		rec.AccountUID = strings.ToLower(rec.Email)
-		rec.Files["oauth_creds.json"] = payloadRaw
-		if rec.Email != "" {
-			if gBytes, err := json.Marshal(map[string]any{"active": rec.Email}); err == nil {
-				rec.Files["google_accounts.json"] = gBytes
+			if rec.Label == "" {
+				if lbl, _ := doc["label"].(string); strings.TrimSpace(lbl) != "" {
+					rec.Label = strings.TrimSpace(lbl)
+				}
 			}
 		}
-	}
-	if rec.Label == "" {
-		rec.Label = textutil.FirstNonEmpty(rec.Email, strings.ToUpper(pid[:1])+pid[1:]+" 官方账号")
+		switch pid {
+		case "codex":
+			ok, email, plan, uid := extractCodexAuthMeta(itemRaw)
+			if ok {
+				if rec.Email == "" {
+					rec.Email = email
+				}
+				rec.Plan = plan
+				rec.AccountUID = uid
+				rec.Files["auth.json"] = itemRaw
+				return rec, nil
+			}
+			// Flat {"refresh_token": "...", "access_token": "..."} compatibility
+			rt, _ := doc["refresh_token"].(string)
+			at, _ := doc["access_token"].(string)
+			if strings.TrimSpace(rt) == "" && strings.TrimSpace(at) == "" {
+				return rec, errors.New("导入内容不是有效的 Codex 官方 OAuth auth.json 或 refresh_token")
+			}
+			idTok, _ := doc["id_token"].(string)
+			if strings.TrimSpace(rt) != "" {
+				if ref, rerr := s.refreshCodexAccessToken(ctx, client, rt); rerr == nil && ref != nil {
+					at = ref.AccessToken
+					rt = ref.RefreshToken
+					if ref.IDToken != "" {
+						idTok = ref.IDToken
+					}
+				}
+			}
+			authBytes, _ := json.MarshalIndent(map[string]any{
+				"auth_mode": "chatgpt",
+				"tokens": map[string]any{
+					"access_token":  strings.TrimSpace(at),
+					"refresh_token": strings.TrimSpace(rt),
+					"id_token":      strings.TrimSpace(idTok),
+				},
+				"last_refresh": time.Now().UTC().Format(time.RFC3339),
+			}, "", "  ")
+			_, email2, plan2, uid2 := extractCodexAuthMeta(authBytes)
+			rec.Email = textutil.FirstNonEmpty(rec.Email, email2)
+			rec.Plan = textutil.FirstNonEmpty(plan2, "ChatGPT")
+			rec.AccountUID = textutil.FirstNonEmpty(uid2, strings.ToLower(rec.Email))
+			rec.Files["auth.json"] = authBytes
+			return rec, nil
+
+		case "claude":
+			oauthObj, _ := doc["claudeAiOauth"].(map[string]any)
+			if oauthObj != nil {
+				if subType, _ := oauthObj["subscriptionType"].(string); strings.TrimSpace(subType) != "" {
+					rec.Plan = formatOfficialPlanLabel(subType)
+				} else {
+					rec.Plan = "Claude"
+				}
+				rec.Files[".credentials.json"] = itemRaw
+				if rec.Email != "" {
+					rec.AccountUID = strings.ToLower(rec.Email)
+				}
+				return rec, nil
+			}
+			// Flat {"refresh_token": "...", "access_token": "..."} compatibility
+			rt, _ := doc["refresh_token"].(string)
+			if rt == "" {
+				rt, _ = doc["refreshToken"].(string)
+			}
+			at, _ := doc["access_token"].(string)
+			if at == "" {
+				at, _ = doc["accessToken"].(string)
+			}
+			if strings.TrimSpace(rt) == "" && strings.TrimSpace(at) == "" {
+				return rec, errors.New("导入内容缺少 claudeAiOauth 或 refresh_token 字段")
+			}
+			var expiresAtMs int64 = time.Now().Add(time.Hour).UnixMilli()
+			var uid string
+			if strings.TrimSpace(rt) != "" {
+				if ref, rerr := s.refreshClaudeAccessToken(ctx, client, rt); rerr == nil && ref != nil {
+					at = ref.AccessToken
+					rt = ref.RefreshToken
+					expiresAtMs = time.Now().Add(time.Duration(maxInt64(ref.ExpiresIn, 3600)) * time.Second).UnixMilli()
+					if ref.Account != nil {
+						rec.Email = textutil.FirstNonEmpty(rec.Email, strings.TrimSpace(ref.Account.EmailAddress))
+						uid = strings.TrimSpace(ref.Account.UUID)
+					}
+				}
+			}
+			credBytes, _ := json.MarshalIndent(map[string]any{
+				"claudeAiOauth": map[string]any{
+					"accessToken":  strings.TrimSpace(at),
+					"refreshToken": strings.TrimSpace(rt),
+					"expiresAt":    expiresAtMs,
+				},
+			}, "", "  ")
+			rec.Plan = "Claude"
+			rec.AccountUID = textutil.FirstNonEmpty(uid, strings.ToLower(rec.Email))
+			rec.Files[".credentials.json"] = credBytes
+			if rec.Email != "" || uid != "" {
+				if oaRaw, err := json.Marshal(map[string]any{"emailAddress": rec.Email, "accountUuid": uid}); err == nil {
+					rec.Files["oauthAccount.json"] = oaRaw
+				}
+			}
+			return rec, nil
+
+		case "gemini":
+			accTok, _ := doc["access_token"].(string)
+			refTok, _ := doc["refresh_token"].(string)
+			idTok, _ := doc["id_token"].(string)
+			if strings.TrimSpace(accTok) == "" && strings.TrimSpace(refTok) == "" && strings.TrimSpace(idTok) == "" {
+				return rec, errors.New("导入内容缺少 access_token / refresh_token")
+			}
+			if strings.TrimSpace(refTok) != "" && strings.TrimSpace(accTok) == "" {
+				if ref, rerr := s.refreshGeminiAccessToken(ctx, client, refTok); rerr == nil && ref != nil {
+					accTok = ref.AccessToken
+					refTok = ref.RefreshToken
+					if ref.IDToken != "" {
+						idTok = ref.IDToken
+					}
+					doc["access_token"] = accTok
+					doc["refresh_token"] = refTok
+					if idTok != "" {
+						doc["id_token"] = idTok
+					}
+					doc["expiry_date"] = time.Now().Add(time.Duration(maxInt64(ref.ExpiresIn, 3600)) * time.Second).UnixMilli()
+					if updatedRaw, merr := json.MarshalIndent(doc, "", "  "); merr == nil {
+						itemRaw = updatedRaw
+					}
+				}
+			}
+			rec.Plan = "Google"
+			if rec.Email == "" && idTok != "" {
+				if claims := decodeJWTPayloadClaims(idTok); claims != nil {
+					if em, _ := claims["email"].(string); strings.TrimSpace(em) != "" {
+						rec.Email = strings.TrimSpace(em)
+					}
+				}
+			}
+			if rec.Email == "" && strings.TrimSpace(accTok) != "" {
+				rec.Email = s.fetchGoogleUserEmail(ctx, client, accTok)
+			}
+			rec.AccountUID = strings.ToLower(rec.Email)
+			rec.Files["oauth_creds.json"] = itemRaw
+			if rec.Email != "" {
+				if gBytes, err := json.Marshal(map[string]any{"active": rec.Email}); err == nil {
+					rec.Files["google_accounts.json"] = gBytes
+				}
+			}
+			return rec, nil
+		}
+		return rec, fmt.Errorf("不支持的平台: %s", pid)
 	}
 
-	s.officialAcctMu.Lock()
-	v := s.loadOfficialAccountsVaultLocked()
-	saved := upsertOfficialAccountLocked(v, rec)
-	saveErr := s.saveOfficialAccountsVaultLocked(v)
-	s.officialAcctMu.Unlock()
-	if saveErr != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": saveErr.Error()})
+	buildRecordFromToken := func(idx int, tok string) (officialAccountRecord, error) {
+		flat, _ := json.Marshal(map[string]any{"refresh_token": tok})
+		return buildRecordFromJSON(idx, flat)
+	}
+
+	var records []officialAccountRecord
+	var firstErr error
+	for idx, raw := range rawItems {
+		rec, err := buildRecordFromJSON(idx, raw)
+		if err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		records = append(records, rec)
+	}
+	for idx, tok := range rawTokens {
+		rec, err := buildRecordFromToken(idx, tok)
+		if err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		records = append(records, rec)
+	}
+	if len(records) == 0 {
+		w.WriteHeader(http.StatusBadRequest)
+		msg := "未识别到有效的官方凭证内容"
+		if firstErr != nil {
+			msg = firstErr.Error()
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": msg})
 		return
+	}
+
+	var firstSaved officialAccountRecord
+	savedCount := 0
+	for _, rec := range records {
+		if rec.Label == "" {
+			rec.Label = textutil.FirstNonEmpty(rec.Email, strings.ToUpper(pid[:1])+pid[1:]+" 官方账号")
+		}
+		s.officialAcctMu.Lock()
+		v := s.loadOfficialAccountsVaultLocked()
+		saved := upsertOfficialAccountLocked(v, rec)
+		saveErr := s.saveOfficialAccountsVaultLocked(v)
+		s.officialAcctMu.Unlock()
+		if saveErr != nil {
+			w.WriteHeader(http.StatusInternalServerError)
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": saveErr.Error()})
+			return
+		}
+		if savedCount == 0 {
+			firstSaved = saved
+		}
+		savedCount++
 	}
 	views, liveMap := s.CollectOfficialAccountsPublicState()
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"ok":       true,
-		"id":       saved.ID,
-		"platform": saved.Platform,
-		"email":    saved.Email,
-		"label":    saved.Label,
-		"plan":     saved.Plan,
+		"id":       firstSaved.ID,
+		"count":    savedCount,
+		"platform": firstSaved.Platform,
+		"email":    firstSaved.Email,
+		"label":    firstSaved.Label,
+		"plan":     firstSaved.Plan,
 		"accounts": views,
 		"live":     liveMap,
 	})
@@ -1437,11 +1621,11 @@ func (s *Service) fetchOfficialQuotaForRecord(ctx context.Context, rec *official
 	case "codex":
 		return s.fetchCodexOfficialQuota(ctx, client, rec, now)
 	case "claude":
-		return s.fetchClaudeOfficialQuota(ctx, client, *rec, now)
+		return s.fetchClaudeOfficialQuota(ctx, client, rec, now)
 	case "antigravity":
 		return s.fetchAntigravityOfficialQuotaWithRefresh(ctx, client, rec, now)
 	case "gemini":
-		return s.fetchGeminiOfficialQuota(ctx, client, *rec, now)
+		return s.fetchGeminiOfficialQuota(ctx, client, rec, now)
 	default:
 		return &OfficialQuotaSnapshot{
 			Status:    "error",
@@ -1642,7 +1826,7 @@ func (s *Service) fetchCodexOfficialQuota(ctx context.Context, client *http.Clie
 	return snap, tier
 }
 
-func (s *Service) fetchClaudeOfficialQuota(ctx context.Context, client *http.Client, rec officialAccountRecord, now time.Time) (*OfficialQuotaSnapshot, string) {
+func (s *Service) fetchClaudeOfficialQuota(ctx context.Context, client *http.Client, rec *officialAccountRecord, now time.Time) (*OfficialQuotaSnapshot, string) {
 	snap := &OfficialQuotaSnapshot{FetchedAt: now.Unix()}
 	raw := rec.Files[".credentials.json"]
 	var doc map[string]any
@@ -1654,34 +1838,79 @@ func (s *Service) fetchClaudeOfficialQuota(ctx context.Context, client *http.Cli
 	}
 	oauthObj, _ := doc["claudeAiOauth"].(map[string]any)
 	accessTok, _ := oauthObj["accessToken"].(string)
+	refreshTok, _ := oauthObj["refreshToken"].(string)
+	expUnix := parseFlexibleResetUnix(oauthObj["expiresAt"])
+
+	refreshed := false
+	tryRefreshClaude := func() bool {
+		if refreshed || strings.TrimSpace(refreshTok) == "" {
+			return false
+		}
+		refreshed = true
+		ref, rerr := s.refreshClaudeAccessToken(ctx, client, refreshTok)
+		if rerr != nil || ref == nil || strings.TrimSpace(ref.AccessToken) == "" {
+			return false
+		}
+		accessTok = strings.TrimSpace(ref.AccessToken)
+		if strings.TrimSpace(ref.RefreshToken) != "" {
+			refreshTok = strings.TrimSpace(ref.RefreshToken)
+		}
+		if oauthObj == nil {
+			oauthObj = map[string]any{}
+			doc["claudeAiOauth"] = oauthObj
+		}
+		oauthObj["accessToken"] = accessTok
+		oauthObj["refreshToken"] = refreshTok
+		oauthObj["expiresAt"] = now.Add(time.Duration(maxInt64(ref.ExpiresIn, 3600)) * time.Second).UnixMilli()
+		if updatedRaw, merr := json.MarshalIndent(doc, "", "  "); merr == nil {
+			if rec.Files == nil {
+				rec.Files = map[string][]byte{}
+			}
+			rec.Files[".credentials.json"] = updatedRaw
+		}
+		return true
+	}
+
+	if strings.TrimSpace(refreshTok) != "" && (strings.TrimSpace(accessTok) == "" || (expUnix > 0 && time.Unix(expUnix, 0).Before(now.Add(2*time.Minute)))) {
+		_ = tryRefreshClaude()
+	}
 	if strings.TrimSpace(accessTok) == "" {
 		snap.Status = "expired"
-		snap.Summary = "令牌已过期，请重新登录捕获"
+		snap.Summary = "令牌已过期，请点击「重新授权」"
 		snap.Error = "缺少 accessToken"
 		return snap, ""
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.quotaEndpoints().ClaudeUsageURL, nil)
-	if err != nil {
-		snap.Status = "error"
-		snap.Summary = "构造请求失败"
-		snap.Error = textutil.SanitizeErrorSnippet(err.Error())
-		return snap, ""
+	doClaudeReq := func() (*http.Response, []byte, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.quotaEndpoints().ClaudeUsageURL, nil)
+		if err != nil {
+			return nil, nil, err
+		}
+		req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(accessTok))
+		req.Header.Set("anthropic-beta", "oauth-2025-04-20")
+		req.Header.Set("User-Agent", "claude-code/2.1.0")
+		req.Header.Set("Accept", "application/json")
+		resp, err := client.Do(req)
+		if err != nil {
+			return nil, nil, err
+		}
+		defer resp.Body.Close()
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512*1024))
+		return resp, body, nil
 	}
-	req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(accessTok))
-	req.Header.Set("anthropic-beta", "oauth-2025-04-20")
-	req.Header.Set("User-Agent", "claude-code/2.1.0")
-	req.Header.Set("Accept", "application/json")
 
-	resp, err := client.Do(req)
+	resp, body, err := doClaudeReq()
 	if err != nil {
 		snap.Status = "error"
 		snap.Summary = "连接 Claude 官方接口失败"
 		snap.Error = textutil.SanitizeErrorSnippet(err.Error())
 		return snap, ""
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(io.LimitReader(resp.Body, 512*1024))
+	if resp.StatusCode == http.StatusUnauthorized && tryRefreshClaude() {
+		if resp2, body2, err2 := doClaudeReq(); err2 == nil {
+			resp, body = resp2, body2
+		}
+	}
 
 	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
 		snap.Status = "expired"
@@ -2427,7 +2656,7 @@ func (s *Service) handleImportAntigravityAccounts(w http.ResponseWriter, r *http
 	})
 }
 
-func (s *Service) fetchGeminiOfficialQuota(ctx context.Context, client *http.Client, rec officialAccountRecord, now time.Time) (*OfficialQuotaSnapshot, string) {
+func (s *Service) fetchGeminiOfficialQuota(ctx context.Context, client *http.Client, rec *officialAccountRecord, now time.Time) (*OfficialQuotaSnapshot, string) {
 	snap := &OfficialQuotaSnapshot{FetchedAt: now.Unix()}
 	raw := rec.Files["oauth_creds.json"]
 	var doc map[string]any
@@ -2438,18 +2667,64 @@ func (s *Service) fetchGeminiOfficialQuota(ctx context.Context, client *http.Cli
 		return snap, ""
 	}
 	accessTok, _ := doc["access_token"].(string)
+	refreshTok, _ := doc["refresh_token"].(string)
+	expUnix := parseFlexibleResetUnix(doc["expiry_date"])
+
+	refreshed := false
+	var refreshErr error
+	tryRefreshGemini := func() bool {
+		if refreshed || strings.TrimSpace(refreshTok) == "" {
+			return false
+		}
+		refreshed = true
+		ref, rerr := s.refreshGeminiAccessToken(ctx, client, refreshTok)
+		if rerr != nil || ref == nil || strings.TrimSpace(ref.AccessToken) == "" {
+			refreshErr = rerr
+			return false
+		}
+		accessTok = strings.TrimSpace(ref.AccessToken)
+		if strings.TrimSpace(ref.RefreshToken) != "" {
+			refreshTok = strings.TrimSpace(ref.RefreshToken)
+		}
+		doc["access_token"] = accessTok
+		doc["refresh_token"] = refreshTok
+		if strings.TrimSpace(ref.IDToken) != "" {
+			doc["id_token"] = strings.TrimSpace(ref.IDToken)
+		}
+		doc["expiry_date"] = now.Add(time.Duration(maxInt64(ref.ExpiresIn, 3600)) * time.Second).UnixMilli()
+		if updatedRaw, merr := json.MarshalIndent(doc, "", "  "); merr == nil {
+			if rec.Files == nil {
+				rec.Files = map[string][]byte{}
+			}
+			rec.Files["oauth_creds.json"] = updatedRaw
+		}
+		return true
+	}
+
+	if strings.TrimSpace(refreshTok) != "" && (strings.TrimSpace(accessTok) == "" || (expUnix > 0 && time.Unix(expUnix, 0).Before(now.Add(2*time.Minute)))) {
+		_ = tryRefreshGemini()
+	}
 	if strings.TrimSpace(accessTok) == "" {
 		snap.Status = "expired"
-		snap.Summary = "令牌已过期，请重新登录捕获"
-		snap.Error = "缺少 access_token"
+		snap.Summary = "令牌已过期，请点击「重新授权」"
+		if refreshErr != nil {
+			snap.Error = textutil.SanitizeErrorSnippet(refreshErr.Error())
+		} else {
+			snap.Error = "缺少 access_token"
+		}
 		return snap, ""
 	}
 
 	base := strings.TrimRight(s.quotaEndpoints().GeminiCloudCodeURL, "/")
-	gemUA := fmt.Sprintf("GeminiCLI/0.1.0 (%s; %s)", runtime.GOOS, runtime.GOARCH)
+	gemUA := fmt.Sprintf("GeminiCLI/0.1.5 (%s; %s)", runtime.GOOS, runtime.GOARCH)
 	code, body, err := postGoogleCloudCodeJSON(ctx, client, base+"/v1internal:loadCodeAssist", accessTok, gemUA, map[string]any{
 		"metadata": map[string]any{"ideType": "GEMINI_CLI"},
 	})
+	if err == nil && code == http.StatusUnauthorized && tryRefreshGemini() {
+		code, body, err = postGoogleCloudCodeJSON(ctx, client, base+"/v1internal:loadCodeAssist", accessTok, gemUA, map[string]any{
+			"metadata": map[string]any{"ideType": "GEMINI_CLI"},
+		})
+	}
 	if err != nil {
 		snap.Status = "error"
 		snap.Summary = "连接 Gemini 官方接口失败"

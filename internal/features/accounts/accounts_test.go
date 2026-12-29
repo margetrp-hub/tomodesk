@@ -57,12 +57,25 @@ func newTestOfficialAccountsService(t *testing.T, srvURL string) *Service {
 				RedirectURI:  "http://localhost:8085/callback",
 			}
 		},
+		GeminiOAuth: func() OAuthClientConfig {
+			return OAuthClientConfig{
+				ClientID:     "test-gem-client.apps.googleusercontent.com",
+				ClientSecret: "test-gem-client-secret-fixture", // gitleaks:allow
+				RedirectURI:  "https://codeassist.google.com/authcode",
+			}
+		},
 	})
 	svc.SetQuotaEndpoints(QuotaEndpoints{
 		AGProdCloudCodeURL:  srvURL,
 		AGDailyCloudCodeURL: srvURL,
 		AGTokenURL:          srvURL + "/oauth/token",
 		AGUserInfoURL:       srvURL + "/userinfo",
+		GeminiCloudCodeURL:  srvURL,
+		GeminiTokenURL:      srvURL + "/gemini/token",
+		ClaudeUsageURL:      srvURL + "/claude/usage",
+		ClaudeTokenURL:      srvURL + "/claude/token",
+		CodexUsageURL:       srvURL + "/codex/usage",
+		CodexTokenURL:       srvURL + "/codex/token",
 	})
 	return svc
 }
@@ -225,5 +238,189 @@ func TestAntigravityOAuthStartExchangeAndRefreshTokenImport(t *testing.T) {
 	svc.HandleOfficialAccountsImport(recImp, httptest.NewRequest(http.MethodPost, "/api/official-accounts/import", strings.NewReader(`{"platform":"antigravity","payload":"1//imported-rt"}`)))
 	if recImp.Code != http.StatusOK || !strings.Contains(recImp.Body.String(), "import-user@gmail.com") {
 		t.Fatalf("antigravity refresh_token import failed: %d %s", recImp.Code, recImp.Body.String())
+	}
+}
+
+func TestClaudeGeminiCodexOAuthExchangeAndAutoRefresh(t *testing.T) {
+	claudeRefreshCount := 0
+	geminiRefreshCount := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/claude/token":
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			if body["grant_type"] == "authorization_code" {
+				if body["code"] != "cl-code-1" || body["state"] == "" {
+					w.WriteHeader(http.StatusBadRequest)
+					return
+				}
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"access_token":  "cl-access-1",
+					"refresh_token": "cl-refresh-1",
+					"expires_in":    3600,
+					"account":       map[string]any{"uuid": "u-cl-1", "email_address": "claude-user@example.com"},
+				})
+				return
+			}
+			if body["grant_type"] == "refresh_token" && body["refresh_token"] == "cl-refresh-stale" {
+				claudeRefreshCount++
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"access_token":  "cl-access-fresh",
+					"refresh_token": "cl-refresh-fresh",
+					"expires_in":    3600,
+				})
+				return
+			}
+			w.WriteHeader(http.StatusBadRequest)
+		case "/claude/usage":
+			auth := r.Header.Get("Authorization")
+			if auth != "Bearer cl-access-1" && auth != "Bearer cl-access-fresh" {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"five_hour": map[string]any{"utilization": 25.0, "resets_at": time.Now().Add(3 * time.Hour).UTC().Format(time.RFC3339)},
+			})
+		case "/gemini/token":
+			_ = r.ParseForm()
+			if r.Form.Get("grant_type") == "authorization_code" && r.Form.Get("code") == "gem-code-1" {
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"access_token":  "gem-access-1",
+					"refresh_token": "1//gem-refresh-1",
+					"expires_in":    3600,
+				})
+				return
+			}
+			if r.Form.Get("grant_type") == "refresh_token" && r.Form.Get("refresh_token") == "1//gem-refresh-stale" {
+				geminiRefreshCount++
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"access_token": "gem-access-fresh",
+					"expires_in":   3600,
+				})
+				return
+			}
+			w.WriteHeader(http.StatusBadRequest)
+		case "/userinfo":
+			_ = json.NewEncoder(w).Encode(map[string]any{"email": "gemini-user@gmail.com"})
+		case "/v1internal:loadCodeAssist":
+			auth := r.Header.Get("Authorization")
+			if auth != "Bearer gem-access-1" && auth != "Bearer gem-access-fresh" {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"cloudaicompanionProject": "gem-proj",
+				"currentTier":             map[string]any{"id": "free-tier", "name": "Free"},
+			})
+		case "/v1internal:retrieveUserQuota":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"buckets": []map[string]any{
+					{"modelId": "gemini-2.5-pro", "remainingFraction": 0.92},
+				},
+			})
+		case "/codex/token":
+			_ = r.ParseForm()
+			if r.Form.Get("grant_type") == "authorization_code" && r.Form.Get("code") == "cx-code-1" {
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"access_token":  "cx-access-1",
+					"refresh_token": "rt_cx_1",
+					"expires_in":    3600,
+				})
+				return
+			}
+			w.WriteHeader(http.StatusBadRequest)
+		case "/codex/usage":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"plan_type": "plus",
+				"rate_limit": map[string]any{
+					"primary_window": map[string]any{"used_percent": 10.0, "limit_window_seconds": 18000},
+				},
+			})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	svc := newTestOfficialAccountsService(t, srv.URL)
+
+	// 1. Claude OAuth start + code#state exchange
+	recClStart := httptest.NewRecorder()
+	svc.HandleOfficialAccountsOAuthStart(recClStart, httptest.NewRequest(http.MethodPost, "/api/official-accounts/oauth/start", strings.NewReader(`{"platform":"claude","openBrowser":false}`)))
+	if recClStart.Code != http.StatusOK {
+		t.Fatalf("claude oauth start failed: %d %s", recClStart.Code, recClStart.Body.String())
+	}
+	var clStart struct {
+		SessionID string `json:"sessionId"`
+		AuthURL   string `json:"authUrl"`
+	}
+	_ = json.Unmarshal(recClStart.Body.Bytes(), &clStart)
+	if !strings.Contains(clStart.AuthURL, DefaultClaudeAuthorizeURL) {
+		t.Fatalf("unexpected claude authUrl: %s", clStart.AuthURL)
+	}
+	// Extract generated state from AuthURL to form code#state
+	stateIdx := strings.Index(clStart.AuthURL, "state=")
+	clState := clStart.AuthURL[stateIdx+len("state="):]
+	recClEx := httptest.NewRecorder()
+	svc.HandleOfficialAccountsOAuthExchange(recClEx, httptest.NewRequest(http.MethodPost, "/api/official-accounts/oauth/exchange",
+		strings.NewReader(`{"sessionId":"`+clStart.SessionID+`","codeOrUrl":"cl-code-1#`+clState+`"}`)))
+	if recClEx.Code != http.StatusOK || !strings.Contains(recClEx.Body.String(), "claude-user@example.com") {
+		t.Fatalf("claude oauth exchange failed: %d %s", recClEx.Code, recClEx.Body.String())
+	}
+
+	// 2. Claude auto-refresh on expired accessToken
+	clRec := officialAccountRecord{
+		Platform: "claude",
+		Email:    "claude-user@example.com",
+		Files: map[string][]byte{
+			".credentials.json": []byte(`{"claudeAiOauth":{"accessToken":"stale-cl","refreshToken":"cl-refresh-stale","expiresAt":1000}}`),
+		},
+	}
+	clSnap, _ := svc.fetchClaudeOfficialQuota(context.Background(), srv.Client(), &clRec, time.Now())
+	if clSnap == nil || clSnap.Status != "ok" || claudeRefreshCount != 1 {
+		t.Fatalf("claude auto-refresh failed: snap=%+v refreshCount=%d", clSnap, claudeRefreshCount)
+	}
+
+	// 3. Gemini CLI OAuth start + exchange + auto-refresh
+	recGemStart := httptest.NewRecorder()
+	svc.HandleOfficialAccountsOAuthStart(recGemStart, httptest.NewRequest(http.MethodPost, "/api/official-accounts/oauth/start", strings.NewReader(`{"platform":"gemini","openBrowser":false}`)))
+	if recGemStart.Code != http.StatusOK {
+		t.Fatalf("gemini oauth start failed: %d %s", recGemStart.Code, recGemStart.Body.String())
+	}
+	var gemStart struct {
+		SessionID string `json:"sessionId"`
+	}
+	_ = json.Unmarshal(recGemStart.Body.Bytes(), &gemStart)
+	recGemEx := httptest.NewRecorder()
+	svc.HandleOfficialAccountsOAuthExchange(recGemEx, httptest.NewRequest(http.MethodPost, "/api/official-accounts/oauth/exchange",
+		strings.NewReader(`{"sessionId":"`+gemStart.SessionID+`","codeOrUrl":"gem-code-1"}`)))
+	if recGemEx.Code != http.StatusOK || !strings.Contains(recGemEx.Body.String(), "gemini-user@gmail.com") {
+		t.Fatalf("gemini oauth exchange failed: %d %s", recGemEx.Code, recGemEx.Body.String())
+	}
+
+	gemRec := officialAccountRecord{
+		Platform: "gemini",
+		Email:    "gemini-user@gmail.com",
+		Files: map[string][]byte{
+			"oauth_creds.json": []byte(`{"access_token":"stale-gem","refresh_token":"1//gem-refresh-stale","expiry_date":1000}`),
+		},
+	}
+	gemSnap, _ := svc.fetchGeminiOfficialQuota(context.Background(), srv.Client(), &gemRec, time.Now())
+	if gemSnap == nil || gemSnap.Status != "ok" || geminiRefreshCount != 1 {
+		t.Fatalf("gemini auto-refresh failed: snap=%+v refreshCount=%d", gemSnap, geminiRefreshCount)
+	}
+
+	// 4. Codex OAuth start + exchange
+	recCxStart := httptest.NewRecorder()
+	svc.HandleOfficialAccountsOAuthStart(recCxStart, httptest.NewRequest(http.MethodPost, "/api/official-accounts/oauth/start", strings.NewReader(`{"platform":"codex","openBrowser":false}`)))
+	var cxStart struct {
+		SessionID string `json:"sessionId"`
+	}
+	_ = json.Unmarshal(recCxStart.Body.Bytes(), &cxStart)
+	recCxEx := httptest.NewRecorder()
+	svc.HandleOfficialAccountsOAuthExchange(recCxEx, httptest.NewRequest(http.MethodPost, "/api/official-accounts/oauth/exchange",
+		strings.NewReader(`{"sessionId":"`+cxStart.SessionID+`","codeOrUrl":"http://localhost:1455/auth/callback?code=cx-code-1"}`)))
+	if recCxEx.Code != http.StatusOK || !strings.Contains(recCxEx.Body.String(), `"plan":"Plus"`) {
+		t.Fatalf("codex oauth exchange failed: %d %s", recCxEx.Code, recCxEx.Body.String())
 	}
 }

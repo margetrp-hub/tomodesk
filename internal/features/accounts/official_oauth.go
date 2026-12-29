@@ -41,12 +41,23 @@ const (
 	DefaultCodexScopes       = "openid profile email offline_access"
 	DefaultCodexRefreshScope = "openid profile email"
 
+	DefaultClaudeAuthorizeURL = "https://claude.com/cai/oauth/authorize"
+	DefaultClaudeTokenURL     = "https://platform.claude.com/v1/oauth/token"
+	DefaultClaudeClientID     = "9d1c250a-e61b-44d9-88ed-5944d1962f5e"
+	DefaultClaudeRedirectURI  = "https://platform.claude.com/oauth/code/callback"
+	DefaultClaudeScopes       = "org:create_api_key user:profile user:inference user:sessions:claude_code user:mcp_servers user:file_upload"
+
+	DefaultGeminiClientID    = "681255809395-oo8ft2oprdrnp9e3aqf6av3hmdib135j.apps.googleusercontent.com"
+	DefaultGeminiRedirectURI = "https://codeassist.google.com/authcode"
+	DefaultGeminiScopes      = "https://www.googleapis.com/auth/cloud-platform https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile"
+
 	officialOAuthSessionTTL = 15 * time.Minute
 )
 
 var (
-	errOAuthClientNotConfigured = errors.New("未配置 Antigravity OAuth 客户端密钥")
-	errOAuthInvalidGrant        = errors.New("Google 授权令牌已失效，请重新授权")
+	errOAuthClientNotConfigured       = errors.New("未配置 Antigravity OAuth 客户端密钥")
+	errGeminiOAuthClientNotConfigured = errors.New("未配置 Gemini CLI OAuth 客户端密钥")
+	errOAuthInvalidGrant              = errors.New("官方授权令牌已失效，请重新授权")
 )
 
 type officialOAuthSession struct {
@@ -72,6 +83,36 @@ type oauthTokenResponse struct {
 	ExpiresIn    int64  `json:"expires_in"`
 	TokenType    string `json:"token_type"`
 	Scope        string `json:"scope"`
+	Account      *struct {
+		UUID         string `json:"uuid"`
+		EmailAddress string `json:"email_address"`
+	} `json:"account,omitempty"`
+}
+
+func (s *Service) resolveGeminiOAuthConfig() OAuthClientConfig {
+	var cfg OAuthClientConfig
+	if s.deps.GeminiOAuth != nil {
+		cfg = s.deps.GeminiOAuth()
+	}
+	if v := firstEnvNonEmpty("TOMODESK_GEMINI_OAUTH_CLIENT_ID", "GEMINI_CLI_OAUTH_CLIENT_ID"); v != "" {
+		cfg.ClientID = v
+	}
+	if v := firstEnvNonEmpty("TOMODESK_GEMINI_OAUTH_CLIENT_SECRET", "GEMINI_CLI_OAUTH_CLIENT_SECRET"); v != "" {
+		cfg.ClientSecret = v
+	}
+	if v := firstEnvNonEmpty("TOMODESK_GEMINI_OAUTH_REDIRECT_URI", "GEMINI_CLI_OAUTH_REDIRECT_URI"); v != "" {
+		cfg.RedirectURI = v
+	}
+	if strings.TrimSpace(cfg.ClientID) == "" {
+		cfg.ClientID = DefaultGeminiClientID
+	}
+	if strings.TrimSpace(cfg.RedirectURI) == "" {
+		cfg.RedirectURI = DefaultGeminiRedirectURI
+	}
+	cfg.ClientID = strings.TrimSpace(cfg.ClientID)
+	cfg.ClientSecret = strings.TrimSpace(cfg.ClientSecret)
+	cfg.RedirectURI = strings.TrimSpace(cfg.RedirectURI)
+	return cfg
 }
 
 func (s *Service) resolveAntigravityOAuthConfig() OAuthClientConfig {
@@ -402,7 +443,180 @@ func (s *Service) exchangeCodexAuthCode(ctx context.Context, client *http.Client
 	return &out, nil
 }
 
-// extractOAuthCodeAndState parses either a raw authorization code or a full callback URL.
+func (s *Service) exchangeClaudeAuthCode(ctx context.Context, client *http.Client, code, codeVerifier, state string) (*oauthTokenResponse, error) {
+	reqBody := map[string]any{
+		"code":          strings.TrimSpace(code),
+		"grant_type":    "authorization_code",
+		"client_id":     DefaultClaudeClientID,
+		"redirect_uri":  DefaultClaudeRedirectURI,
+		"code_verifier": strings.TrimSpace(codeVerifier),
+	}
+	if strings.TrimSpace(state) != "" {
+		reqBody["state"] = strings.TrimSpace(state)
+	}
+	rawReq, _ := json.Marshal(reqBody)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.quotaEndpoints().ClaudeTokenURL, strings.NewReader(string(rawReq)))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/plain, */*")
+	req.Header.Set("User-Agent", "axios/1.13.6")
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 256*1024))
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("Claude 授权码换取失败 (HTTP %d): %s", resp.StatusCode, textutil.SanitizeErrorSnippet(string(body)))
+	}
+	var out oauthTokenResponse
+	if err := json.Unmarshal(body, &out); err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(out.AccessToken) == "" {
+		return nil, errors.New("Claude 响应缺少 access_token")
+	}
+	return &out, nil
+}
+
+func (s *Service) refreshClaudeAccessToken(ctx context.Context, client *http.Client, refreshTok string) (*oauthTokenResponse, error) {
+	refreshTok = strings.TrimSpace(refreshTok)
+	if refreshTok == "" {
+		return nil, errors.New("缺少 refresh_token")
+	}
+	rawReq, _ := json.Marshal(map[string]any{
+		"grant_type":    "refresh_token",
+		"refresh_token": refreshTok,
+		"client_id":     DefaultClaudeClientID,
+	})
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.quotaEndpoints().ClaudeTokenURL, strings.NewReader(string(rawReq)))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/plain, */*")
+	req.Header.Set("User-Agent", "axios/1.13.6")
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 256*1024))
+	if resp.StatusCode != http.StatusOK {
+		low := strings.ToLower(string(body))
+		if strings.Contains(low, "invalid_grant") || strings.Contains(low, "invalid_token") {
+			return nil, errOAuthInvalidGrant
+		}
+		return nil, fmt.Errorf("Claude 令牌刷新失败 (HTTP %d)", resp.StatusCode)
+	}
+	var out oauthTokenResponse
+	if err := json.Unmarshal(body, &out); err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(out.AccessToken) == "" {
+		return nil, errors.New("Claude 刷新响应缺少 access_token")
+	}
+	if strings.TrimSpace(out.RefreshToken) == "" {
+		out.RefreshToken = refreshTok
+	}
+	return &out, nil
+}
+
+func (s *Service) exchangeGeminiAuthCode(ctx context.Context, client *http.Client, code, codeVerifier, redirectURI string) (*oauthTokenResponse, error) {
+	cfg := s.resolveGeminiOAuthConfig()
+	if cfg.ClientSecret == "" {
+		return nil, errGeminiOAuthClientNotConfigured
+	}
+	if strings.TrimSpace(redirectURI) == "" {
+		redirectURI = cfg.RedirectURI
+	}
+	params := neturl.Values{}
+	params.Set("grant_type", "authorization_code")
+	params.Set("client_id", cfg.ClientID)
+	params.Set("client_secret", cfg.ClientSecret)
+	params.Set("code", strings.TrimSpace(code))
+	params.Set("redirect_uri", redirectURI)
+	if strings.TrimSpace(codeVerifier) != "" {
+		params.Set("code_verifier", strings.TrimSpace(codeVerifier))
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.quotaEndpoints().GeminiTokenURL, strings.NewReader(params.Encode()))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Accept", "application/json")
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 256*1024))
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("Gemini 授权码换取失败 (HTTP %d): %s", resp.StatusCode, textutil.SanitizeErrorSnippet(string(body)))
+	}
+	var out oauthTokenResponse
+	if err := json.Unmarshal(body, &out); err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(out.AccessToken) == "" {
+		return nil, errors.New("Gemini 响应缺少 access_token")
+	}
+	return &out, nil
+}
+
+func (s *Service) refreshGeminiAccessToken(ctx context.Context, client *http.Client, refreshTok string) (*oauthTokenResponse, error) {
+	refreshTok = strings.TrimSpace(refreshTok)
+	if refreshTok == "" {
+		return nil, errors.New("缺少 refresh_token")
+	}
+	cfg := s.resolveGeminiOAuthConfig()
+	if cfg.ClientSecret == "" {
+		return nil, errGeminiOAuthClientNotConfigured
+	}
+	params := neturl.Values{}
+	params.Set("grant_type", "refresh_token")
+	params.Set("refresh_token", refreshTok)
+	params.Set("client_id", cfg.ClientID)
+	params.Set("client_secret", cfg.ClientSecret)
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.quotaEndpoints().GeminiTokenURL, strings.NewReader(params.Encode()))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Accept", "application/json")
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 256*1024))
+	if resp.StatusCode != http.StatusOK {
+		low := strings.ToLower(string(body))
+		if strings.Contains(low, "invalid_grant") || strings.Contains(low, "invalid_token") {
+			return nil, errOAuthInvalidGrant
+		}
+		return nil, fmt.Errorf("Gemini 令牌刷新失败 (HTTP %d)", resp.StatusCode)
+	}
+	var out oauthTokenResponse
+	if err := json.Unmarshal(body, &out); err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(out.AccessToken) == "" {
+		return nil, errors.New("Gemini 刷新响应缺少 access_token")
+	}
+	if strings.TrimSpace(out.RefreshToken) == "" {
+		out.RefreshToken = refreshTok
+	}
+	return &out, nil
+}
+
+// extractOAuthCodeAndState parses a raw authorization code, Claude's "code#state" format, or a full callback URL.
 func extractOAuthCodeAndState(raw string) (code, state string) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
@@ -419,6 +633,9 @@ func extractOAuthCodeAndState(raw string) (code, state string) {
 				return c, strings.TrimSpace(q.Get("state"))
 			}
 		}
+	}
+	if idx := strings.Index(trimmed, "#"); idx > 0 {
+		return strings.TrimSpace(trimmed[:idx]), strings.TrimSpace(trimmed[idx+1:])
 	}
 	return trimmed, ""
 }
@@ -496,8 +713,40 @@ func (s *Service) buildOfficialOAuthSession(platform string) (*officialOAuthSess
 		params.Set("state", state)
 		authURL = DefaultCodexAuthorizeURL + "?" + params.Encode()
 
+	case "claude":
+		redirectURI = DefaultClaudeRedirectURI
+		encodedRedirect := neturl.QueryEscape(redirectURI)
+		encodedScope := strings.ReplaceAll(neturl.QueryEscape(DefaultClaudeScopes), "%20", "+")
+		authURL = fmt.Sprintf("%s?code=true&client_id=%s&response_type=code&redirect_uri=%s&scope=%s&code_challenge=%s&code_challenge_method=S256&state=%s",
+			DefaultClaudeAuthorizeURL,
+			DefaultClaudeClientID,
+			encodedRedirect,
+			encodedScope,
+			challenge,
+			state,
+		)
+
+	case "gemini":
+		cfg := s.resolveGeminiOAuthConfig()
+		if cfg.ClientSecret == "" {
+			return nil, errGeminiOAuthClientNotConfigured
+		}
+		redirectURI = cfg.RedirectURI
+		params := neturl.Values{}
+		params.Set("response_type", "code")
+		params.Set("client_id", cfg.ClientID)
+		params.Set("redirect_uri", redirectURI)
+		params.Set("scope", DefaultGeminiScopes)
+		params.Set("state", state)
+		params.Set("code_challenge", challenge)
+		params.Set("code_challenge_method", "S256")
+		params.Set("access_type", "offline")
+		params.Set("prompt", "consent")
+		params.Set("include_granted_scopes", "true")
+		authURL = DefaultAGGoogleAuthorizeURL + "?" + params.Encode()
+
 	default:
-		return nil, fmt.Errorf("平台 %s 暂不支持浏览器直接 OAuth，请使用本机捕获或 JSON 导入", platform)
+		return nil, fmt.Errorf("暂不支持平台 %s 的浏览器 OAuth", platform)
 	}
 
 	return &officialOAuthSession{
@@ -609,6 +858,107 @@ func (s *Service) completeOfficialOAuthSession(ctx context.Context, sessionID, c
 		if tier != "" {
 			rec.Plan = tier
 		}
+
+	case "claude":
+		useState := incomingState
+		if useState == "" {
+			useState = cp.State
+		}
+		tok, err := s.exchangeClaudeAuthCode(ctx, client, code, cp.CodeVerifier, useState)
+		if err != nil {
+			s.markOAuthSessionError(sessionID, err.Error())
+			return officialAccountRecord{}, err
+		}
+		expiresAtMs := time.Now().Add(time.Duration(maxInt64(tok.ExpiresIn, 3600)) * time.Second).UnixMilli()
+		scopes := strings.Fields(tok.Scope)
+		credDoc := map[string]any{
+			"claudeAiOauth": map[string]any{
+				"accessToken":  tok.AccessToken,
+				"refreshToken": tok.RefreshToken,
+				"expiresAt":    expiresAtMs,
+				"scopes":       scopes,
+			},
+		}
+		credRaw, _ := json.MarshalIndent(credDoc, "", "  ")
+		email := ""
+		uid := ""
+		if tok.Account != nil {
+			email = strings.TrimSpace(tok.Account.EmailAddress)
+			uid = strings.TrimSpace(tok.Account.UUID)
+		}
+		files := map[string][]byte{".credentials.json": credRaw}
+		if email != "" || uid != "" {
+			if oaRaw, err := json.Marshal(map[string]any{"emailAddress": email, "accountUuid": uid}); err == nil {
+				files["oauthAccount.json"] = oaRaw
+			}
+		}
+		rec = officialAccountRecord{
+			Platform:   "claude",
+			Email:      email,
+			Label:      strings.TrimSpace(label),
+			Plan:       "Claude",
+			AccountUID: textutil.FirstNonEmpty(uid, strings.ToLower(email)),
+			CapturedAt: time.Now().Unix(),
+			Files:      files,
+		}
+		q, tier := s.fetchClaudeOfficialQuota(ctx, client, &rec, time.Now())
+		if q != nil {
+			rec.Quota = q
+		}
+		if tier != "" {
+			rec.Plan = tier
+		}
+
+	case "gemini":
+		tok, err := s.exchangeGeminiAuthCode(ctx, client, code, cp.CodeVerifier, cp.RedirectURI)
+		if err != nil {
+			s.markOAuthSessionError(sessionID, err.Error())
+			return officialAccountRecord{}, err
+		}
+		email := ""
+		if tok.IDToken != "" {
+			if claims := decodeJWTPayloadClaims(tok.IDToken); claims != nil {
+				if em, _ := claims["email"].(string); strings.TrimSpace(em) != "" {
+					email = strings.TrimSpace(em)
+				}
+			}
+		}
+		if email == "" {
+			email = s.fetchGoogleUserEmail(ctx, client, tok.AccessToken)
+		}
+		expiryMs := time.Now().Add(time.Duration(maxInt64(tok.ExpiresIn, 3600)) * time.Second).UnixMilli()
+		credDoc := map[string]any{
+			"access_token":  tok.AccessToken,
+			"refresh_token": tok.RefreshToken,
+			"id_token":      tok.IDToken,
+			"token_type":    textutil.FirstNonEmpty(tok.TokenType, "Bearer"),
+			"scope":         textutil.FirstNonEmpty(tok.Scope, DefaultGeminiScopes),
+			"expiry_date":   expiryMs,
+		}
+		credRaw, _ := json.MarshalIndent(credDoc, "", "  ")
+		files := map[string][]byte{"oauth_creds.json": credRaw}
+		if email != "" {
+			if gRaw, err := json.Marshal(map[string]any{"active": email}); err == nil {
+				files["google_accounts.json"] = gRaw
+			}
+		}
+		rec = officialAccountRecord{
+			Platform:   "gemini",
+			Email:      email,
+			Label:      strings.TrimSpace(label),
+			Plan:       "Google",
+			AccountUID: strings.ToLower(email),
+			CapturedAt: time.Now().Unix(),
+			Files:      files,
+		}
+		q, tier := s.fetchGeminiOfficialQuota(ctx, client, &rec, time.Now())
+		if q != nil {
+			rec.Quota = q
+		}
+		if tier != "" {
+			rec.Plan = tier
+		}
+
 	default:
 		return officialAccountRecord{}, fmt.Errorf("不支持的 OAuth 平台: %s", cp.Platform)
 	}
@@ -651,12 +1001,23 @@ func (s *Service) markOAuthSessionError(sessionID, msg string) {
 	s.oauthMu.Unlock()
 }
 
+func maxInt64(a, b int64) int64 {
+	if a > 0 {
+		return a
+	}
+	return b
+}
+
 func (s *Service) startOAuthLoopbackListener(sess *officialOAuthSession) bool {
 	if textutil.IsRunningUnderGoTest() {
 		return false
 	}
 	u, err := neturl.Parse(sess.RedirectURI)
 	if err != nil || u.Port() == "" {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	if host != "localhost" && host != "127.0.0.1" {
 		return false
 	}
 	addr := "127.0.0.1:" + u.Port()

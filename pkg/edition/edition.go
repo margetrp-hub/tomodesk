@@ -67,6 +67,7 @@ type Config struct {
 	Sponsor SponsorConfig
 
 	AntigravityOAuth OAuthClientConfig
+	GeminiOAuth      OAuthClientConfig
 
 	HasEmbeddedShim      bool
 	LockOfficialSite     bool
