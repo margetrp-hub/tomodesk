@@ -76,7 +76,12 @@ func runServeCore(opts serveCoreOptions) int {
 		return 1
 	}
 	addr := ln.Addr().String()
-	srv := &http.Server{Handler: opts.handlerFor(addr)}
+	baseCtx, cancelBase := context.WithCancel(context.Background())
+	defer cancelBase()
+	srv := &http.Server{
+		Handler:     opts.handlerFor(addr),
+		BaseContext: func(net.Listener) context.Context { return baseCtx },
+	}
 
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- srv.Serve(ln) }()
@@ -110,6 +115,8 @@ func runServeCore(opts serveCoreOptions) int {
 		return 0
 	case reason := <-trigger:
 		opts.log("%s shutting down: %s", opts.mode, reason)
+		// Cancel active SSE/long-poll request contexts first so srv.Shutdown completes immediately.
+		cancelBase()
 		timeout := opts.shutdownTimeout
 		if timeout <= 0 {
 			timeout = serveShutdownGrace

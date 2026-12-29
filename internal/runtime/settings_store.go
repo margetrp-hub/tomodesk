@@ -694,3 +694,7 @@ func startBackgroundAutoSyncUpgradeLoop() { selfUpdateMgr.StartBackgroundLoop() 
 func apiAppUpdateCheck(w http.ResponseWriter, r *http.Request) { selfUpdateMgr.HandleUpdateCheck(w, r) }
 
 func apiAppSelfUpgrade(w http.ResponseWriter, r *http.Request) { selfUpdateMgr.HandleSelfUpgrade(w, r) }
+
+func apiAppStageTauriUpgrade(w http.ResponseWriter, r *http.Request) {
+	selfUpdateMgr.HandleStageTauriUpgrade(w, r)
+}

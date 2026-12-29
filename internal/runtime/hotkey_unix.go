@@ -1,9 +1,8 @@
-//go:build !windows
-
 package runtime
 
+// Legacy Go global hotkey retired: Rust + Tauri 2 shell natively registers Ctrl+Alt+O cross-platform.
 func platformApplyGlobalHotkey(_ bool) (supported bool, registered bool, note string) {
-	return false, false, "系统级全局热键仅在 Windows 桌面端受支持；当前系统可在助手窗口内按 Ctrl+K / ⌘K 打开命令面板"
+	return false, false, "系统级全局热键（Ctrl+Alt+O）已由 Rust + Tauri 2 桌面壳原生跨平台托管"
 }
 
 func platformHotkeyStatus() (supported bool, registered bool) {

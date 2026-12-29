@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ArrowUpCircle, ExternalLink, ShieldCheck, X } from 'lucide-react';
 import { UiBadge, UiButton } from '@ai-design-system/react/core';
 import { apiPost, openExternalUrl } from '@/lib/api';
+import { isTauriShell, shellApplyStagedUpdate } from '@/lib/tauri';
 import { useApp } from '@/store/AppContext';
 import '@/shared/styles/ModalsCommon.css';
 
@@ -51,6 +52,51 @@ export function UpdatePromptModal() {
     setErrMsg('');
     setUpgrading(true);
     try {
+      if (isTauriShell()) {
+        const staged = await apiPost<{
+          ok?: boolean;
+          staged?: boolean;
+          kind?: 'portable' | 'nsis';
+          newVersion?: string;
+          stagingDir?: string;
+          shellPath?: string;
+          corePath?: string;
+          installerPath?: string;
+          cliUpgraded?: boolean;
+          message?: string;
+          error?: string;
+        }>('/api/app/stage-tauri-update', {});
+        if (staged.ok && staged.staged && staged.kind && staged.stagingDir && staged.newVersion) {
+          try {
+            localStorage.removeItem(SKIP_UPDATE_VER_STORAGE);
+          } catch {
+            // ignore
+          }
+          pushToast({
+            text: `v${staged.newVersion} SHA-256 校验通过，正在原子更新桌面壳与核心并自动重启…`,
+            tone: 'ok',
+            durationMs: 7500,
+          });
+          setUpdatePromptOpen(false);
+          await shellApplyStagedUpdate({
+            kind: staged.kind,
+            newVersion: staged.newVersion,
+            stagingDir: staged.stagingDir,
+            shellPath: staged.shellPath,
+            corePath: staged.corePath,
+            installerPath: staged.installerPath,
+          });
+          return;
+        }
+        if (staged.ok && !staged.staged) {
+          pushToast({ text: staged.message || '当前已是最新版本', tone: 'default' });
+          setUpdatePromptOpen(false);
+          return;
+        }
+        setErrMsg(staged.error || '同步升级未能完成，可稍后重试或前往发布页下载');
+        return;
+      }
+
       const res = await apiPost<{
         ok?: boolean;
         upgraded?: boolean;

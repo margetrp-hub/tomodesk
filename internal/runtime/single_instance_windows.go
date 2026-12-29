@@ -14,6 +14,12 @@ import (
 var (
 	procAllowSetForegroundWindow = u32.NewProc("AllowSetForegroundWindow")
 	procIsWindowVisible          = u32.NewProc("IsWindowVisible")
+	procGetWindowThreadProcessId = u32.NewProc("GetWindowThreadProcessId")
+	procGetWindowTextW           = u32.NewProc("GetWindowTextW")
+	procEnumWindows              = u32.NewProc("EnumWindows")
+	procIsIconic                 = u32.NewProc("IsIconic")
+	procShowWindow               = u32.NewProc("ShowWindow")
+	procSetForegroundWindow      = u32.NewProc("SetForegroundWindow")
 
 	singleInstMu          sync.Mutex
 	singleInstReleaseFunc func()

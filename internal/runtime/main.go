@@ -15,6 +15,8 @@ import (
 	"net/http"
 	neturl "net/url"
 	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -304,6 +306,7 @@ func buildMux() *http.ServeMux {
 	})
 	mux.HandleFunc("/api/app/update", apiAppUpdateCheck)
 	mux.HandleFunc("/api/app/upgrade", apiAppSelfUpgrade)
+	mux.HandleFunc("/api/app/stage-tauri-update", apiAppStageTauriUpgrade)
 	mux.HandleFunc("/api/hide-tray", func(w http.ResponseWriter, r *http.Request) {
 		hideWindowToTray()
 		w.Header().Set("content-type", "application/json")
@@ -521,12 +524,52 @@ func buildMux() *http.ServeMux {
 	return mux
 }
 
-func runMain() {
-	if tryRunPetOverlayMode(os.Args) {
-		return
+// Legacy Go GUI shell retired: Tauri 2 desktop shell owns window/tray/hotkey/pet overlay natively.
+func runWebview(_ string) bool              { return false }
+func startDrag()                            {}
+func startResize(_ string)                  {}
+func minimizeWindow()                       {}
+func toggleMaximizeWindow() bool            { return false }
+func isWindowMaximized() bool               { return false }
+func applyWindowThemeNative(_, _, _ string) {}
+
+// tryLaunchSiblingTauriShell delegates interactive GUI startup to a sibling Tauri 2 shell
+// executable when ohlao-core / tomo is launched directly without CLI subcommands.
+func tryLaunchSiblingTauriShell() bool {
+	if strings.TrimSpace(os.Getenv("OHLAO_NO_TAURI_DELEGATE")) == "1" {
+		return false
 	}
+	exe, err := os.Executable()
+	if err != nil || strings.TrimSpace(exe) == "" {
+		return false
+	}
+	dir := filepath.Dir(exe)
+	selfBase := strings.ToLower(filepath.Base(exe))
+	candidates := []string{"ohlao-assistant", "tomodesk"}
+	if runtime.GOOS == "windows" {
+		candidates = []string{"ohlao-assistant.exe", "tomodesk.exe"}
+	}
+	for _, name := range candidates {
+		if strings.ToLower(name) == selfBase {
+			continue
+		}
+		target := filepath.Join(dir, name)
+		if st, serr := os.Stat(target); serr == nil && !st.IsDir() {
+			cmd := noConsoleCmd(target, os.Args[1:]...)
+			if cmd.Start() == nil {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func runMain() {
 	handled, deeplinkURI := tryRunCLI(os.Args)
 	if handled {
+		return
+	}
+	if tryLaunchSiblingTauriShell() {
 		return
 	}
 

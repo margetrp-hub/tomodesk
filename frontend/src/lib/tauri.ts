@@ -39,3 +39,29 @@ export async function shellNotify(title: string, body: string): Promise<boolean>
     return false;
   }
 }
+
+export async function shellInvoke<T = unknown>(
+  cmd: string,
+  args?: Record<string, unknown>,
+): Promise<T | null> {
+  const internals = tauriInternals();
+  if (!internals) return null;
+  return (await internals.invoke(cmd, args)) as T;
+}
+
+export interface StagedTauriUpdatePayload {
+  kind: 'portable' | 'nsis';
+  newVersion: string;
+  stagingDir: string;
+  shellPath?: string;
+  corePath?: string;
+  installerPath?: string;
+}
+
+export async function shellApplyStagedUpdate(payload: StagedTauriUpdatePayload): Promise<void> {
+  const internals = tauriInternals();
+  if (!internals) {
+    throw new Error('当前非 Tauri 桌面壳环境');
+  }
+  await internals.invoke('shell_apply_staged_update', { payload });
+}

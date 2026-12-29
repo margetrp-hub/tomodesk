@@ -13,7 +13,6 @@ import (
 	"runtime"
 	"strings"
 	"syscall"
-	"time"
 	"unicode/utf16"
 	"unsafe"
 
@@ -21,27 +20,20 @@ import (
 )
 
 var (
-	u32                          = syscall.NewLazyDLL("user32.dll")
-	procGetWindowTextW           = u32.NewProc("GetWindowTextW")
-	procGetWindowLongW           = u32.NewProc("GetWindowLongW")
-	procSetWindowLongW           = u32.NewProc("SetWindowLongW")
-	procSetWindowPos             = u32.NewProc("SetWindowPos")
-	procEnumWindows              = u32.NewProc("EnumWindows")
-	procGetWindowThreadProcessId = u32.NewProc("GetWindowThreadProcessId")
-	procShowWindow               = u32.NewProc("ShowWindow")
-	shell32                      = syscall.NewLazyDLL("shell32.dll")
-	procShellExecute             = shell32.NewProc("ShellExecuteW")
-	ole32                        = syscall.NewLazyDLL("ole32.dll")
-	procCoInitializeEx           = ole32.NewProc("CoInitializeEx")
-	procCoUninitialize           = ole32.NewProc("CoUninitialize")
-	procCoCreateInstance         = ole32.NewProc("CoCreateInstance")
-	advapi32                     = syscall.NewLazyDLL("advapi32.dll")
-	procRegCreateKeyExW          = advapi32.NewProc("RegCreateKeyExW")
-	procRegSetValueExW           = advapi32.NewProc("RegSetValueExW")
-	procRegDeleteValueW          = advapi32.NewProc("RegDeleteValueW")
-	comdlg32                     = syscall.NewLazyDLL("comdlg32.dll")
-	procGetOpenFileNameW         = comdlg32.NewProc("GetOpenFileNameW")
-	mainHwnd                     uintptr
+	u32                  = syscall.NewLazyDLL("user32.dll")
+	shell32              = syscall.NewLazyDLL("shell32.dll")
+	procShellExecute     = shell32.NewProc("ShellExecuteW")
+	ole32                = syscall.NewLazyDLL("ole32.dll")
+	procCoInitializeEx   = ole32.NewProc("CoInitializeEx")
+	procCoUninitialize   = ole32.NewProc("CoUninitialize")
+	procCoCreateInstance = ole32.NewProc("CoCreateInstance")
+	advapi32             = syscall.NewLazyDLL("advapi32.dll")
+	procRegCreateKeyExW  = advapi32.NewProc("RegCreateKeyExW")
+	procRegSetValueExW   = advapi32.NewProc("RegSetValueExW")
+	procRegDeleteValueW  = advapi32.NewProc("RegDeleteValueW")
+	comdlg32             = syscall.NewLazyDLL("comdlg32.dll")
+	procGetOpenFileNameW = comdlg32.NewProc("GetOpenFileNameW")
+	mainHwnd             uintptr
 )
 
 const (
@@ -109,72 +101,8 @@ func comVCall(obj *comObject, methodIdx int, args ...uintptr) uintptr {
 	return r
 }
 
-func minimizeWindow() {
-	if mainHwnd != 0 {
-		procShowWindow.Call(mainHwnd, 6) // SW_MINIMIZE
-	}
-}
-
 func openWindow(url string) {
-	if edge := findEdge(); edge != "" {
-		cmd := exec.Command(edge, "--app="+url,
-			fmt.Sprintf("--window-size=%d,%d", winW, winH),
-			"--user-data-dir="+filepath.Join(appData(), appName, "edge"),
-			"--no-first-run", "--no-default-browser-check",
-			"--disable-features=Windows10CustomTitlebar,Windows11CustomTitlebar")
-		cmd.Start()
-		go pinWindow(url)
-		return
-	}
 	openSystemTarget(url)
-}
-
-func pinWindow(url string) {
-	u, err := neturlParse(url)
-	if err != nil {
-		return
-	}
-	want := u.Host
-	for i := 0; i < 24; i++ {
-		time.Sleep(350 * time.Millisecond)
-		found := uintptr(0)
-		cb := syscall.NewCallback(func(hwnd uintptr, _ uintptr) uintptr {
-			buf := make([]uint16, 256)
-			procGetWindowTextW.Call(hwnd, uintptr(unsafe.Pointer(&buf[0])), 256)
-			if strings.TrimSpace(syscall.UTF16ToString(buf)) != want {
-				return 1
-			}
-			found = hwnd
-			return 0
-		})
-		procEnumWindows.Call(cb, 0)
-		if found == 0 {
-			continue
-		}
-		style, _, _ := procGetWindowLongW.Call(found, gwlStyleIdx)
-		clean := (style &^ wsCaption) | wsThickFrame | wsMaximizeBox | wsMinimizeBox | wsSysMenu
-		if clean != style {
-			procSetWindowLongW.Call(found, gwlStyleIdx, clean)
-		}
-		roundCorners(found)
-		procSetWindowPos.Call(found, 0, 0, 0, winW, winH, swpNoMove|swpNoZOrder|swpNoActivate|swpFrameChange)
-		mainHwnd = found
-	}
-}
-
-func findEdge() string {
-	for _, p := range []string{
-		filepath.Join(os.Getenv("ProgramFiles(x86)"), "Microsoft", "Edge", "Application", "msedge.exe"),
-		filepath.Join(os.Getenv("ProgramFiles"), "Microsoft", "Edge", "Application", "msedge.exe"),
-	} {
-		if exists(p) {
-			return p
-		}
-	}
-	if p, err := exec.LookPath("msedge.exe"); err == nil {
-		return p
-	}
-	return ""
 }
 
 func isAllowedShellExecuteURI(trimmed string) bool {

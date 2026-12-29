@@ -1,4 +1,5 @@
-// Strongly typed HTTP + SSE + Win32 Desktop Shell bridge for OHLAO Assistant
+// Strongly typed HTTP + SSE + Tauri 2 Desktop Shell bridge
+import { isTauriShell, shellInvoke } from './tauri';
 
 export function getSessionToken(): string {
   const meta = document.querySelector<HTMLMetaElement>('meta[name="ag-token"]');
@@ -184,22 +185,42 @@ export function subscribeEvents(onEvent: (ev: SseLogEvent) => void): () => void 
   };
 }
 
-// Win32 / Desktop frameless window controls
+// Desktop frameless window controls (native Tauri 2 commands when inside Tauri shell)
 export type ResizeEdge = 'n' | 's' | 'w' | 'e' | 'nw' | 'ne' | 'sw' | 'se';
 
 export function windowDrag(): void {
+  if (isTauriShell()) {
+    void shellInvoke('shell_win_drag').catch(() => {});
+    return;
+  }
   void apiPost('/api/drag', {}).catch(() => {});
 }
 
 export function windowResize(edge: ResizeEdge): void {
+  if (isTauriShell()) {
+    void shellInvoke('shell_win_resize', { edge }).catch(() => {});
+    return;
+  }
   void apiPost('/api/resize', { edge }).catch(() => {});
 }
 
 export function windowMinimize(): void {
+  if (isTauriShell()) {
+    void shellInvoke('shell_win_minimize').catch(() => {});
+    return;
+  }
   void apiPost('/api/minimize', {}).catch(() => {});
 }
 
 export async function windowMaximize(): Promise<{ maximized?: boolean }> {
+  if (isTauriShell()) {
+    try {
+      const maximized = await shellInvoke<boolean>('shell_win_toggle_maximize');
+      return typeof maximized === 'boolean' ? { maximized } : {};
+    } catch {
+      return {};
+    }
+  }
   try {
     return await apiPost<{ maximized?: boolean }>('/api/maximize', {});
   } catch {
@@ -208,6 +229,10 @@ export async function windowMaximize(): Promise<{ maximized?: boolean }> {
 }
 
 export function windowHideTray(os?: string): void {
+  if (isTauriShell()) {
+    void shellInvoke('shell_win_hide_tray').catch(() => {});
+    return;
+  }
   if (os === 'windows') {
     void apiPost('/api/hide-tray', {}).catch(() => {});
   } else {
@@ -216,6 +241,10 @@ export function windowHideTray(os?: string): void {
 }
 
 export function windowQuit(): void {
+  if (isTauriShell()) {
+    void shellInvoke('shell_win_quit').catch(() => {});
+    return;
+  }
   void apiPost('/api/quit', {}).catch(() => {});
 }
 

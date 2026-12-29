@@ -19,14 +19,6 @@ import (
 
 func appData() string { return sysutil.AppDataDir() }
 
-func runWebview(_ string) bool                  { return false }
-func startDrag()                                {}
-func startResize(_ string)                      {}
-func minimizeWindow()                           {}
-func toggleMaximizeWindow() bool                { return false }
-func isWindowMaximized() bool                   { return false }
-func applyWindowThemeNative(_, _, _ string)     {}
-
 func findChromiumAppBrowser() string {
 	if runtime.GOOS == "darwin" {
 		for _, p := range []string{

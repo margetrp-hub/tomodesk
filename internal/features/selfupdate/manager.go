@@ -1,6 +1,8 @@
 package selfupdate
 
 import (
+	"archive/zip"
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -62,6 +64,53 @@ func NewManager(cfg Config) *Manager {
 	return &Manager{cfg: cfg}
 }
 
+// TauriStagedResult describes a verified Tauri 2 update staged on disk
+// for atomic swap & relaunch by the Rust shell.
+type TauriStagedResult struct {
+	Kind          string `json:"kind"` // "portable" | "nsis"
+	NewVersion    string `json:"newVersion"`
+	StagingDir    string `json:"stagingDir"`
+	ShellPath     string `json:"shellPath,omitempty"`
+	CorePath      string `json:"corePath,omitempty"`
+	InstallerPath string `json:"installerPath,omitempty"`
+	CLIUpgraded   bool   `json:"cliUpgraded,omitempty"`
+}
+
+// IsTauriShellMode reports whether the Go core was spawned as a sidecar by the Rust Tauri 2 shell.
+func IsTauriShellMode() bool {
+	return strings.EqualFold(strings.TrimSpace(os.Getenv("OHLAO_SHELL_KIND")), "tauri")
+}
+
+// TauriShellExePath returns the parent Rust shell executable path injected by the Tauri host.
+func TauriShellExePath() string {
+	return strings.TrimSpace(os.Getenv("OHLAO_SHELL_EXE"))
+}
+
+// ResolveTauriAsset picks the preferred Tauri 2 update asset for the current OS/arch.
+// Prefers atomic portable zip (updates both shell + core cleanly in user-writable dir),
+// falling back to NSIS installer when only installer is published.
+func ResolveTauriAsset(man *Manifest) (assetKey string, kind string, asset AssetSpec, ok bool) {
+	if man == nil || len(man.Assets) == 0 {
+		return "", "", AssetSpec{}, false
+	}
+	prefix := runtime.GOOS + "-" + runtime.GOARCH
+	candidates := []struct {
+		key  string
+		kind string
+	}{
+		{prefix + "-tauri-portable", "portable"},
+		{prefix + "-tauri-nsis", "nsis"},
+	}
+	for _, c := range candidates {
+		if spec, found := man.Assets[c.key]; found &&
+			strings.TrimSpace(spec.URL) != "" &&
+			len(strings.TrimSpace(spec.SHA256)) == 64 {
+			return c.key, c.kind, spec, true
+		}
+	}
+	return "", "", AssetSpec{}, false
+}
+
 func CleanupOldBinaryArtifacts(exePath string) {
 	if strings.TrimSpace(exePath) == "" {
 		return
@@ -76,6 +125,11 @@ func CleanupOldBinaryArtifacts(exePath string) {
 	}
 	for _, ent := range entries {
 		if ent.IsDir() {
+			if strings.HasPrefix(ent.Name(), ".update-staging-") {
+				if info, ierr := ent.Info(); ierr == nil && time.Since(info.ModTime()) > time.Hour {
+					_ = os.RemoveAll(filepath.Join(dir, ent.Name()))
+				}
+			}
 			continue
 		}
 		if strings.HasPrefix(strings.ToLower(ent.Name()), prefix) {
@@ -88,6 +142,9 @@ func CleanupOldSelfUpgradeBinary() {
 	exe, err := os.Executable()
 	if err == nil && exe != "" {
 		CleanupOldBinaryArtifacts(exe)
+	}
+	if shellExe := TauriShellExePath(); shellExe != "" {
+		CleanupOldBinaryArtifacts(shellExe)
 	}
 	if runtime.GOOS == "windows" {
 		if localApp := strings.TrimSpace(os.Getenv("LOCALAPPDATA")); localApp != "" {
@@ -393,16 +450,34 @@ func (m *Manager) HandleUpdateCheck(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	platKey := CurrentPlatformAssetKey()
-	asset, hasAsset := man.Assets[platKey]
 	latestVer := strings.TrimPrefix(strings.TrimSpace(man.Version), "v")
 	newer := CompareSemverSimple(curVer, latestVer) < 0
-	canSelf := newer && hasAsset && asset.URL != "" && len(asset.SHA256) == 64
+	tauriMode := IsTauriShellMode()
+	shellKind := "legacy"
+	platKey := CurrentPlatformAssetKey()
+	assetKind := "single-exe"
+	canSelf := false
+	if tauriMode {
+		shellKind = "tauri"
+		if tKey, tKind, _, ok := ResolveTauriAsset(man); ok {
+			platKey = tKey
+			assetKind = tKind
+			canSelf = newer
+		} else {
+			platKey = runtime.GOOS + "-" + runtime.GOARCH + "-tauri-portable"
+			assetKind = "tauri-portable"
+		}
+	} else {
+		asset, hasAsset := man.Assets[platKey]
+		canSelf = newer && hasAsset && asset.URL != "" && len(asset.SHA256) == 64
+	}
 	stagedVer, _, _ := m.GetStagedState()
 	stagedReady := newer && stagedVer != "" && CompareSemverSimple(stagedVer, latestVer) >= 0
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"ok":              true,
 		"enabled":         true,
+		"shellKind":       shellKind,
+		"assetKind":       assetKind,
 		"currentVersion":  curVer,
 		"latestVersion":   latestVer,
 		"updateAvailable": newer,
@@ -420,6 +495,13 @@ func (m *Manager) HandleSelfUpgrade(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("content-type", "application/json")
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if IsTauriShellMode() {
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"ok":    false,
+			"error": "当前运行在 Tauri 2 桌面壳中，请通过 /api/app/stage-tauri-update 由桌面壳协同执行双文件原子升级",
+		})
 		return
 	}
 	if m.updateURL() == "" {
@@ -469,6 +551,225 @@ func (m *Manager) HandleSelfUpgrade(w http.ResponseWriter, r *http.Request) {
 		_ = cmd.Start()
 		os.Exit(0)
 	}()
+}
+
+// StageTauriUpgrade downloads, SHA-256 verifies, and stages a Tauri 2 portable zip
+// or NSIS installer into a sibling `.update-staging-*` folder inside shellExe's directory
+// so the Rust shell can atomically stop the core, swap both binaries, and relaunch.
+func (m *Manager) StageTauriUpgrade(man *Manifest, shellExe string, coreExe string) (*TauriStagedResult, error) {
+	if man == nil {
+		return nil, fmt.Errorf("更新清单为空")
+	}
+	newVer := strings.TrimPrefix(strings.TrimSpace(man.Version), "v")
+	if newVer == "" || CompareSemverSimple(m.curVersion(), newVer) >= 0 {
+		return nil, nil
+	}
+	shellExe = strings.TrimSpace(shellExe)
+	if shellExe == "" || !filepath.IsAbs(shellExe) {
+		return nil, fmt.Errorf("缺少有效的 Tauri 壳可执行路径（OHLAO_SHELL_EXE）")
+	}
+	_, kind, asset, ok := ResolveTauriAsset(man)
+	if !ok {
+		return nil, fmt.Errorf("当前平台暂无 Tauri 2 在线升级包（需要 %s-%s-tauri-portable 或 tauri-nsis）", runtime.GOOS, runtime.GOARCH)
+	}
+	baseU, err1 := neturl.Parse(m.updateURL())
+	dlU, err2 := neturl.Parse(asset.URL)
+	if err1 != nil || err2 != nil || (dlU.Scheme != "https" && !isLoopbackTestHost(dlU.Host)) || !strings.EqualFold(baseU.Host, dlU.Host) {
+		return nil, fmt.Errorf("更新包域名校验未通过")
+	}
+
+	client := &http.Client{Timeout: 180 * time.Second}
+	resp, err := client.Get(asset.URL)
+	if err != nil {
+		return nil, fmt.Errorf("下载更新包失败: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("下载返回 HTTP %d", resp.StatusCode)
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 128*1024*1024))
+	if err != nil {
+		return nil, fmt.Errorf("读取更新包失败: %w", err)
+	}
+	sum := sha256.Sum256(data)
+	gotSha := hex.EncodeToString(sum[:])
+	if !strings.EqualFold(gotSha, strings.TrimSpace(asset.SHA256)) {
+		return nil, fmt.Errorf("SHA-256 完整性校验失败，已拒绝升级")
+	}
+
+	shellDir := filepath.Dir(shellExe)
+	safeVer := sanitizeVersionSegment(newVer)
+	stagingDir := filepath.Join(shellDir, fmt.Sprintf(".update-staging-%s-%d", safeVer, time.Now().Unix()))
+	if err := os.MkdirAll(stagingDir, 0o755); err != nil {
+		return nil, fmt.Errorf("创建升级暂存目录失败（如安装在受保护目录请手动运行安装器）: %w", err)
+	}
+
+	if kind == "nsis" {
+		installerPath := filepath.Join(stagingDir, "setup.exe")
+		if err := os.WriteFile(installerPath, data, 0o755); err != nil {
+			_ = os.RemoveAll(stagingDir)
+			return nil, fmt.Errorf("写入安装器失败: %w", err)
+		}
+		return &TauriStagedResult{
+			Kind:          "nsis",
+			NewVersion:    newVer,
+			StagingDir:    stagingDir,
+			InstallerPath: installerPath,
+		}, nil
+	}
+
+	// Portable ZIP: extract & verify both shell and core executables with ZipSlip guard.
+	shellBase := filepath.Base(shellExe)
+	coreBase := filepath.Base(strings.TrimSpace(coreExe))
+	if coreBase == "" || coreBase == "." {
+		if runtime.GOOS == "windows" {
+			coreBase = "ohlao-core.exe"
+		} else {
+			coreBase = "ohlao-core"
+		}
+	}
+	shellStaged, coreStaged, err := extractTauriPortableZip(data, stagingDir, shellBase, coreBase)
+	if err != nil {
+		_ = os.RemoveAll(stagingDir)
+		return nil, err
+	}
+	cliUpgraded := false
+	if runtime.GOOS == "windows" {
+		cliUpgraded = syncUpgradeWindowsCLIBestEffort(man, baseU, shellExe)
+	}
+	return &TauriStagedResult{
+		Kind:        "portable",
+		NewVersion:  newVer,
+		StagingDir:  stagingDir,
+		ShellPath:   shellStaged,
+		CorePath:    coreStaged,
+		CLIUpgraded: cliUpgraded,
+	}, nil
+}
+
+func (m *Manager) HandleStageTauriUpgrade(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("content-type", "application/json")
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if !IsTauriShellMode() {
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "仅 Tauri 2 桌面壳支持双文件暂存升级"})
+		return
+	}
+	if m.updateURL() == "" {
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "未配置在线升级源"})
+		return
+	}
+	man, err := m.FetchManifest()
+	if err != nil || man == nil {
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "获取更新清单失败"})
+		return
+	}
+	if CompareSemverSimple(m.curVersion(), man.Version) >= 0 {
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "upgraded": false, "message": "当前已是最新版本"})
+		return
+	}
+	coreExe, _ := os.Executable()
+	staged, err := m.StageTauriUpgrade(man, TauriShellExePath(), coreExe)
+	if err != nil {
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"ok":         false,
+			"error":      err.Error(),
+			"releaseUrl": man.ReleaseURL,
+		})
+		return
+	}
+	if staged == nil {
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "upgraded": false, "message": "当前已是最新版本"})
+		return
+	}
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"ok":            true,
+		"staged":        true,
+		"kind":          staged.Kind,
+		"newVersion":    staged.NewVersion,
+		"stagingDir":    staged.StagingDir,
+		"shellPath":     staged.ShellPath,
+		"corePath":      staged.CorePath,
+		"installerPath": staged.InstallerPath,
+		"cliUpgraded":   staged.CLIUpgraded,
+	})
+}
+
+func isLoopbackTestHost(host string) bool {
+	if !textutil.IsRunningUnderGoTest() {
+		return false
+	}
+	h := strings.ToLower(host)
+	return strings.HasPrefix(h, "127.0.0.1:") || strings.HasPrefix(h, "localhost:") || h == "127.0.0.1" || h == "localhost"
+}
+
+func sanitizeVersionSegment(v string) string {
+	var b strings.Builder
+	for _, r := range v {
+		if (r >= '0' && r <= '9') || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || r == '.' || r == '-' {
+			b.WriteRune(r)
+		}
+	}
+	if b.Len() == 0 {
+		return "latest"
+	}
+	return b.String()
+}
+
+func extractTauriPortableZip(zipBytes []byte, stagingDir, shellBase, coreBase string) (string, string, error) {
+	zr, err := zip.NewReader(bytes.NewReader(zipBytes), int64(len(zipBytes)))
+	if err != nil {
+		return "", "", fmt.Errorf("解压更新包失败: %w", err)
+	}
+	var shellOut, coreOut string
+	for _, f := range zr.File {
+		if f.FileInfo().IsDir() {
+			continue
+		}
+		if f.Mode()&os.ModeSymlink != 0 {
+			return "", "", fmt.Errorf("拒绝含符号链接的更新包条目: %s", f.Name)
+		}
+		clean := filepath.Clean(f.Name)
+		if strings.HasPrefix(clean, "..") || filepath.IsAbs(clean) || strings.Contains(clean, string(filepath.Separator)) {
+			// Accept flat binaries at root or 1-level folder only if basename matches shell/core without traversal.
+			if strings.Contains(clean, "..") || filepath.IsAbs(clean) {
+				return "", "", fmt.Errorf("拒绝越界路径条目: %s", f.Name)
+			}
+		}
+		base := filepath.Base(clean)
+		var dstName string
+		if strings.EqualFold(base, shellBase) || strings.EqualFold(base, "ohlao-assistant.exe") || strings.EqualFold(base, "ohlao-assistant") {
+			dstName = shellBase
+		} else if strings.EqualFold(base, coreBase) || strings.EqualFold(base, "ohlao-core.exe") || strings.EqualFold(base, "ohlao-core") {
+			dstName = coreBase
+		} else {
+			continue
+		}
+		rc, err := f.Open()
+		if err != nil {
+			return "", "", fmt.Errorf("读取压缩条目 %s 失败: %w", f.Name, err)
+		}
+		raw, rerr := io.ReadAll(io.LimitReader(rc, 96*1024*1024))
+		_ = rc.Close()
+		if rerr != nil || len(raw) == 0 {
+			return "", "", fmt.Errorf("提取压缩条目 %s 失败", f.Name)
+		}
+		dst := filepath.Join(stagingDir, dstName)
+		if err := os.WriteFile(dst, raw, 0o755); err != nil {
+			return "", "", fmt.Errorf("写出暂存文件 %s 失败: %w", dstName, err)
+		}
+		if dstName == shellBase {
+			shellOut = dst
+		} else {
+			coreOut = dst
+		}
+	}
+	if shellOut == "" || coreOut == "" {
+		return "", "", fmt.Errorf("便携更新包不完整：缺少桌面壳 (%s) 或核心 (%s)", shellBase, coreBase)
+	}
+	return shellOut, coreOut, nil
 }
 
 func syncUpgradeWindowsCLIBestEffort(m *Manifest, baseU *neturl.URL, guiExePath string) bool {

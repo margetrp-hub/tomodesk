@@ -8,29 +8,8 @@ import (
 	"strings"
 )
 
-var (
-	procSetForegroundWindow = u32.NewProc("SetForegroundWindow")
-	procIsIconic            = u32.NewProc("IsIconic")
-)
-
-func focusMainWindow() {
-	if mainHwnd == 0 {
-		return
-	}
-	iconic, _, _ := procIsIconic.Call(mainHwnd)
-	if iconic != 0 {
-		procShowWindow.Call(mainHwnd, 9) // SW_RESTORE
-	} else {
-		procShowWindow.Call(mainHwnd, 5) // SW_SHOW
-	}
-	procSetForegroundWindow.Call(mainHwnd)
-}
-
-func hideWindowToTray() {
-	if mainHwnd != 0 {
-		procShowWindow.Call(mainHwnd, 0) // SW_HIDE
-	}
-}
+func focusMainWindow()  {}
+func hideWindowToTray() {}
 
 // registerDeepLinkProtocol 在当前用户注册表 HKCU\Software\Classes\<scheme> 下注册 edition 配置的深链协议（纯 Win32 API，无需管理员权限）。
 func registerDeepLinkProtocol() error {
