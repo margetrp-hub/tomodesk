@@ -21,6 +21,7 @@ import { UiBadge, UiButton, UiEmptyState, UiSkeleton } from '@ai-design-system/r
 import { PlatformLogo } from '@/shared/ui/PlatformLogo';
 import { KnowledgeGraphPage } from './KnowledgeGraphPage';
 import { MemoryVaultPanel } from './MemoryVaultPanel';
+import { SafetyGuardPanel } from './SafetyGuardPanel';
 import { apiGet, apiPost } from '@/lib/api';
 import { useApp } from '@/store/AppContext';
 import type {
@@ -142,16 +143,18 @@ export function MemoryPage({ embeddedSection }: { embeddedSection?: 'rules' | 'r
   const {
     memorySection,
     setMemorySection,
-    openPluginSection,
-    openSettingsModal,
+    guardSubTab,
+    setGuardSubTab,
     pushToast,
     appendLog,
   } = useApp();
   const activeSection: MemorySectionId = embeddedSection
     ? embeddedSection
-    : memorySection === 'rules' || memorySection === 'rehydrate' || memorySection === 'insights'
-      ? 'vault'
-      : memorySection;
+    : memorySection === 'graph' || memorySection === 'rules'
+      ? memorySection
+      : memorySection === 'rehydrate' || memorySection === 'shared-mcp'
+        ? 'rules'
+        : 'vault';
   const setSection = setMemorySection;
 
   // 1. Global Rules Sync & Per-Client Original File Viewer/Editor
@@ -818,24 +821,14 @@ export function MemoryPage({ embeddedSection }: { embeddedSection?: 'rules' | 'r
         dotTone: 'ok',
       },
       {
-        id: 'shared-mcp',
-        label: '同步与引擎',
-        sub:
-          totalNativeFiles > 0
-            ? `各端 ${totalNativeFiles} 份 · 共享 ${graphData?.entityCount ?? mcpStatus?.entityCount ?? 0}`
-            : sharedMemoryMountedCount > 0
-              ? `已挂载 ${sharedMemoryMountedCount} 端`
-              : '共享引擎',
-        icon: <Database size={14} strokeWidth={1.9} />,
-        dotTone: sharedMemoryMountedCount > 0 || totalNativeFiles > 0 ? 'ok' : '',
+        id: 'rules',
+        label: '规则与护栏',
+        sub: '安全护栏 · 规则模板 · 自动回灌',
+        icon: <ShieldCheck size={14} strokeWidth={1.9} />,
+        dotTone: sharedMemoryMountedCount > 0 || rehydrateActiveCount > 0 ? 'ok' : '',
       },
     ],
-    [
-      graphData?.entityCount,
-      mcpStatus?.entityCount,
-      sharedMemoryMountedCount,
-      totalNativeFiles,
-    ],
+    [rehydrateActiveCount, sharedMemoryMountedCount],
   );
 
   const editorStats = useMemo(() => estimateTokens(draftContent), [draftContent]);
@@ -848,6 +841,11 @@ export function MemoryPage({ embeddedSection }: { embeddedSection?: 'rules' | 'r
   }, [inspectViewMode, inspectData?.userContent, inspectData?.syncedBlock, inspectDraft]);
 
   const isFullHeightView = !embeddedSection && activeSection === 'graph';
+  const showRulesDropdown = !embeddedSection && activeSection === 'rules';
+  const showRulesView = embeddedSection === 'rules' || (activeSection === 'rules' && guardSubTab === 'rules');
+  const showRehydrateEngineView =
+    embeddedSection === 'rehydrate' || (activeSection === 'rules' && guardSubTab === 'rehydrate');
+
   const innerSections = (
     <>
       {/* Section 0a: True Persistent Cross-Client Markdown Memory Vault */}
@@ -856,8 +854,28 @@ export function MemoryPage({ embeddedSection }: { embeddedSection?: 'rules' | 'r
       {/* Section 0b: Interactive Obsidian-Style Knowledge Graph */}
       {activeSection === 'graph' && <KnowledgeGraphPage />}
 
+      {/* Unified Rules, Safety Guard & Sync Engine Dropdown */}
+      {showRulesDropdown && (
+        <div className="mem-head" style={{ marginBottom: 4 }}>
+          <div className="mem-head-left">
+            <select
+              className="wb-cat-select"
+              aria-label="选择规则与护栏子模块"
+              value={guardSubTab}
+              onChange={(e) => setGuardSubTab(e.target.value as 'guard' | 'rules' | 'rehydrate')}
+            >
+              <option value="guard">高危命令安全护栏</option>
+              <option value="rules">跨端全局规则模板</option>
+              <option value="rehydrate">自动回灌与同步引擎</option>
+            </select>
+          </div>
+        </div>
+      )}
+
+      {showRulesDropdown && guardSubTab === 'guard' && <SafetyGuardPanel />}
+
         {/* Section 1: Global Rules — Separate Per-Client Original Inspector + Cross-Client Preset Batch Sync */}
-        {activeSection === 'rules' && (
+        {showRulesView && (
           <>
             <div className="mem-head">
               <div className="mem-head-left">
@@ -1226,8 +1244,8 @@ export function MemoryPage({ embeddedSection }: { embeddedSection?: 'rules' | 'r
           </>
         )}
 
-        {/* Section 2: Post-Compact Rehydrate (All 6 Clients across Desktop / IDE / CLI) */}
-        {activeSection === 'rehydrate' && (
+        {/* Section 2: Post-Compact Rehydrate + Shared Memory MCP Engine Mounts */}
+        {showRehydrateEngineView && (
           <>
             <div className="mem-head">
               <div className="mem-head-left">
@@ -1292,396 +1310,81 @@ export function MemoryPage({ embeddedSection }: { embeddedSection?: 'rules' | 'r
               ))}
             </div>
 
-            <div className="mem-safe-note">
-              <ShieldCheck size={14} />
-              <span>纯本机只读解析，零联网零明文密钥；桌面端 / IDE / CLI 共享本地规则与钩子，关闭时精准剥离。</span>
-            </div>
-          </>
-        )}
-
-        {/* Section 3: Cross-Client Persistent Memory — Native Per-Client Memories + Shared Graph */}
-        {activeSection === 'shared-mcp' && (
-          <>
-            <div className="mem-head">
+            <div className="mem-head" style={{ marginTop: 14 }}>
               <div className="mem-head-left">
-                <h2 className="mem-title">跨端持久记忆</h2>
-                <div className="mem-subtabs" role="tablist" aria-label="持久记忆视图切换">
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={persistSubTab === 'native'}
-                    className={`mem-subtab${persistSubTab === 'native' ? ' active' : ''}`}
-                    onClick={() => setPersistSubTab('native')}
-                  >
-                    <BookMarked size={13} />
-                    <span>各端本地记忆 ({totalNativeFiles})</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={persistSubTab === 'graph'}
-                    className={`mem-subtab${persistSubTab === 'graph' ? ' active' : ''}`}
-                    onClick={() => setPersistSubTab('graph')}
-                  >
-                    <Database size={13} />
-                    <span>跨端共享图谱 ({graphData?.entityCount ?? mcpStatus?.entityCount ?? 0})</span>
-                  </button>
-                </div>
+                <h2 className="mem-title">跨端共享记忆引擎 (MCP)</h2>
               </div>
               <div className="mem-head-acts">
-                <UiButton variant="outline" size="sm" onClick={() => openPluginSection('mcp')}>
-                  <Layers size={13} />
-                  <span>在插件中心管理 MCP</span>
-                </UiButton>
-                <UiButton variant="outline" size="sm" onClick={() => setSection('graph')}>
-                  <Network size={13} />
-                  <span>图谱视图</span>
-                </UiButton>
-                <UiButton variant="ghost" size="sm" loading={mcpLoading || nativeLoading} onClick={() => void loadMcpMemory()}>
-                  {!(mcpLoading || nativeLoading) && <RefreshCw size={13} />}
+                <UiButton variant="ghost" size="sm" loading={mcpLoading} onClick={() => void loadMcpMemory()}>
+                  {!mcpLoading && <RefreshCw size={13} />}
                   <span>刷新</span>
                 </UiButton>
               </div>
             </div>
 
-            {persistSubTab === 'native' ? (
-              <>
-                <div className="mem-client-tabs" role="tablist" aria-label="按客户端查看原生持久记忆">
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={nativeFilterClient === 'all'}
-                    className={`mem-preset-pill${nativeFilterClient === 'all' ? ' active' : ''}`}
-                    onClick={() => setNativeFilterClient('all')}
-                  >
-                    <span>全部端</span>
-                    <span className="mem-preset-tag">{totalNativeFiles}</span>
-                  </button>
-                  {nativeClients.map((cl) => {
-                    const cnt = visibleNativeCountByClient[cl.id] ?? 0;
-                    return (
-                      <button
-                        key={cl.id}
-                        type="button"
-                        role="tab"
-                        aria-selected={nativeFilterClient === cl.id}
-                        className={`mem-preset-pill${nativeFilterClient === cl.id ? ' active' : ''}`}
-                        onClick={() => {
-                          setNativeFilterClient(cl.id);
-                          const first = visibleNativePool.find((x) => x.clientId === cl.id);
-                          if (first) setSelectedNativePath(first.path);
-                        }}
-                      >
-                        <PlatformLogo id={cl.id} size={16} />
-                        <span>{cl.name}</span>
-                        <span className="mem-preset-tag">{cnt}</span>
-                      </button>
-                    );
-                  })}
-                  {summaryNativeCount > 0 && (
-                    <button
-                      type="button"
-                      className={`mem-preset-pill${showSessionSummaries ? ' active' : ''}`}
-                      title="Codex 自动生成的按次会话摘要（默认隐藏，避免与核心长期记忆混杂）"
-                      onClick={() => setShowSessionSummaries((v) => !v)}
-                    >
-                      <span>{showSessionSummaries ? '已含会话摘要' : '含会话摘要'}</span>
-                      <span className="mem-preset-tag">+{summaryNativeCount}</span>
-                    </button>
-                  )}
-                </div>
+            {mcpEngines.map((eng) => {
+              const isPrimary = eng.id === 'memory';
+              const installedIds = mcpClients.filter((c) => c.installed !== false).map((c) => c.id);
+              const allClientIds = installedIds.length > 0 ? installedIds : mcpClients.map((c) => c.id);
+              const mountedCount = mcpClients.filter((c) => engineClientEnabled(eng, c.id)).length;
+              const allMounted = allClientIds.length > 0 && allClientIds.every((id) => engineClientEnabled(eng, id));
+              const batchBusy = busyMcpKey === `${eng.id}:${allClientIds.join(',')}`;
 
-                {nativeLoading && nativeItems.length === 0 ? (
-                  <UiSkeleton lines={6} />
-                ) : filteredNativeItems.length === 0 ? (
-                  <UiEmptyState title="当前客户端暂未扫描到本地持久记忆文件">
-                    {nativeFilterClient !== 'all' && (
-                      <UiButton
-                        variant="outline"
-                        size="sm"
-                        onClick={() => void handleOpenNativeDir({ clientId: nativeFilterClient })}
-                      >
-                        <FolderOpen size={13} />
-                        <span>打开记忆目录</span>
-                      </UiButton>
-                    )}
-                  </UiEmptyState>
-                ) : (
-                  <div className="mem-native-split">
-                    <div className="mem-native-list" role="listbox" aria-label="原生持久记忆文件列表">
-                      {filteredNativeItems.map((it) => {
-                        const active = selectedNativeItem?.path === it.path;
-                        return (
-                          <button
-                            key={it.path}
-                            type="button"
-                            role="option"
-                            aria-selected={active}
-                            className={`mem-native-item${active ? ' active' : ''}`}
-                            onClick={() => setSelectedNativePath(it.path)}
-                          >
-                            <div className="mem-row-top">
-                              <span className="mem-row-title">{it.title || it.name}</span>
-                              <UiBadge variant="quiet" tone="neutral">{it.clientName}</UiBadge>
-                              <UiBadge variant="quiet" tone="info">{NATIVE_KIND_LABEL[it.kind] || it.kind}</UiBadge>
-                            </div>
-                            {it.excerpt && (
-                              <div
-                                className="mem-row-sub"
-                                style={{ color: 'color-mix(in srgb, var(--ui-text) 82%, var(--ui-muted))' }}
-                              >
-                                {it.excerpt}
-                              </div>
-                            )}
-                            <div className="mem-row-sub mem-mono" title={it.path}>
-                              {it.relPath} · {fmtBytes(it.sizeBytes)}
-                              {it.updatedAt ? ` · ${fmtUnixTime(it.updatedAt)}` : ''}
-                            </div>
-                          </button>
-                        );
-                      })}
+              return (
+                <div key={eng.id} className="mem-card">
+                  <div className="mem-card-top">
+                    <div className="mem-row-main">
+                      <div className="mem-row-top">
+                        <span className="mem-row-title">{eng.title || eng.name}</span>
+                        {mountedCount > 0 && (
+                          <UiBadge variant="compound" prefix="已挂" mono tone="success">
+                            {mountedCount} 端
+                          </UiBadge>
+                        )}
+                      </div>
+                      {eng.desc && <span className="mem-row-sub">{eng.desc}</span>}
                     </div>
-
-                    <div className="mem-native-preview">
-                      {selectedNativeItem ? (
-                        <>
-                          <div className="mem-editor-meta-row">
-                            <div className="mem-row-main">
-                              <div className="mem-row-top">
-                                <span className="mem-row-title">{selectedNativeItem.name}</span>
-                                <UiBadge variant="quiet" tone="neutral">{selectedNativeItem.clientName}</UiBadge>
-                                <UiBadge variant="quiet" mono tone="neutral">{fmtBytes(selectedNativeItem.sizeBytes)}</UiBadge>
-                              </div>
-                              <span className="mem-row-sub mem-mono" title={selectedNativeItem.path}>
-                                {selectedNativeItem.path}
-                              </span>
-                            </div>
-                            <div className="mem-head-acts">
-                              <UiButton
-                                variant="outline"
-                                size="sm"
-                                onClick={() => handleExcerptNativeToGraph(selectedNativeItem)}
-                              >
-                                <Sparkles size={13} />
-                                <span>摘录进共享图谱</span>
-                              </UiButton>
-                              <UiButton
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => void handleOpenNativeDir({ path: selectedNativeItem.path })}
-                              >
-                                <FolderOpen size={13} />
-                                <span>打开目录</span>
-                              </UiButton>
-                            </div>
-                          </div>
-                          <pre className="mem-native-code">
-                            {nativePreviewLoading
-                              ? '正在读取文件内容…'
-                              : nativePreviewContent || '（空文件）'}
-                          </pre>
-                          {nativePreviewTruncated && (
-                            <div className="mem-editor-foot">
-                              <span className="mem-safe-note">
-                                文件较大，当前仅预览前 128 KB；点击右上角「打开目录」查看完整文件。
-                              </span>
-                            </div>
-                          )}
-                        </>
-                      ) : (
-                        <div style={{ padding: 24 }}>
-                          <UiEmptyState title="在左侧选择任意记忆文件即可预览正文" />
-                        </div>
+                    <div className="mem-head-acts">
+                      {isPrimary && (
+                        <UiButton variant="outline" size="sm" onClick={() => void handleOpenGraphDir()}>
+                          <FolderOpen size={13} />
+                          <span>打开目录</span>
+                        </UiButton>
                       )}
+                      <UiButton
+                        variant={allMounted ? 'outline' : 'primary'}
+                        size="sm"
+                        loading={batchBusy}
+                        onClick={() => void handleToggleMcpMemory(eng.id, allClientIds, !allMounted)}
+                      >
+                        {allMounted ? '全端关闭' : '全端挂载'}
+                      </UiButton>
                     </div>
                   </div>
-                )}
-              </>
-            ) : (
-              <>
-                {mcpLoading && !mcpStatus ? (
-                  <UiSkeleton lines={5} />
-                ) : (
-                  <>
-                    {mcpEngines.map((eng) => {
-                      const isPrimary = eng.id === 'memory';
-                      const installedIds = mcpClients.filter((c) => c.installed !== false).map((c) => c.id);
-                      const allClientIds = installedIds.length > 0 ? installedIds : mcpClients.map((c) => c.id);
-                      const mountedCount = mcpClients.filter((c) => engineClientEnabled(eng, c.id)).length;
-                      const allMounted = allClientIds.length > 0 && allClientIds.every((id) => engineClientEnabled(eng, id));
-                      const batchBusy = busyMcpKey === `${eng.id}:${allClientIds.join(',')}`;
-
+                  <div className="mem-client-chips" role="group" aria-label={`${eng.name} 目标客户端`}>
+                    {mcpClients.map((c) => {
+                      const on = engineClientEnabled(eng, c.id);
+                      const chipBusy = busyMcpKey === `${eng.id}:${c.id}`;
                       return (
-                        <div key={eng.id} className="mem-card">
-                          <div className="mem-card-top">
-                            <div className="mem-row-main">
-                              <div className="mem-row-top">
-                                <span className="mem-row-title">{eng.title || eng.name}</span>
-                                <UiBadge variant="quiet" tone={isPrimary ? 'accent' : 'neutral'}>
-                                  {isPrimary ? '全端共享图谱' : '社区扩展'}
-                                </UiBadge>
-                                {mountedCount > 0 && (
-                                  <UiBadge variant="compound" prefix="已挂" mono tone="success">
-                                    {mountedCount} 端
-                                  </UiBadge>
-                                )}
-                              </div>
-                              {eng.desc && <span className="mem-row-sub">{eng.desc}</span>}
-                            </div>
-                            <div className="mem-head-acts">
-                              {isPrimary && (
-                                <UiButton variant="outline" size="sm" onClick={() => void handleOpenGraphDir()}>
-                                  <FolderOpen size={13} />
-                                  <span>打开记忆目录</span>
-                                </UiButton>
-                              )}
-                              <UiButton
-                                variant={allMounted ? 'outline' : 'primary'}
-                                size="sm"
-                                loading={batchBusy}
-                                onClick={() => void handleToggleMcpMemory(eng.id, allClientIds, !allMounted)}
-                              >
-                                {allMounted ? '全端关闭' : '全端挂载'}
-                              </UiButton>
-                            </div>
-                          </div>
-
-                          {isPrimary && (
-                            <>
-                              <div className="mem-stat-strip">
-                                <div className="mem-stat-cell">
-                                  <span className="mem-stat-lbl">记忆实体</span>
-                                  <span className="mem-stat-val">{graphData?.entityCount ?? mcpStatus?.entityCount ?? 0}</span>
-                                </div>
-                                <div className="mem-stat-cell">
-                                  <span className="mem-stat-lbl">关联关系</span>
-                                  <span className="mem-stat-val">{graphData?.relationCount ?? mcpStatus?.relationCount ?? 0}</span>
-                                </div>
-                                <div className="mem-stat-cell">
-                                  <span className="mem-stat-lbl">图谱体积</span>
-                                  <span className="mem-stat-val">{fmtBytes(graphData?.sizeBytes ?? mcpStatus?.graphSizeBytes)}</span>
-                                </div>
-                              </div>
-                              {mcpStatus?.graphPath && (
-                                <div className="mem-row-sub mem-mono" title={mcpStatus.graphPath}>
-                                  共享文件：{mcpStatus.graphPath}
-                                </div>
-                              )}
-                            </>
-                          )}
-
-                          <div className="mem-client-chips" role="group" aria-label={`${eng.name} 目标客户端`}>
-                            {mcpClients.map((c) => {
-                              const on = engineClientEnabled(eng, c.id);
-                              const chipBusy = busyMcpKey === `${eng.id}:${c.id}`;
-                              return (
-                                <button
-                                  key={c.id}
-                                  type="button"
-                                  disabled={chipBusy}
-                                  className={`mem-client-chip${on ? ' on' : ''}`}
-                                  onClick={() => void handleToggleMcpMemory(eng.id, [c.id], !on)}
-                                >
-                                  {on && <Check size={12} strokeWidth={2.2} />}
-                                  <span>{CLIENT_SHORT_LABEL[c.id] || c.name}</span>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
+                        <button
+                          key={c.id}
+                          type="button"
+                          disabled={chipBusy}
+                          className={`mem-client-chip${on ? ' on' : ''}`}
+                          onClick={() => void handleToggleMcpMemory(eng.id, [c.id], !on)}
+                        >
+                          {on && <Check size={12} strokeWidth={2.2} />}
+                          <span>{CLIENT_SHORT_LABEL[c.id] || c.name}</span>
+                        </button>
                       );
                     })}
-
-                    {/* Interactive Shared Knowledge Graph Entries */}
-                    <div className="mem-card">
-                      <div className="mem-section-label">
-                        <span>共享知识图谱条目 ({graphData?.entities?.length ?? 0})</span>
-                        <span className="mem-safe-note">写入后全部已挂载客户端立即可检索</span>
-                      </div>
-
-                      <form className="mem-graph-form" onSubmit={handleAddGraphMemory}>
-                        <div className="mem-editor-inputs">
-                          <input
-                            type="text"
-                            className="mem-inline-input"
-                            placeholder="记忆主题 / 实体名（如：开发偏好）"
-                            value={newMemName}
-                            onChange={(e) => setNewMemName(e.target.value)}
-                          />
-                          <select
-                            className="mem-inline-input"
-                            style={{ minWidth: 110, maxWidth: 140 }}
-                            aria-label="记忆类型"
-                            value={newMemType}
-                            onChange={(e) => setNewMemType(e.target.value)}
-                          >
-                            <option value="preference">个人偏好</option>
-                            <option value="project">项目约定</option>
-                            <option value="environment">本机环境</option>
-                            <option value="note">长期笔记</option>
-                          </select>
-                        </div>
-                        <textarea
-                          className="mem-graph-textarea"
-                          placeholder="每行一条长期记忆内容（如：Windows PowerShell 5.1 环境；代码修改后必须运行单测验证）"
-                          value={newMemObs}
-                          onChange={(e) => setNewMemObs(e.target.value)}
-                        />
-                        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                          <UiButton
-                            type="submit"
-                            variant="primary"
-                            size="sm"
-                            loading={addingGraphMem}
-                            disabled={!newMemName.trim() || !newMemObs.trim()}
-                          >
-                            <Plus size={13} />
-                            <span>写入共享记忆</span>
-                          </UiButton>
-                        </div>
-                      </form>
-
-                      {(graphData?.entities ?? []).length === 0 ? (
-                        <div className="mem-safe-note" style={{ padding: '6px 2px' }}>
-                          当前共享知识图谱为空：你可以直接在上方写入条目，或切到「各端原生记忆」将已有记忆摘录进来，也可以挂载 Memory MCP 后让 AI 自动记录。
-                        </div>
-                      ) : (
-                        <div className="ohlao-hairline-list">
-                          {(graphData?.entities ?? []).map((ent) => (
-                            <div key={ent.name} className="mem-target-row">
-                              <div className="mem-row-main">
-                                <div className="mem-row-top">
-                                  <span className="mem-row-title">{ent.name}</span>
-                                  <UiBadge variant="quiet" mono tone="neutral">{ent.entityType}</UiBadge>
-                                  <UiBadge variant="quiet" mono tone="info">{ent.observations.length} 条</UiBadge>
-                                </div>
-                                <div className="mem-graph-obs">
-                                  {ent.observations.map((obs, idx) => (
-                                    <div key={idx} className="mem-graph-obs-line">
-                                      {obs}
-                                    </div>
-                                  ))}
-                                </div>
-                              </div>
-                              <UiButton
-                                variant="ghost"
-                                size="sm"
-                                style={{ color: 'var(--ui-danger)', flexShrink: 0 }}
-                                onClick={() => void handleDeleteGraphMemory(ent.name)}
-                              >
-                                <Trash2 size={13} />
-                              </UiButton>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  </>
-                )}
-              </>
-            )}
+                  </div>
+                </div>
+              );
+            })}
           </>
         )}
+
     </>
   );
 
@@ -1693,7 +1396,7 @@ export function MemoryPage({ embeddedSection }: { embeddedSection?: 'rules' | 'r
     <main
       className="ohlao-inset-pane"
       style={isFullHeightView ? { padding: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' } : undefined}
-      aria-label="持久记忆"
+      aria-label="记忆与规则"
     >
       <div
         className="hub-topbar"
@@ -1701,9 +1404,9 @@ export function MemoryPage({ embeddedSection }: { embeddedSection?: 'rules' | 'r
       >
         <div className="hub-topbar-title">
           <Brain size={16} strokeWidth={1.9} />
-          <span>持久记忆</span>
+          <span>记忆与规则</span>
         </div>
-        <div className="hub-seg-nav" role="tablist" aria-label="持久记忆导航">
+        <div className="hub-seg-nav" role="tablist" aria-label="记忆与规则导航">
           {sidebarItems.map((item) => {
             const active = activeSection === item.id;
             return (

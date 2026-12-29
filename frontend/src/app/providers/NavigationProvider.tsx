@@ -69,7 +69,7 @@ const NavigationContext = createContext<NavigationContextValue | null>(null);
 
 export function NavigationProvider({ children }: { children: React.ReactNode }) {
   const [activeTab, setActiveTab] = useState<TopTabId>('main');
-  const [usageSubTab, setUsageSubTab] = useState<UsageSubTab>('quota');
+  const [usageSubTab, setUsageSubTab] = useState<UsageSubTab>('insights');
   const [clientZoneTab, setClientZoneTab] = useState<ClientZoneTabId>('keys');
   const [appearanceView, setAppearanceViewState] = useState<AppearanceViewMode>('themes');
   const [diyItem, setDiyItemState] = useState<string>('themes');
@@ -100,15 +100,21 @@ export function NavigationProvider({ children }: { children: React.ReactNode }) 
   }, []);
 
   const openUsageTab = useCallback((sub: UsageSubTab) => {
-    setUsageSubTab(sub === 'audit' ? 'audit' : sub === 'insights' ? 'insights' : 'quota');
+    setUsageSubTab(sub === 'audit' ? 'audit' : 'insights');
     setActiveTab('usage');
   }, []);
 
   const openMemorySection = useCallback((sec: MemorySectionId) => {
-    if (sec === 'rules' || sec === 'rehydrate') {
-      setPluginSection('guard');
-      setGuardSubTab(sec);
-      setActiveTab('plugins');
+    if (sec === 'rules') {
+      setMemorySection('rules');
+      setGuardSubTab('rules');
+      setActiveTab('memory');
+      return;
+    }
+    if (sec === 'rehydrate' || sec === 'shared-mcp') {
+      setMemorySection('rules');
+      setGuardSubTab('rehydrate');
+      setActiveTab('memory');
       return;
     }
     setMemorySection(sec);
@@ -116,7 +122,13 @@ export function NavigationProvider({ children }: { children: React.ReactNode }) 
   }, []);
 
   const openPluginSection = useCallback((sec: PluginSectionId) => {
-    setPluginSection(sec === 'plugins' ? 'skills' : sec);
+    if (sec === 'guard') {
+      setMemorySection('rules');
+      setGuardSubTab('guard');
+      setActiveTab('memory');
+      return;
+    }
+    setPluginSection(sec === 'skills' || sec === 'plugins' ? 'skills' : 'mcp');
     setActiveTab('plugins');
   }, []);
 
@@ -127,9 +139,9 @@ export function NavigationProvider({ children }: { children: React.ReactNode }) 
 
   const setDiyItem = useCallback((item: string) => {
     if (item === 'rehydrate') {
-      setPluginSection('guard');
+      setMemorySection('rules');
       setGuardSubTab('rehydrate');
-      setActiveTab('plugins');
+      setActiveTab('memory');
       return;
     }
     setDiyItemState(normalizeAppearanceModule(item));
@@ -137,9 +149,9 @@ export function NavigationProvider({ children }: { children: React.ReactNode }) 
 
   const openDiyItem = useCallback((item: string) => {
     if (item === 'rehydrate') {
-      setPluginSection('guard');
+      setMemorySection('rules');
       setGuardSubTab('rehydrate');
-      setActiveTab('plugins');
+      setActiveTab('memory');
       return;
     }
     const next = normalizeAppearanceModule(item);

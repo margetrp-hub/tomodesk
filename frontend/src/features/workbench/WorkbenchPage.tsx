@@ -4,6 +4,7 @@ import {
   Check,
   ChevronDown,
   Cloud,
+  Copy,
   Download,
   ExternalLink,
   FolderOpen,
@@ -121,6 +122,7 @@ export function WorkbenchPage() {
   const [providerLayout, setProviderLayout] = useState<'grid' | 'list'>('grid');
   const [protoFilter, setProtoFilter] = useState<string>('all');
   const [addMenuOpen, setAddMenuOpen] = useState(false);
+  const [dirMenuOpen, setDirMenuOpen] = useState(false);
   const [busyId, setBusyId] = useState<string>('');
   const [testing, setTesting] = useState(false);
   const [syncingAll, setSyncingAll] = useState(false);
@@ -133,17 +135,25 @@ export function WorkbenchPage() {
   const [editingOfficialId, setEditingOfficialId] = useState<string>('');
   const [editingOfficialLabel, setEditingOfficialLabel] = useState<string>('');
   const addMenuRef = useRef<HTMLDivElement | null>(null);
+  const dirMenuRef = useRef<HTMLDivElement | null>(null);
   const pendingOfficialDeletesRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
 
   useEffect(() => {
-    if (!addMenuOpen) return;
+    if (!addMenuOpen && !dirMenuOpen) return;
     const onDown = (e: MouseEvent) => {
-      if (addMenuRef.current && !addMenuRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (addMenuOpen && addMenuRef.current && !addMenuRef.current.contains(target)) {
         setAddMenuOpen(false);
+      }
+      if (dirMenuOpen && dirMenuRef.current && !dirMenuRef.current.contains(target)) {
+        setDirMenuOpen(false);
       }
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setAddMenuOpen(false);
+      if (e.key === 'Escape') {
+        setAddMenuOpen(false);
+        setDirMenuOpen(false);
+      }
     };
     document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);
@@ -151,7 +161,7 @@ export function WorkbenchPage() {
       document.removeEventListener('mousedown', onDown);
       document.removeEventListener('keydown', onKey);
     };
-  }, [addMenuOpen]);
+  }, [addMenuOpen, dirMenuOpen]);
 
   useEffect(() => {
     if (costAuditModal.open) return;
@@ -740,21 +750,19 @@ export function WorkbenchPage() {
     return found?.email || found?.label || '';
   }, [activePlat, state?.officialAccounts, state?.activeOfficialAccounts]);
 
-  // Human-friendly platform status pill (zero raw jargon like model_provider=ohlao)
+  // Plain platform status pill (zero internal group jargon)
   const platStatus = useMemo(() => {
     if (!activePlat) return { text: '加载中', tone: '' };
-    const grp = formatGroupBadge(activePlat);
-    const suffix = grp ? ` · ${grp}` : '';
     if (activePlat.id === 'antigravity' && !activePlat.installed) {
       return { text: '未检测到安装目录', tone: 'err' };
     }
     if (activePlat.mode === 'official') {
-      return { text: `官方模式${suffix}`, tone: '' };
+      return { text: '官方模式', tone: '' };
     }
     if (activePlat.configured) {
-      return { text: `已接入${suffix}`, tone: 'ok' };
+      return { text: '已接入', tone: 'ok' };
     }
-    return { text: `未配置${suffix}`, tone: 'warn' };
+    return { text: '未配置', tone: 'warn' };
   }, [activePlat]);
 
   const protocolCounts = useMemo(() => {
@@ -801,23 +809,159 @@ export function WorkbenchPage() {
                     <Download size={13} />
                     <span>一键安装</span>
                   </UiButton>
+                ) : isAG ? (
+                  <UiButton
+                    variant="outline"
+                    size="sm"
+                    loading={busyId === 'ag-go'}
+                    onClick={async () => {
+                      setBusyId('ag-go');
+                      try {
+                        await apiPost('/api/go', {});
+                        pushToast({ text: '正在启动 Antigravity', tone: 'ok' });
+                      } catch (err) {
+                        pushToast({
+                          text: `启动失败：${err instanceof Error ? err.message : String(err)}`,
+                          tone: 'err',
+                        });
+                      } finally {
+                        setBusyId('');
+                      }
+                    }}
+                  >
+                    {busyId !== 'ag-go' && <ExternalLink size={13} />}
+                    <span>打开软件</span>
+                  </UiButton>
                 ) : (
-                  activePlat.id !== 'antigravity' && Boolean(activePlat.executablePath) && (
+                  Boolean(activePlat.executablePath) && (
                     <UiButton variant="outline" size="sm" onClick={() => void handleLaunchClient(activePlat)}>
                       <ExternalLink size={13} />
                       <span>打开软件</span>
                     </UiButton>
                   )
                 )}
-                <UiButton
-                  variant="outline"
-                  size="sm"
-                  disabled={!activePlat.configPath}
-                  onClick={() => void handleOpenConfigDir(activePlat)}
-                >
-                  <FolderOpen size={13} />
-                  <span>打开目录</span>
-                </UiButton>
+                <div className="wb-add-menu-wrap" ref={dirMenuRef}>
+                  <UiButton
+                    variant="outline"
+                    size="sm"
+                    aria-expanded={dirMenuOpen}
+                    aria-haspopup="menu"
+                    title={activePlat.configPath || '管理配置目录'}
+                    onClick={() => setDirMenuOpen((v) => !v)}
+                  >
+                    <FolderOpen size={13} />
+                    <span>{isAG ? '目录与维护' : '配置目录'}</span>
+                    <ChevronDown size={12} />
+                  </UiButton>
+                  {dirMenuOpen && (
+                    <div className="wb-add-menu wb-dir-menu" role="menu">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="wb-dir-path-item"
+                        title={activePlat.configPath ? `点击复制：${activePlat.configPath}` : '尚未检测到配置文件'}
+                        disabled={!activePlat.configPath}
+                        onClick={() => {
+                          setDirMenuOpen(false);
+                          void handleCopyPath(activePlat.configPath ?? '');
+                        }}
+                      >
+                        <span className="wb-dir-path-val">
+                          {activePlat.configPath || `尚未检测到 ${activePlat.name} 目录`}
+                        </span>
+                        {activePlat.configPath && <Copy size={11} style={{ flexShrink: 0 }} />}
+                      </button>
+                      <div className="wb-add-menu-sep" />
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="wb-add-menu-item"
+                        disabled={!activePlat.configPath}
+                        onClick={() => {
+                          setDirMenuOpen(false);
+                          void handleOpenConfigDir(activePlat);
+                        }}
+                      >
+                        <FolderOpen size={13} />
+                        <span>在资源管理器打开</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="wb-add-menu-item"
+                        disabled={busyId.startsWith(`cfgdir:${activePlat.id}`)}
+                        onClick={() => {
+                          setDirMenuOpen(false);
+                          if (isAG) {
+                            void apiPost('/api/pick-dir', {}).then(() => refreshState());
+                          } else {
+                            void handleConfigDirAction(activePlat, 'pick');
+                          }
+                        }}
+                      >
+                        <Wrench size={13} />
+                        <span>{isAG ? '选择安装目录…' : '手动选择目录…'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="wb-add-menu-item"
+                        disabled={busyId.startsWith(`cfgdir:${activePlat.id}`)}
+                        onClick={() => {
+                          setDirMenuOpen(false);
+                          if (isAG) {
+                            void apiPost('/api/redetect', {}).then(() => {
+                              void refreshState();
+                              pushToast({ text: '已重新检测 Antigravity 路径', tone: 'ok' });
+                            });
+                          } else {
+                            void handleConfigDirAction(activePlat, 'reset');
+                          }
+                        }}
+                      >
+                        <RefreshCw size={13} />
+                        <span>自动重新扫描</span>
+                      </button>
+                      {isAG && (
+                        <>
+                          <div className="wb-add-menu-sep" />
+                          <button
+                            type="button"
+                            role="menuitem"
+                            className="wb-add-menu-item"
+                            onClick={async () => {
+                              setDirMenuOpen(false);
+                              await apiPost('/api/agy-fast', {});
+                              await refreshState();
+                              pushToast({ text: '已安装/更新 agy-fast 极速省流插件', tone: 'ok' });
+                            }}
+                          >
+                            <Zap size={13} />
+                            <span>
+                              {state?.agyFast
+                                ? `重装 agy-fast (${state.agyFastVersion || '已装'})`
+                                : '安装 agy-fast 省流插件'}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            className="wb-add-menu-item"
+                            onClick={async () => {
+                              setDirMenuOpen(false);
+                              await apiPost('/api/repair', {});
+                              await refreshState();
+                              pushToast({ text: '已执行 Antigravity 通道垫片修复', tone: 'ok' });
+                            }}
+                          >
+                            <Wrench size={13} />
+                            <span>修复通道垫片</span>
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  )}
+                </div>
                 <UiButton
                   variant="outline"
                   size="sm"
@@ -971,21 +1115,8 @@ export function WorkbenchPage() {
                       {!batchCheckingBal && <RefreshCw size={13} />}
                       <span>刷新额度</span>
                     </UiButton>
-                    <UiButton
-                      variant="outline"
-                      size="sm"
-                      onClick={() =>
-                        openCostAuditModal({
-                          keyId: filteredProviderKeys[0]?.k.id,
-                          platformId: activePlat.id,
-                        })
-                      }
-                    >
-                      <Activity size={13} />
-                      <span>实扣测智</span>
-                    </UiButton>
 
-                    {/* Consolidated "+ 添加" Dropdown Menu (replaces 3 scattered buttons) */}
+                    {/* Consolidated "+ 添加" Dropdown Menu */}
                     <div className="wb-add-menu-wrap" ref={addMenuRef}>
                       <UiButton
                         variant="primary"
@@ -1227,198 +1358,32 @@ export function WorkbenchPage() {
                   </div>
                 )}
 
-            {/* Config path bar with clean subtle pill buttons */}
-            <div className="wb-quiet-foot">
-              <div className="wb-quiet-foot-left">
-                <span className="wb-quiet-lbl">配置</span>
-                <button
-                  type="button"
-                  className="wb-path-copy"
-                  title={activePlat.configPath ? `点击复制：${activePlat.configPath}` : ''}
-                  onClick={() => void handleCopyPath(activePlat.configPath ?? '')}
+            {/* Show legacy Chinese-patch cleanup banner only if actually installed */}
+            {isAG && hasLegacyTheme && (
+              <div className="wb-legacy-alert">
+                <span>检测到旧版汉化补丁，Antigravity 2.43+ 已原生内置简体中文，建议卸载旧补丁</span>
+                <UiButton
+                  variant="danger"
+                  size="sm"
+                  loading={busyId === 'legacy-theme'}
+                  onClick={async () => {
+                    setBusyId('legacy-theme');
+                    try {
+                      await apiPost('/api/theme-uninstall', {});
+                      await refreshState();
+                      pushToast({ text: '已卸载旧版汉化补丁', tone: 'ok' });
+                    } catch (err) {
+                      pushToast({
+                        text: `卸载失败：${err instanceof Error ? err.message : String(err)}`,
+                        tone: 'err',
+                      });
+                    } finally {
+                      setBusyId('');
+                    }
+                  }}
                 >
-                  {activePlat.configPath || `尚未检测到 ${activePlat.name} 目录`}
-                </button>
-              </div>
-              <div className="wb-quiet-foot-acts">
-                <button
-                  type="button"
-                  className="wb-foot-btn"
-                  disabled={busyId.startsWith(`cfgdir:${activePlat.id}`)}
-                  onClick={() => void handleConfigDirAction(activePlat, 'reset')}
-                >
-                  <RefreshCw size={11} />
-                  <span>自动重扫</span>
-                </button>
-                <button
-                  type="button"
-                  className="wb-foot-btn"
-                  disabled={busyId.startsWith(`cfgdir:${activePlat.id}`)}
-                  onClick={() => void handleConfigDirAction(activePlat, 'pick')}
-                >
-                  <FolderOpen size={11} />
-                  <span>改目录</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Antigravity dedicated launch + collapsed maintenance disclosure */}
-            {isAG && (
-              <div className="wb-ag-section">
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <UiButton
-                    variant="primary"
-                    block
-                    loading={busyId === 'ag-go'}
-                    onClick={async () => {
-                      setBusyId('ag-go');
-                      try {
-                        await apiPost('/api/go', {});
-                        pushToast({ text: '正在启动 Antigravity', tone: 'ok' });
-                      } catch (err) {
-                        pushToast({
-                          text: `启动失败：${err instanceof Error ? err.message : String(err)}`,
-                          tone: 'err',
-                        });
-                      } finally {
-                        setBusyId('');
-                      }
-                    }}
-                  >
-                    <Play size={14} />
-                    <span>{isOfficialActive ? '以官方账号打开 Antigravity' : '打开 Antigravity'}</span>
-                  </UiButton>
-                </div>
-
-                {hasLegacyTheme && (
-                  <div className="wb-legacy-alert">
-                    <span>检测到旧版汉化补丁，Antigravity 2.43+ 已原生内置简体中文，建议卸载旧补丁</span>
-                    <UiButton
-                      variant="danger"
-                      size="sm"
-                      loading={busyId === 'legacy-theme'}
-                      onClick={async () => {
-                        setBusyId('legacy-theme');
-                        try {
-                          await apiPost('/api/theme-uninstall', {});
-                          await refreshState();
-                          pushToast({ text: '已卸载旧版汉化补丁', tone: 'ok' });
-                        } catch (err) {
-                          pushToast({
-                            text: `卸载失败：${err instanceof Error ? err.message : String(err)}`,
-                            tone: 'err',
-                          });
-                        } finally {
-                          setBusyId('');
-                        }
-                      }}
-                    >
-                      卸载旧补丁
-                    </UiButton>
-                  </div>
-                )}
-
-                <details className="wb-disclosure">
-                  <summary>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
-                      <Wrench size={14} />
-                      <span>Antigravity 专属维护</span>
-                      {state?.agNativeChinese !== false && (
-                        <span className="wb-inline-pill ok">
-                          原生简体中文{state?.agVersion ? ` (${state.agVersion})` : ''}
-                        </span>
-                      )}
-                    </span>
-                    <span style={{ fontSize: 12, color: 'var(--ui-muted)', fontWeight: 400 }}>
-                      启动路径 · agy-fast · 垫片修复
-                    </span>
-                  </summary>
-                  <div className="wb-disclosure-body">
-                    <div className="wb-maint-row">
-                      <div className="wb-maint-info">
-                        <span className="wb-maint-title">启动路径</span>
-                        <span className="wb-maint-desc wb-mono">{state?.installDir || '未检测到 Antigravity'}</span>
-                      </div>
-                      <div style={{ display: 'inline-flex', gap: 6, flexShrink: 0 }}>
-                        <UiButton
-                          variant="outline"
-                          size="sm"
-                          onClick={async () => {
-                            await apiPost('/api/redetect', {});
-                            await refreshState();
-                            pushToast({ text: '已重新检测 Antigravity 路径', tone: 'ok' });
-                          }}
-                        >
-                          重新检测
-                        </UiButton>
-                        <UiButton
-                          variant="outline"
-                          size="sm"
-                          onClick={async () => {
-                            await apiPost('/api/pick-dir', {});
-                            await refreshState();
-                          }}
-                        >
-                          选择目录
-                        </UiButton>
-                      </div>
-                    </div>
-
-                    <div className="wb-maint-row">
-                      <div className="wb-maint-info">
-                        <span className="wb-maint-title">极速省流插件 (agy-fast)</span>
-                        <span className="wb-maint-desc">
-                          {state?.agyFast
-                            ? `已安装${state.agyFastVersion ? ` v${state.agyFastVersion}` : ''}`
-                            : '未安装 · 批处理提速省 Token'}
-                        </span>
-                      </div>
-                      <div style={{ display: 'inline-flex', gap: 6, flexShrink: 0 }}>
-                        <UiButton
-                          variant="outline"
-                          size="sm"
-                          onClick={async () => {
-                            await apiPost('/api/agy-fast', {});
-                            await refreshState();
-                          }}
-                        >
-                          {state?.agyFast ? '重装' : '安装'}
-                        </UiButton>
-                        {state?.agyFast && (
-                          <UiButton
-                            variant="ghost"
-                            size="sm"
-                            style={{ color: 'var(--ui-danger)' }}
-                            onClick={async () => {
-                              await apiPost('/api/agy-fast-uninstall', {});
-                              await refreshState();
-                            }}
-                          >
-                            卸载
-                          </UiButton>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="wb-maint-row">
-                      <div className="wb-maint-info">
-                        <span className="wb-maint-title">通道垫片与防更新锁</span>
-                        <span className="wb-maint-desc">重写加密网关垫片并恢复健康状态</span>
-                      </div>
-                      <UiButton
-                        variant="outline"
-                        size="sm"
-                        onClick={async () => {
-                          await apiPost('/api/repair', {});
-                          await refreshState();
-                          pushToast({ text: '已执行通道垫片修复', tone: 'ok' });
-                        }}
-                      >
-                        修复
-                      </UiButton>
-                    </div>
-                  </div>
-                </details>
+                  卸载旧补丁
+                </UiButton>
               </div>
             )}
               </>

@@ -38,7 +38,7 @@ import {
 
 const COMPACT_NAV_ITEMS: ReadonlyArray<BottomNavItem> = [
   { id: 'main', label: '工具', icon: 'home' },
-  { id: 'usage', label: '额度', icon: 'chart' },
+  { id: 'usage', label: '洞察', icon: 'chart' },
   { id: 'memory', label: '记忆', icon: 'bookmark' },
   { id: 'plugins', label: '市场', icon: 'layers' },
   { id: 'enhance', label: '外观', icon: 'sparkles' },

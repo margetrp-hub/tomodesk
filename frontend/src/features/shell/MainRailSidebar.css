@@ -31,16 +31,17 @@
 
 .rail-resizer::after {
   content: '';
-  width: 2px;
-  height: 100%;
+  width: 3px;
+  height: 32px;
   border-radius: 999px;
-  background: transparent;
-  transition: background-color 140ms ease;
+  background: color-mix(in srgb, var(--ui-muted) 26%, transparent);
+  transition: background-color 140ms ease, height 140ms ease;
 }
 
 .rail-resizer:hover::after,
 .rail-resizer.active::after {
-  background: color-mix(in srgb, var(--ui-accent) 62%, transparent);
+  height: 44px;
+  background: color-mix(in srgb, var(--ui-accent) 72%, transparent);
 }
 
 .rail-head-acts {

@@ -18,7 +18,6 @@ import {
   Zap,
 } from 'lucide-react';
 import { UiButton, UiEmptyState } from '@ai-design-system/react/core';
-import { MemoryPage } from '@/features/memory';
 import { apiGet, apiPost, openExternalUrl } from '@/lib/api';
 import { useApp } from '@/store/AppContext';
 import type {
@@ -491,9 +490,9 @@ export function PluginsPage() {
       {
         id: 'mcp',
         label: 'MCP 服务器',
-        sub: `${servers.length} 项 · ${fmtTok(totalEstTokens)}`,
+        sub: `${servers.length} 项`,
         icon: <Server size={14} strokeWidth={1.9} />,
-        dotTone: totalEstTokens > 12000 ? 'warn' : enabledServerCount > 0 ? 'ok' : '',
+        dotTone: enabledServerCount > 0 ? 'ok' : '',
       },
       {
         id: 'skills',
@@ -502,33 +501,8 @@ export function PluginsPage() {
         icon: <BookOpen size={14} strokeWidth={1.9} />,
         dotTone: realInstalledSkillsCount > 0 ? 'ok' : '',
       },
-      {
-        id: 'guard',
-        label: '规则与护栏',
-        sub: `护栏 ${enabledGuardClients}/3 · 规则与回灌`,
-        icon:
-          enabledGuardClients > 0 ? (
-            <ShieldCheck size={14} strokeWidth={1.9} />
-          ) : (
-            <ShieldAlert size={14} strokeWidth={1.9} />
-          ),
-        dotTone: enabledGuardClients > 0 ? 'ok' : '',
-      },
     ],
-    [
-      servers.length,
-      totalEstTokens,
-      enabledServerCount,
-      builtinSkills,
-      customSkills.length,
-      state?.agyFast,
-      pluginAddons,
-      totalPluginsCount,
-      localClientPlugins.length,
-      enabledGuardClients,
-      enabledGuardRules,
-      guardRules.length,
-    ],
+    [servers.length, enabledServerCount, realInstalledSkillsCount],
   );
 
   const targetClientIds = useMemo(() => {
@@ -935,7 +909,7 @@ export function PluginsPage() {
         </div>
       </div>
         {/* Section 1: MCP Servers — Flat single-row toolbar with inline category dropdown */}
-        {pluginSection === 'mcp' && (
+        {pluginSection !== 'skills' && (
           <>
             <div className="plg-market-bar">
               <div className="plg-head-left">
@@ -1763,300 +1737,6 @@ export function PluginsPage() {
           </>
         )}
 
-        {/* Section 4: Unified Rules & Safety Guard with Category Dropdown */}
-        {pluginSection === 'guard' && (
-          <>
-            <div className="plg-market-bar">
-              <div className="plg-head-left">
-                <select
-                  className="plg-cat-select"
-                  aria-label="选择规则与护栏模块"
-                  value={guardSubTab}
-                  onChange={(e) => setGuardSubTab(e.target.value as 'guard' | 'rules' | 'rehydrate')}
-                >
-                  <option value="guard">高危命令安全护栏 ({enabledGuardClients}/3)</option>
-                  <option value="rules">跨端全局规则模板同步</option>
-                  <option value="rehydrate">压缩后记忆自动回灌</option>
-                </select>
-              </div>
-              {guardSubTab === 'guard' && (
-                <div className="plg-head-acts">
-                  <UiButton
-                    variant="outline"
-                    size="sm"
-                    loading={guardLoading}
-                    onClick={() => void loadGuardState(false)}
-                  >
-                    {!guardLoading && <RefreshCw size={13} />}
-                    <span>刷新</span>
-                  </UiButton>
-                  <UiButton
-                    variant={enabledGuardClients >= 3 ? 'outline' : 'primary'}
-                    size="sm"
-                    loading={busyKey === 'guard-toggle:all'}
-                    onClick={() =>
-                      void handleToggleGuardClient('all', enabledGuardClients < 3)
-                    }
-                  >
-                    {busyKey !== 'guard-toggle:all' && <ShieldCheck size={13} />}
-                    <span>{enabledGuardClients >= 3 ? '全部停用' : '一键全端开启'}</span>
-                  </UiButton>
-                </div>
-              )}
-            </div>
-
-            {guardSubTab === 'rules' ? (
-              <MemoryPage embeddedSection="rules" />
-            ) : guardSubTab === 'rehydrate' ? (
-              <MemoryPage embeddedSection="rehydrate" />
-            ) : (
-              <>
-            {guardError && (
-              <div className="plg-feedback err" role="alert">
-                安全护栏状态加载失败：{guardError}
-              </div>
-            )}
-
-            {/* 3-client Guard Switches */}
-            <div className="plg-guard-clients" role="list" aria-label="客户端安全护栏开关">
-              {GUARD_CLIENTS_DEF.map((def) => {
-                const entry = guardClientsMap[def.id];
-                const enabled = isGuardClientEnabled(entry);
-                const meta = typeof entry === 'object' && entry !== null ? entry : null;
-                const isBusy = busyKey === `guard-toggle:${def.id}` || busyKey === 'guard-toggle:all';
-                return (
-                  <article
-                    key={def.id}
-                    className={`plg-guard-card${enabled ? ' is-active' : ''}`}
-                    role="listitem"
-                    data-guard-client={def.id}
-                  >
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
-                      <div className="plg-guard-card-top">
-                        <span className="plg-guard-card-name">
-                          <span className={`ohlao-dot${enabled ? ' ok' : ''}`} />
-                          <span>{meta?.name || def.name}</span>
-                        </span>
-                        <span className={`plg-badge${enabled ? ' ok' : ''}`}>
-                          {enabled ? '防护中' : '未开启'}
-                        </span>
-                      </div>
-                      <div className="plg-preset-desc">{def.mechanism}</div>
-                      {meta?.path && (
-                        <div className="plg-guard-card-path plg-mono" title={meta.path}>
-                          {meta.path}
-                        </div>
-                      )}
-                    </div>
-                    <div className="plg-guard-card-foot">
-                      <span className="plg-badge">
-                        {meta?.installed === false ? '未检测到' : '已就绪'}
-                      </span>
-                      <UiButton
-                        variant={enabled ? 'outline' : 'primary'}
-                        size="sm"
-                        loading={isBusy}
-                        onClick={() => void handleToggleGuardClient(def.id, !enabled)}
-                      >
-                        {enabled ? '关闭' : '开启防护'}
-                      </UiButton>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-
-            {/* Interactive Command Dry-Run Tester */}
-            <div className="plg-sec-label">
-              <span>交互式命令试测</span>
-              <span className="plg-badge">纯干跑检测，不执行真实命令</span>
-            </div>
-            <div className="plg-test-box">
-              <div className="plg-test-row">
-                <Terminal size={15} strokeWidth={1.9} style={{ color: 'var(--ui-muted)', flexShrink: 0 }} />
-                <input
-                  type="text"
-                  className="plg-gh-inp"
-                  value={guardTestCmd}
-                  onChange={(e) => setGuardTestCmd(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') void handleTestGuardCommand();
-                  }}
-                  placeholder="试试输入 rm -rf / 或 git push --force main"
-                  aria-label="试测命令输入框"
-                  spellCheck={false}
-                />
-                <UiButton
-                  variant="primary"
-                  size="sm"
-                  loading={guardTesting}
-                  disabled={!guardTestCmd.trim()}
-                  onClick={() => void handleTestGuardCommand()}
-                >
-                  试测规则
-                </UiButton>
-              </div>
-
-              <div className="plg-sample-chips">
-                <span style={{ fontSize: 12, color: 'var(--ui-muted)' }}>快捷样例：</span>
-                {GUARD_TEST_SAMPLES.map((sample) => (
-                  <button
-                    key={sample}
-                    type="button"
-                    className="plg-sample-chip"
-                    onClick={() => void handleTestGuardCommand(sample)}
-                  >
-                    {sample}
-                  </button>
-                ))}
-              </div>
-
-              {guardTestRes && (
-                <div
-                  className={`plg-feedback ${guardTestRes.error || guardTestRes.blocked ? 'err' : 'ok'}`}
-                  role="status"
-                  data-guard-test-result={guardTestRes.blocked ? 'blocked' : 'allowed'}
-                >
-                  {guardTestRes.error
-                    ? `试测失败：${guardTestRes.error}`
-                    : guardTestRes.blocked
-                      ? `已拦截 · 命中规则「${guardTestRes.ruleName || guardTestRes.ruleId || '高危命令'}」${guardTestRes.reason ? ` — ${guardTestRes.reason}` : ''}`
-                      : `已放行 · 未触发高危销毁规则${guardTestRes.matchedAllowlist ? `（命中白名单：${guardTestRes.matchedAllowlist}）` : ''}`}
-                </div>
-              )}
-            </div>
-
-            {/* 6 Builtin High-Risk Rules */}
-            <div className="plg-sec-label">
-              <span>内置高危销毁拦截规则</span>
-              <span className="plg-badge">命中即以退出码 2 阻止执行</span>
-            </div>
-            <div className="ohlao-hairline-list" role="list" aria-label="内置高危规则列表">
-              {guardRules.length === 0 ? (
-                <div style={{ padding: '16px', fontSize: 13, color: 'var(--ui-muted)' }}>
-                  正在加载安全护栏规则…
-                </div>
-              ) : (
-                guardRules.map((rule) => {
-                  const desc = rule.desc || rule.description;
-                  return (
-                    <div
-                      key={rule.id}
-                      className={`ohlao-hairline-row${rule.enabled ? ' is-active' : ''}`}
-                      role="listitem"
-                      data-guard-rule={rule.id}
-                    >
-                      <div className="plg-row-main">
-                        <div className="plg-row-top">
-                          <span className={`ohlao-dot${rule.enabled ? ' ok' : ''}`} />
-                          <span className="plg-row-title">{rule.name}</span>
-                          <span className="plg-badge plg-mono">{rule.id}</span>
-                        </div>
-                        {(desc || rule.example) && (
-                          <div className="plg-row-meta">
-                            {desc && <span>{desc}</span>}
-                            {rule.example && (
-                              <>
-                                {desc && <span>·</span>}
-                                <span className="plg-mono">{rule.example}</span>
-                              </>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                      <div className="plg-row-acts">
-                        <button
-                          type="button"
-                          className={`plg-rule-toggle${rule.enabled ? ' on' : ''}`}
-                          aria-pressed={rule.enabled}
-                          onClick={() => void handleToggleGuardRule(rule)}
-                        >
-                          {rule.enabled && <Check size={12} strokeWidth={2.4} />}
-                          <span>{rule.enabled ? '已启用' : '已停用'}</span>
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-
-            {/* Collapsible Custom Allowlist */}
-            <details className="plg-details">
-              <summary>
-                <span>自定义放行白名单</span>
-                <span className="plg-badge">
-                  {allowlistText.split(/\r?\n/).filter((s) => s.trim()).length} 条
-                </span>
-              </summary>
-              <div className="plg-details-body">
-                <div className="plg-preset-desc">
-                  每行填写一条精确前缀或命令片段，命中白名单的命令将优先放行。
-                </div>
-                <textarea
-                  className="plg-textarea"
-                  value={allowlistText}
-                  onChange={(e) => setAllowlistText(e.target.value)}
-                  placeholder={'例如：\nrm -rf ./dist\ngit push --force-with-lease'}
-                  aria-label="自定义放行白名单"
-                  spellCheck={false}
-                />
-                <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                  <UiButton
-                    variant="outline"
-                    size="sm"
-                    loading={savingAllowlist}
-                    onClick={() => void handleSaveGuardAllowlist()}
-                  >
-                    保存白名单
-                  </UiButton>
-                </div>
-              </div>
-            </details>
-
-            {/* Recent Blocked Events Log */}
-            <details className="plg-details" open={guardEvents.length > 0}>
-              <summary>
-                <span>最近拦截日志（自动脱敏）</span>
-                <span className={`plg-badge${guardEvents.length > 0 ? ' err' : ''}`}>
-                  {guardEvents.length} 条记录
-                </span>
-              </summary>
-              <div className="plg-details-body">
-                {guardEvents.length === 0 ? (
-                  <div style={{ fontSize: 13, color: 'var(--ui-muted)' }}>
-                    暂无拦截记录，AI 客户端正在安全护栏保护下运行。
-                  </div>
-                ) : (
-                  <div className="ohlao-hairline-list" role="list" aria-label="最近拦截日志">
-                    {guardEvents.slice(0, 20).map((ev, idx) => {
-                      const ts = fmtGuardEventTime(ev.timestamp ?? ev.ts ?? ev.time);
-                      return (
-                        <div key={`${ts}-${idx}`} className="ohlao-hairline-row" role="listitem">
-                          <div className="plg-row-main">
-                            <div className="plg-row-top">
-                              <span className="plg-badge err">已拦截</span>
-                              <span className="plg-row-title">{ev.ruleName || ev.ruleId || '高危命令'}</span>
-                              {ev.client && <span className="plg-badge">{ev.client}</span>}
-                              {ts && <span className="plg-badge plg-mono">{ts}</span>}
-                            </div>
-                            {ev.command && (
-                              <div className="plg-row-meta plg-mono" title={ev.command}>
-                                {ev.command}
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            </details>
-              </>
-            )}
-          </>
-        )}
     </main>
   );
 }

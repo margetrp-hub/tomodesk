@@ -173,7 +173,7 @@ function loadCollapsed(): boolean {
 }
 
 export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean }) {
-  const { state, updateInfo, openDiyItem, openUsageTab } = useApp();
+  const { state, updateInfo, openDiyItem, openClientZone } = useApp();
   const { diy, patchDiyDraft, saveDiyScopes, refreshSkins } = useSkinsStudio();
   const portraitPack = useMascotPack();
   const customMascots = useCustomMascots();
@@ -354,14 +354,14 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
               `${activePersona.name} · 额度预警`,
               `${acc.label || acc.email || acc.platform} 的 ${bLabel} 剩余仅 ${Math.round(b.remainingPct)}%，注意切换账号或走中转~`,
               9000,
-              { label: '查看额度 →', onClick: () => openUsageTab('quota') },
+              { label: '去切号', onClick: () => openClientZone(acc.platform || 'antigravity') },
             );
           }
           return;
         }
       }
     }
-  }, [enabled, state?.officialAccounts, activePersona.name, openUsageTab]);
+  }, [enabled, state?.officialAccounts, activePersona.name, openClientZone]);
 
   // Watch auto-update availability — 1-time gentle reminder per version
   useEffect(() => {
@@ -830,7 +830,7 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
                     if (overlayMode) {
                       window.ohlaoPetFocusMain?.();
                     } else {
-                      openUsageTab('quota');
+                      openClientZone('antigravity');
                     }
                   }}
                 >

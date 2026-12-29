@@ -67,12 +67,12 @@ export function TitleBar() {
       { id: 'main', label: '我的工具', shortLabel: '工具', shortcut: 'Ctrl+1', Icon: Layers },
       {
         id: 'usage',
-        label: localProxyEnabled ? '额度与代理' : '额度与洞察',
-        shortLabel: '额度',
+        label: localProxyEnabled ? '用量与代理' : '用量洞察',
+        shortLabel: '洞察',
         shortcut: 'Ctrl+2',
         Icon: BarChart3,
       },
-      { id: 'memory', label: '持久记忆', shortLabel: '记忆', shortcut: 'Ctrl+3', Icon: Brain },
+      { id: 'memory', label: '记忆与规则', shortLabel: '记忆', shortcut: 'Ctrl+3', Icon: Brain },
       { id: 'plugins', label: '扩展市场', shortLabel: '扩展', shortcut: 'Ctrl+4', Icon: Blocks },
     ],
     [localProxyEnabled],
@@ -245,90 +245,16 @@ export function TitleBar() {
             </button>
           )}
 
-          <div className="ohlao-toolbox-wrap" ref={toolboxRef}>
-            <button
-              type="button"
-              className={`ohlao-toolbox-btn${activeTab === 'enhance' || toolboxOpen ? ' active' : ''}`}
-              aria-expanded={toolboxOpen}
-              aria-haspopup="menu"
-              data-testid="topbar-toolbox-btn"
-              title="工具箱（桌宠与主题、高级外观、环境医生、安装工具）"
-              onClick={() => setToolboxOpen((v) => !v)}
-            >
-              <Wrench size={13} strokeWidth={1.9} />
-              <span>工具箱</span>
-              <ChevronDown size={12} strokeWidth={2} />
-            </button>
-
-            {toolboxOpen && (
-              <div className="ohlao-toolbox-menu" role="menu" aria-label="工具箱">
-                <button
-                  type="button"
-                  role="menuitem"
-                  className={`ohlao-toolbox-item${activeTab === 'enhance' ? ' is-active' : ''}`}
-                  onClick={() => {
-                    setToolboxOpen(false);
-                    openDiyItem('pet');
-                  }}
-                >
-                  <Sparkles size={14} strokeWidth={1.9} />
-                  <span className="ohlao-toolbox-item-meta">
-                    <span className="ohlao-toolbox-item-title">桌宠与外观</span>
-                    <span className="ohlao-toolbox-item-sub">桌宠 · 主题 · 壁纸 · 字体 · HUD</span>
-                  </span>
-                </button>
-                {localProxyEnabled && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="ohlao-toolbox-item"
-                    onClick={() => {
-                      setToolboxOpen(false);
-                      openUsageTab('quota');
-                      setLocalProxyDrawerOpen(true);
-                    }}
-                  >
-                    <Network size={14} strokeWidth={1.9} />
-                    <span className="ohlao-toolbox-item-meta">
-                      <span className="ohlao-toolbox-item-title">本地订阅代理池</span>
-                      <span className="ohlao-toolbox-item-sub">127.0.0.1:{state?.brand?.localProxyDefaultPort || 8317}/v1</span>
-                    </span>
-                  </button>
-                )}
-                <div className="ohlao-toolbox-sep" />
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="ohlao-toolbox-item"
-                  onClick={() => {
-                    setToolboxOpen(false);
-                    setInstallAppsOpen(true);
-                  }}
-                >
-                  <Download size={14} strokeWidth={1.9} />
-                  <span className="ohlao-toolbox-item-meta">
-                    <span className="ohlao-toolbox-item-title">安装更多 AI 工具</span>
-                    <span className="ohlao-toolbox-item-sub">CLI 与桌面 IDE 一键安装</span>
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="ohlao-toolbox-item"
-                  onClick={() => {
-                    setToolboxOpen(false);
-                    openSettingsModal('env');
-                  }}
-                >
-                  <HeartPulse size={14} strokeWidth={1.9} />
-                  <span className="ohlao-toolbox-item-meta">
-                    <span className="ohlao-toolbox-item-title">环境医生与维护</span>
-                    <span className="ohlao-toolbox-item-sub">环境体检 · 缓存清理 · 快照</span>
-                  </span>
-                </button>
-              </div>
-            )}
-          </div>
+          <button
+            type="button"
+            className={`ohlao-toolbox-btn${activeTab === 'enhance' ? ' active' : ''}`}
+            data-testid="topbar-appearance-btn"
+            title="桌宠与跨端外观"
+            onClick={() => openDiyItem('pet')}
+          >
+            <Sparkles size={13} strokeWidth={1.9} />
+            <span>桌宠与外观</span>
+          </button>
 
           <NotificationCenter />
 

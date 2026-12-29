@@ -407,8 +407,6 @@
   gap: 12px;
   min-width: 0;
 }
-  flex-shrink: 0;
-}
 
 .qt-rename-row {
   display: flex;

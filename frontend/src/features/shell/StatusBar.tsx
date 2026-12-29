@@ -41,7 +41,6 @@ export function StatusBar() {
         </div>
 
         <div className="ohlao-status-right">
-          {state?.version && <span>v{state.version}</span>}
           {logDrawerOpen && logs.length > 0 && (
             <button
               type="button"

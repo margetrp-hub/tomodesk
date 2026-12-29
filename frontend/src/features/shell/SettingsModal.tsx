@@ -855,9 +855,9 @@ export function SettingsModal() {
     label: string;
     Icon: React.ComponentType<{ size?: number; strokeWidth?: number }>;
   }> = [
-    { id: 'appearance', label: '界面基础风格', Icon: Palette },
-    { id: 'providers', label: '供应商与账号', Icon: Globe },
-    { id: 'maintenance', label: '环境整理与维护', Icon: Wrench },
+    { id: 'appearance', label: '通用与偏好', Icon: Palette },
+    { id: 'providers', label: '云端与站点', Icon: Globe },
+    { id: 'maintenance', label: '环境与维护', Icon: Wrench },
   ];
 
   return (
