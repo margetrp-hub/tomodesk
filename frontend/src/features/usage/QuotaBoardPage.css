@@ -348,6 +348,65 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
+}
+
+.qt-search-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 220px;
+}
+
+.qt-search-wrap.compact {
+  min-width: 170px;
+}
+
+.qt-search-ico {
+  position: absolute;
+  left: 9px;
+  color: var(--ui-muted);
+  pointer-events: none;
+}
+
+.qt-search-inp {
+  width: 100%;
+  height: 30px;
+  padding: 0 10px 0 28px;
+  border-radius: 8px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  font-family: inherit;
+  font-size: 12.5px;
+  outline: none;
+  transition: border-color 140ms ease;
+}
+
+.qt-search-inp:focus {
+  border-color: var(--ui-accent);
+}
+
+.qt-section-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.qt-embedded-zone {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.qt-zone-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
   flex-shrink: 0;
 }
 

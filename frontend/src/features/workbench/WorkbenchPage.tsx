@@ -1,18 +1,28 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Activity,
   Cloud,
   Download,
   ExternalLink,
   FolderOpen,
-  Gauge,
+  LayoutGrid,
+  List,
   Play,
   Plus,
+  RefreshCw,
   Search,
   Wrench,
   Zap,
 } from 'lucide-react';
 import { UiButton, UiEmptyState } from '@ai-design-system/react/core';
 import { PlatformLogo } from '@/shared/ui/PlatformLogo';
+import {
+  formatTimeShort,
+  ProviderKeyCard,
+  resolveProtocolLabel,
+  type ProviderBalanceEntry,
+} from '@/shared/ui/AccountCards';
+import { QuotaBoardPage } from '@/features/usage';
 import {
   ClientZoneCustomizePanel,
   ClientZoneMcpPanel,
@@ -101,12 +111,15 @@ export function WorkbenchPage() {
   } = useApp();
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [zoneTab, setZoneTab] = useState<'keys' | 'mcp' | 'rules' | 'customize'>('keys');
+  const [zoneTab, setZoneTab] = useState<'official' | 'keys' | 'mcp' | 'rules' | 'customize'>('keys');
+  const [providerLayout, setProviderLayout] = useState<'grid' | 'list'>('grid');
+  const [protoFilter, setProtoFilter] = useState<string>('all');
   const [showAllGroups, setShowAllGroups] = useState(false);
   const [busyId, setBusyId] = useState<string>('');
   const [testing, setTesting] = useState(false);
   const [syncingAll, setSyncingAll] = useState(false);
-  const [billingMap, setBillingMap] = useState<Record<string, BillingCacheEntry>>({});
+  const [batchCheckingBal, setBatchCheckingBal] = useState(false);
+  const [billingMap, setBillingMap] = useState<Record<string, ProviderBalanceEntry>>({});
   const [auditMap, setAuditMap] = useState<Record<string, AuditReport>>({});
   const [monitorMap, setMonitorMap] = useState<Record<string, IQMonitorEntry>>({});
   const [hiddenKeyIds, setHiddenKeyIds] = useState<Set<string>>(() => new Set());
@@ -195,21 +208,45 @@ export function WorkbenchPage() {
     [activePlat?.id],
   );
 
+  const officialCountForPlat = useMemo(() => {
+    if (!activePlat || !OFFICIAL_MULTI_PLATFORMS.has(activePlat.id)) return 0;
+    return (state?.officialAccounts ?? []).filter((a) => a.platform === activePlat.id).length;
+  }, [activePlat, state?.officialAccounts]);
+
   const zoneTabItems = useMemo(() => {
-    const tabs: Array<{ id: 'keys' | 'mcp' | 'rules' | 'customize'; label: string }> = [
-      { id: 'keys', label: '账号与凭证' },
-    ];
+    const pid = activePlat?.id ?? '';
+    const hasOfficialTab = OFFICIAL_MULTI_PLATFORMS.has(pid);
+    const tabs: Array<{ id: 'official' | 'keys' | 'mcp' | 'rules' | 'customize'; label: string }> = [];
+    if (hasOfficialTab) {
+      tabs.push({
+        id: 'official',
+        label: officialCountForPlat > 0 ? `官方账号 (${officialCountForPlat})` : '官方账号',
+      });
+    }
+    tabs.push({ id: 'keys', label: hasOfficialTab ? '模型供应商' : '账号与凭证' });
     if (activeCaps.hasPluginsTab) tabs.push({ id: 'mcp', label: 'MCP 扩展' });
     if (activeCaps.hasMemoryTab) tabs.push({ id: 'rules', label: '规则与护栏' });
     if (activeCaps.hasCustomizeTab) tabs.push({ id: 'customize', label: '装扮与宠物' });
     return tabs;
-  }, [activeCaps]);
+  }, [activePlat?.id, activeCaps, officialCountForPlat]);
 
+  const lastPlatIdRef = useRef<string>('');
   useEffect(() => {
+    const pid = activePlat?.id ?? '';
+    if (pid && pid !== lastPlatIdRef.current) {
+      lastPlatIdRef.current = pid;
+      setProtoFilter('all');
+      if (OFFICIAL_MULTI_PLATFORMS.has(pid) && activePlat?.mode === 'official') {
+        setZoneTab('official');
+      } else {
+        setZoneTab('keys');
+      }
+      return;
+    }
     if (!zoneTabItems.some((t) => t.id === zoneTab)) {
       setZoneTab('keys');
     }
-  }, [zoneTabItems, zoneTab]);
+  }, [activePlat?.id, activePlat?.mode, zoneTabItems, zoneTab]);
 
   const handleConfigDirAction = async (plat: PlatformInfo, action: 'pick' | 'reset') => {
     setBusyId(`cfgdir:${plat.id}:${action}`);
@@ -328,21 +365,56 @@ export function WorkbenchPage() {
         const txt = `${b.primary || '可用'}${b.detail ? ` · ${b.detail}` : ''}`;
         setBillingMap((prev) => ({
           ...prev,
-          [k.id]: { ok: true, needsTopup: b.needsTopup, text: txt },
+          [k.id]: { ok: true, needsTopup: b.needsTopup, text: txt, checkedAt: formatTimeShort() },
         }));
       } else {
         setBillingMap((prev) => ({
           ...prev,
-          [k.id]: { ok: false, text: b.error || '查询失败' },
+          [k.id]: { ok: false, text: b.error || '查询失败', checkedAt: formatTimeShort() },
         }));
       }
     } catch (err) {
       setBillingMap((prev) => ({
         ...prev,
-        [k.id]: { ok: false, text: err instanceof Error ? err.message : '查询失败' },
+        [k.id]: {
+          ok: false,
+          text: err instanceof Error ? err.message : '查询失败',
+          checkedAt: formatTimeShort(),
+        },
       }));
     } finally {
       setBusyId('');
+    }
+  };
+
+  const handleBatchCheckBalances = async (list: Array<{ k: KeyEntry }>) => {
+    if (batchCheckingBal || list.length === 0) return;
+    setBatchCheckingBal(true);
+    try {
+      await Promise.all(
+        list.slice(0, 12).map(async ({ k }) => {
+          try {
+            const b = await apiGet<BillingResponse>(`/api/billing?keyId=${encodeURIComponent(k.id)}`);
+            const txt = b.ok ? `${b.primary || '可用'}${b.detail ? ` · ${b.detail}` : ''}` : b.error || '查询失败';
+            setBillingMap((prev) => ({
+              ...prev,
+              [k.id]: { ok: Boolean(b.ok), needsTopup: b.needsTopup, text: txt, checkedAt: formatTimeShort() },
+            }));
+          } catch (err) {
+            setBillingMap((prev) => ({
+              ...prev,
+              [k.id]: {
+                ok: false,
+                text: err instanceof Error ? err.message : '查询失败',
+                checkedAt: formatTimeShort(),
+              },
+            }));
+          }
+        }),
+      );
+      pushToast({ text: `已刷新 ${Math.min(list.length, 12)} 个供应商实时余额`, tone: 'ok' });
+    } finally {
+      setBatchCheckingBal(false);
     }
   };
 
@@ -508,6 +580,20 @@ export function WorkbenchPage() {
     return { text: `未配置${suffix}`, tone: 'warn' };
   }, [activePlat]);
 
+  const protocolCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const { k } of visibleKeys) {
+      const lbl = resolveProtocolLabel(k, activePlat?.requiredGroup);
+      counts.set(lbl, (counts.get(lbl) ?? 0) + 1);
+    }
+    return Array.from(counts.entries());
+  }, [visibleKeys, activePlat?.requiredGroup]);
+
+  const filteredProviderKeys = useMemo(() => {
+    if (protoFilter === 'all') return visibleKeys;
+    return visibleKeys.filter(({ k }) => resolveProtocolLabel(k, activePlat?.requiredGroup) === protoFilter);
+  }, [visibleKeys, protoFilter, activePlat?.requiredGroup]);
+
   const isOfficialActive = activePlat?.mode === 'official';
   const isAG = activePlat?.id === 'antigravity';
   const hasLegacyTheme = Boolean(state?.theme || state?.themeDone);
@@ -614,309 +700,273 @@ export function WorkbenchPage() {
               </div>
             )}
 
+            {zoneTab === 'official' && OFFICIAL_MULTI_PLATFORMS.has(activePlat.id) && (
+              <>
+                <QuotaBoardPage embedded fixedPlatform={activePlat.id} />
+                {isAG && (
+                  <div className="wb-ag-section" style={{ marginTop: 12 }}>
+                    <UiButton
+                      variant="primary"
+                      block
+                      loading={busyId === 'ag-go'}
+                      onClick={async () => {
+                        setBusyId('ag-go');
+                        try {
+                          await apiPost('/api/go', {});
+                          pushToast({ text: '正在启动 Antigravity', tone: 'ok' });
+                        } catch (err) {
+                          pushToast({
+                            text: `启动失败：${err instanceof Error ? err.message : String(err)}`,
+                            tone: 'err',
+                          });
+                        } finally {
+                          setBusyId('');
+                        }
+                      }}
+                    >
+                      <Play size={14} />
+                      <span>以当前官方账号打开 Antigravity</span>
+                    </UiButton>
+                  </div>
+                )}
+              </>
+            )}
+
             {zoneTab === 'mcp' && <ClientZoneMcpPanel platform={activePlat} />}
             {zoneTab === 'rules' && <ClientZoneRulesPanel platform={activePlat} />}
             {zoneTab === 'customize' && <ClientZoneCustomizePanel platform={activePlat} caps={activeCaps} />}
 
-            {/* Keys & Credentials primary view */}
+            {/* Model Providers / API KEY Cards View */}
             {zoneTab === 'keys' && (
               <>
-            {/* Single-line minimal toolbar */}
-            <div className="wb-toolbar">
-              <div className="wb-toolbar-left">
-                <div className="wb-search-wrap">
-                  <span className="wb-search-ico" aria-hidden="true">
-                    <Search size={13} strokeWidth={2} />
-                  </span>
-                  <input
-                    ref={searchInputRef}
-                    type="search"
-                    className="wb-search-inp"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="搜索配置名 / 站点 / 模型 / 掩码…"
-                    aria-label="搜索凭证"
-                  />
-                  {!searchQuery && (
-                    <span className="wb-search-kbd" aria-hidden="true">
-                      /
-                    </span>
-                  )}
+                {/* Row 1 Toolbar: Search + Card/List Switch + Cloud/Add */}
+                <div className="wb-toolbar">
+                  <div className="wb-toolbar-left">
+                    <div className="wb-search-wrap">
+                      <span className="wb-search-ico" aria-hidden="true">
+                        <Search size={13} strokeWidth={2} />
+                      </span>
+                      <input
+                        ref={searchInputRef}
+                        type="search"
+                        className="wb-search-inp"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="搜索供应商、地址、模型或掩码…"
+                        aria-label="搜索供应商凭证"
+                      />
+                      {!searchQuery && (
+                        <span className="wb-search-kbd" aria-hidden="true">
+                          /
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="qt-filter-tabs" role="group" aria-label="视图切换">
+                      <button
+                        type="button"
+                        className={`qt-filter-tab${providerLayout === 'grid' ? ' active' : ''}`}
+                        title="3列卡片网格"
+                        onClick={() => setProviderLayout('grid')}
+                      >
+                        <LayoutGrid size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        className={`qt-filter-tab${providerLayout === 'list' ? ' active' : ''}`}
+                        title="紧凑列表"
+                        onClick={() => setProviderLayout('list')}
+                      >
+                        <List size={13} />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="wb-toolbar-right">
+                    <button
+                      type="button"
+                      className="wb-link-btn"
+                      onClick={() => openCloudAccountModal('cloud')}
+                    >
+                      <Cloud size={13} />
+                      <span>云端建 KEY</span>
+                    </button>
+                    <UiButton
+                      variant="primary"
+                      size="sm"
+                      onClick={() => openCcsKeyModal({ mode: 'add', platformId: activePlat.id })}
+                    >
+                      <Plus size={13} />
+                      <span>添加 KEY</span>
+                    </UiButton>
+                  </div>
                 </div>
 
-                {otherGroupCount > 0 && (
-                  <button
-                    type="button"
-                    className={`wb-link-btn${showAllGroups ? ' active' : ''}`}
-                    aria-pressed={showAllGroups}
-                    onClick={() => setShowAllGroups((v) => !v)}
-                  >
-                    {showAllGroups ? `仅看 ${formatGroupBadge(activePlat)}` : `显示全部组 (+${otherGroupCount})`}
-                  </button>
-                )}
-              </div>
-
-              <div className="wb-toolbar-right">
-                <button
-                  type="button"
-                  className="wb-link-btn"
-                  disabled={syncingAll}
-                  title="按分组隔离一键同步所有已安装工具"
-                  onClick={() => void handleSyncInstalled()}
-                >
-                  <Zap size={13} />
-                  <span>{matchedSyncCount > 0 ? `同步多端 (${matchedSyncCount})` : '同步多端'}</span>
-                </button>
-                <button
-                  type="button"
-                  className="wb-link-btn"
-                  onClick={() => openCloudAccountModal('cloud')}
-                >
-                  <Cloud size={13} />
-                  <span>云端建 KEY</span>
-                </button>
-                <UiButton
-                  variant="primary"
-                  size="sm"
-                  onClick={() => openCcsKeyModal({ mode: 'add', platformId: activePlat.id })}
-                >
-                  <Plus size={13} />
-                  <span>添加 KEY</span>
-                </UiButton>
-              </div>
-            </div>
-
-            {/* Pure 1px Hairline List: Row 1 Calm Official Quick-Switch + CCS 2-Line KEY Rows */}
-            <div className="ohlao-hairline-list" role="list" aria-label="凭证列表">
-              {/* Row 1: Single calm Official Account quick-switch row */}
-              <div
-                className={`ohlao-hairline-row${isOfficialActive ? ' is-active' : ''}`}
-                role="listitem"
-                data-row-kind="official"
-              >
-                <div className="wb-row-main">
-                  <div className="wb-row-top">
-                    <span className={`ohlao-dot${isOfficialActive ? ' ok' : ''}`} />
-                    <span className="wb-row-title">官方账号</span>
-                    <span className="wb-inline-pill">官方</span>
+                {/* Row 2 Filter & Quick Action Strip (Cockpit-style protocol pills + batch test) */}
+                <div className="wb-filter-strip">
+                  <div className="wb-proto-pills" role="tablist" aria-label="按协议筛选供应商">
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={protoFilter === 'all'}
+                      className={`wb-proto-chip${protoFilter === 'all' ? ' active' : ''}`}
+                      onClick={() => setProtoFilter('all')}
+                    >
+                      <span>全部</span>
+                      <span className="wb-proto-cnt">{visibleKeys.length}</span>
+                    </button>
+                    {protocolCounts.map(([lbl, cnt]) => (
+                      <button
+                        key={lbl}
+                        type="button"
+                        role="tab"
+                        aria-selected={protoFilter === lbl}
+                        className={`wb-proto-chip${protoFilter === lbl ? ' active' : ''}`}
+                        onClick={() => setProtoFilter(lbl)}
+                      >
+                        <span>{lbl}</span>
+                        <span className="wb-proto-cnt">{cnt}</span>
+                      </button>
+                    ))}
+                    {otherGroupCount > 0 && (
+                      <button
+                        type="button"
+                        className={`wb-proto-chip${showAllGroups ? ' active' : ''}`}
+                        aria-pressed={showAllGroups}
+                        onClick={() => setShowAllGroups((v) => !v)}
+                      >
+                        {showAllGroups ? `仅看 ${formatGroupBadge(activePlat)}` : `全部组 (+${otherGroupCount})`}
+                      </button>
+                    )}
                   </div>
-                  <div className="wb-row-meta">
-                    <span>
+
+                  <div className="wb-strip-acts">
+                    <button
+                      type="button"
+                      className="wb-link-btn"
+                      disabled={batchCheckingBal || filteredProviderKeys.length === 0}
+                      onClick={() => void handleBatchCheckBalances(filteredProviderKeys)}
+                    >
+                      <RefreshCw size={12} />
+                      <span>{batchCheckingBal ? '查询中…' : '批量查余额'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="wb-link-btn"
+                      onClick={() =>
+                        openCostAuditModal({
+                          keyId: filteredProviderKeys[0]?.k.id,
+                          platformId: activePlat.id,
+                        })
+                      }
+                    >
+                      <Activity size={12} />
+                      <span>实扣与测智</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="wb-link-btn"
+                      disabled={syncingAll}
+                      title="按分组隔离一键同步所有已安装工具"
+                      onClick={() => void handleSyncInstalled()}
+                    >
+                      <Zap size={12} />
+                      <span>{matchedSyncCount > 0 ? `同步多端 (${matchedSyncCount})` : '同步多端'}</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Compact Official Native Restore Banner (always reachable without taking a full card slot) */}
+                <div className={`wb-official-strip${isOfficialActive ? ' is-active' : ''}`}>
+                  <div className="wb-official-strip-left">
+                    <span className={`ohlao-dot${isOfficialActive ? ' ok' : ''}`} />
+                    <span className="wb-row-title">官方原生模式</span>
+                    <span className="wb-official-strip-sub">
                       {activeOfficialSummary
-                        ? `当前：${activeOfficialSummary}`
+                        ? `当前账号：${activeOfficialSummary}`
                         : '无损还原官方原生配置，保留全部本地 KEY'}
                     </span>
+                  </div>
+                  <div className="wb-row-acts">
                     {OFFICIAL_MULTI_PLATFORMS.has(activePlat.id) && (
-                      <>
-                        <span className="wb-meta-sep">·</span>
-                        <button
-                          type="button"
-                          className="wb-link-btn"
-                          style={{ height: 22, padding: '0 6px', fontSize: 12 }}
-                          onClick={() => openUsageTab('quota')}
-                        >
-                          <Gauge size={12} />
-                          <span>官方额度切号</span>
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </div>
-                <div className="wb-row-acts">
-                  {isOfficialActive ? (
-                    <span className="wb-inline-pill ok">使用中</span>
-                  ) : (
-                    <UiButton
-                      variant="outline"
-                      size="sm"
-                      loading={busyId === 'official'}
-                      onClick={() => void handleActivateOfficial(activePlat)}
-                    >
-                      启用
-                    </UiButton>
-                  )}
-                </div>
-              </div>
-
-              {/* CCS 2-Line Key Rows */}
-              {visibleKeys.length === 0 ? (
-                <div className="wb-empty-row">
-                  <span style={{ fontSize: 13, color: 'var(--ui-muted)' }}>
-                    {searchQuery
-                      ? `未找到包含「${searchQuery}」的凭证`
-                      : `暂无适用于 ${formatGroupBadge(activePlat) || activePlat.name} 的本地 KEY`}
-                  </span>
-                  <div style={{ display: 'inline-flex', gap: 6 }}>
-                    {searchQuery ? (
-                      <UiButton variant="outline" size="sm" onClick={() => setSearchQuery('')}>
-                        清空搜索
+                      <UiButton variant="ghost" size="sm" onClick={() => setZoneTab('official')}>
+                        查看官方额度
                       </UiButton>
+                    )}
+                    {isOfficialActive ? (
+                      <span className="wb-inline-pill ok">当前使用中</span>
                     ) : (
-                      <>
-                        <UiButton
-                          variant="primary"
-                          size="sm"
-                          onClick={() => openCcsKeyModal({ mode: 'add', platformId: activePlat.id })}
-                        >
-                          添加 KEY
-                        </UiButton>
-                        <UiButton variant="outline" size="sm" onClick={() => openCloudAccountModal('cloud')}>
-                          云端导入
-                        </UiButton>
-                      </>
+                      <UiButton
+                        variant="outline"
+                        size="sm"
+                        loading={busyId === 'official'}
+                        onClick={() => void handleActivateOfficial(activePlat)}
+                      >
+                        切回官方
+                      </UiButton>
                     )}
                   </div>
                 </div>
-              ) : (
-                visibleKeys.map(({ k, mismatch, active }) => {
-                  const isCustomSite = !isOfficialSiteUrl(
-                    k.baseUrl,
-                    state?.officialSites,
-                    state?.endpoints,
-                    state?.customSites,
-                  );
-                  const siteHost = cleanHost(k.baseUrl);
-                  const modelTxt = k.model || (active ? activePlat.defaultModel : '') || '';
-                  const grpTxt = k.groupName || (k.groupPlatform ? `${k.groupPlatform} 组` : '');
-                  const bal = billingMap[k.id];
-                  const latestAudit = auditMap[k.id];
-                  const iqMon = monitorMap[k.id];
 
-                  return (
-                    <div
-                      key={k.id}
-                      className={`ohlao-hairline-row${active ? ' is-active' : ''}`}
-                      role="listitem"
-                      data-key-id={k.id}
+                {/* 3-Column Provider Card Grid / Compact List */}
+                {filteredProviderKeys.length === 0 ? (
+                  <div className="wb-empty-card">
+                    <UiEmptyState
+                      title={
+                        searchQuery
+                          ? `未找到包含「${searchQuery}」的供应商凭证`
+                          : `暂无适用于 ${formatGroupBadge(activePlat) || activePlat.name} 的供应商 KEY`
+                      }
                     >
-                      <div className="wb-row-main">
-                        <div className="wb-row-top">
-                          <span className={`ohlao-dot${active ? ' ok' : mismatch ? ' warn' : ''}`} />
-                          <span className="wb-row-title" title={k.label || k.mask}>
-                            {k.label || k.groupName || '未命名凭证'}
-                          </span>
-                          {isCustomSite && siteHost && (
-                            <span className="wb-inline-pill" title={k.baseUrl}>
-                              {siteHost}
-                            </span>
-                          )}
-                          {bal && (
-                            <span className={`wb-inline-pill ${bal.ok ? (bal.needsTopup ? 'warn' : 'ok') : 'warn'}`}>
-                              {bal.text}
-                            </span>
-                          )}
-                          {latestAudit?.realMultiplier != null && (
-                            <span
-                              className={`wb-inline-pill ${
-                                latestAudit.healthStatus === 'healthy' ? 'ok' : 'warn'
-                              }`}
-                              title={latestAudit.verdictTitle}
-                            >
-                              实扣 {latestAudit.realMultiplier.toFixed(2)}x
-                            </span>
-                          )}
-                          {latestAudit?.cacheTested && (
-                            <span
-                              className={`wb-inline-pill ${
-                                latestAudit.cacheStatus === 'discounted' ? 'ok' : 'warn'
-                              }`}
-                              title={latestAudit.cacheSummary}
-                            >
-                              缓存 {latestAudit.cacheHitRatePct.toFixed(0)}%
-                            </span>
-                          )}
-                          {latestAudit?.stream?.fakeFirstTokenDetected && (
-                            <span className="wb-inline-pill warn" title={latestAudit.stream.diagnosis}>
-                              疑假首字
-                            </span>
-                          )}
-                          {iqMon?.enabled && (
-                            <span
-                              className={`wb-inline-pill ${
-                                iqMon.lastPassed === false ? 'warn' : 'ok'
-                              }`}
-                              title={iqMon.lastResult?.summary || `每 ${iqMon.intervalMinutes} 分钟智商巡检`}
-                            >
-                              {iqMon.lastPassed === false ? '智商预警' : `${iqMon.intervalMinutes}m 巡检`}
-                            </span>
-                          )}
-                        </div>
-                        <div className="wb-row-meta">
-                          <span className="wb-mono">{k.mask}</span>
-                          {modelTxt && (
-                            <>
-                              <span className="wb-meta-sep">·</span>
-                              <span className="wb-mono">{modelTxt}</span>
-                            </>
-                          )}
-                          {grpTxt && (
-                            <>
-                              <span className="wb-meta-sep">·</span>
-                              <span className={mismatch ? 'wb-meta-warn' : undefined}>
-                                {mismatch ? `跨组 ${grpTxt}` : grpTxt}
-                              </span>
-                            </>
-                          )}
-                          {k.note && (
-                            <>
-                              <span className="wb-meta-sep">·</span>
-                              <span>{k.note}</span>
-                            </>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="wb-row-acts">
-                        {active ? (
-                          <span className="wb-inline-pill ok">使用中</span>
-                        ) : (
-                          <UiButton
-                            variant="outline"
-                            size="sm"
-                            loading={busyId === k.id}
-                            onClick={() => void handleApplyKey(activePlat, k)}
-                          >
-                            启用
+                      <div style={{ display: 'inline-flex', gap: 8 }}>
+                        {searchQuery ? (
+                          <UiButton variant="outline" size="sm" onClick={() => setSearchQuery('')}>
+                            清空搜索
                           </UiButton>
+                        ) : (
+                          <>
+                            <UiButton
+                              variant="primary"
+                              size="sm"
+                              onClick={() => openCcsKeyModal({ mode: 'add', platformId: activePlat.id })}
+                            >
+                              添加 KEY
+                            </UiButton>
+                            <UiButton variant="outline" size="sm" onClick={() => openCloudAccountModal('cloud')}>
+                              云端导入
+                            </UiButton>
+                          </>
                         )}
-                        <UiButton
-                          variant="ghost"
-                          size="sm"
-                          onClick={() =>
-                            openCcsKeyModal({ mode: 'edit', keyId: k.id, platformId: activePlat.id })
-                          }
-                        >
-                          编辑
-                        </UiButton>
-                        <UiButton
-                          variant="ghost"
-                          size="sm"
-                          loading={busyId === `bal:${k.id}`}
-                          onClick={() => void handleCheckBalance(k)}
-                        >
-                          查余额
-                        </UiButton>
-                        <UiButton
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => openCostAuditModal({ keyId: k.id, platformId: activePlat.id })}
-                        >
-                          实扣核验
-                        </UiButton>
-                        <UiButton
-                          variant="ghost"
-                          size="sm"
-                          style={{ color: 'var(--ui-danger)' }}
-                          onClick={() => handleSoftDeleteKey(k)}
-                        >
-                          删除
-                        </UiButton>
                       </div>
-                    </div>
-                  );
-                })
-              )}
-            </div>
+                    </UiEmptyState>
+                  </div>
+                ) : (
+                  <div className={providerLayout === 'grid' ? 'ac-card-grid' : 'ac-card-list'}>
+                    {filteredProviderKeys.map(({ k, mismatch, active }) => (
+                      <ProviderKeyCard
+                        key={k.id}
+                        entry={k}
+                        active={active}
+                        mismatch={mismatch}
+                        layout={providerLayout}
+                        fallbackEndpoint={state?.endpoint}
+                        defaultModel={active ? activePlat.defaultModel : undefined}
+                        balance={billingMap[k.id]}
+                        audit={auditMap[k.id]}
+                        iqMonitor={monitorMap[k.id]}
+                        applying={busyId === k.id}
+                        checkingBalance={busyId === `bal:${k.id}`}
+                        showActivate
+                        onActivate={() => void handleApplyKey(activePlat, k)}
+                        onCheckBalance={() => void handleCheckBalance(k)}
+                        onOpenAudit={() => openCostAuditModal({ keyId: k.id, platformId: activePlat.id })}
+                        onEdit={() => openCcsKeyModal({ mode: 'edit', keyId: k.id, platformId: activePlat.id })}
+                        onDelete={() => handleSoftDeleteKey(k)}
+                        onCopyEndpoint={(u) => void handleCopyPath(u)}
+                      />
+                    ))}
+                  </div>
+                )}
 
             {/* Config path footer with Auto-Rescan & Manual Directory Picker */}
             <div className="wb-quiet-foot" style={{ flexWrap: 'wrap', gap: 8 }}>
