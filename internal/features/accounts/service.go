@@ -245,6 +245,18 @@ func (s *Service) version() string {
 	return "0.0.0"
 }
 
+func (s *Service) userAgent() string {
+	app := strings.TrimSpace(s.appName())
+	if app == "" {
+		app = "TomoDesk"
+	}
+	ver := strings.TrimSpace(s.version())
+	if ver == "" {
+		ver = "dev"
+	}
+	return app + "/" + ver
+}
+
 func (s *Service) officialAccountSites() []string {
 	if s.host != nil && s.host.OfficialAccountSites != nil {
 		return s.host.OfficialAccountSites()

@@ -693,7 +693,7 @@ func (s *Service) doAccountRequest(ctx context.Context, siteURL, method, path st
 		return nil, err
 	}
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", "OHLAO-Assistant/"+s.version())
+	req.Header.Set("User-Agent", s.userAgent())
 	if payload != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -1451,7 +1451,7 @@ func (s *Service) HandleAccountLogin(w http.ResponseWriter, r *http.Request) {
 			writeAccountJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": SanitizeAccountError(err.Error())})
 			return
 		}
-		s.emitLog("OHLAO 账号已通过令牌登录："+MaskEmailAddress(sess.Email), "ok")
+		s.emitLog("云端账号已通过令牌登录："+MaskEmailAddress(sess.Email), "ok")
 		writeAccountJSON(w, http.StatusOK, map[string]any{
 			"ok":    true,
 			"state": s.sessionToStateView(sess, true, ""),
@@ -1544,7 +1544,7 @@ func (s *Service) HandleAccountLogin(w http.ResponseWriter, r *http.Request) {
 		writeAccountJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": SanitizeAccountError(err.Error())})
 		return
 	}
-	s.emitLog("OHLAO 账号已登录："+MaskEmailAddress(sess.Email), "ok")
+	s.emitLog("云端账号已登录："+MaskEmailAddress(sess.Email), "ok")
 	writeAccountJSON(w, http.StatusOK, map[string]any{
 		"ok":    true,
 		"state": s.sessionToStateView(sess, true, ""),
@@ -1625,7 +1625,7 @@ func (s *Service) HandleAccountLogin2FA(w http.ResponseWriter, r *http.Request) 
 		writeAccountJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": SanitizeAccountError(err.Error())})
 		return
 	}
-	s.emitLog("OHLAO 账号已通过 2FA 登录："+MaskEmailAddress(sess.Email), "ok")
+	s.emitLog("云端账号已通过 2FA 登录："+MaskEmailAddress(sess.Email), "ok")
 	writeAccountJSON(w, http.StatusOK, map[string]any{
 		"ok":    true,
 		"state": s.sessionToStateView(sess, true, ""),
@@ -1639,7 +1639,7 @@ func (s *Service) HandleAccountLogout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.ClearSession()
-	s.emitLog("已退出 OHLAO 账号并清除本地加密会话", "dim")
+	s.emitLog("已退出云端账号并清除本地加密会话", "dim")
 	writeAccountJSON(w, http.StatusOK, map[string]any{
 		"ok":       true,
 		"loggedIn": false,

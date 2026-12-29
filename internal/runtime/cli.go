@@ -547,39 +547,42 @@ func tryRunCLI(args []string) (handled bool, deeplinkURI string) {
 }
 
 func printCLIHelp() {
-	help := fmt.Sprintf(`OHLAO 助手 CLI (`+version+`) — 多端统一直连中转站与诊断工具
+	help := fmt.Sprintf(`%s CLI (%s) — 多端统一控制与诊断工具
 
 用法:
-  ohlao                          启动图形界面与系统托盘快捷面板
-  ohlao install <appId|--list> [--no-config]
+  CLI                            启动图形界面与系统托盘快捷面板
+  CLI install <appId|--list> [--no-config]
                                  零命令行一键下载安装客户端（自动补齐便携 Node v22 并在有默认 KEY 时配通通道）
-  ohlao launch <appId> [--dir 路径]
+  CLI launch <appId> [--dir 路径]
                                  一键打开桌面客户端或在指定工作目录拉起终端编程智能体开始对话
-  ohlao hello [--model 模型] [--json]
-                                 发送测试消息检查当前 OHLAO 线路与 KEY 连通性
-  ohlao tidy [--apply] [--json]  盘点统一工作目录与多软件配置状态，或一键对齐默认密钥并清理安装包缓存
-  ohlao --sidecar-serve          正式 sidecar 模式（桌面壳守护：stdout 报 URL、stdin EOF 自退、日志落数据目录）
-  ohlao doctor [--fix] [--dry-run] [--json|--markdown]
+  CLI hello [--model 模型] [--json]
+                                 发送测试消息检查当前线路与 KEY 连通性
+  CLI tidy [--apply] [--json]    盘点统一工作目录与多软件配置状态，或一键对齐默认密钥并清理安装包缓存
+  CLI --sidecar-serve            正式 sidecar 模式（桌面壳守护：stdout 报 URL、stdin EOF 自退、日志落数据目录）
+  CLI doctor [--fix] [--dry-run] [--json|--markdown]
                                  全面诊断 %d 端环境冲突、代理、节点 RTT，或修复常见配置故障
-  ohlao quota [--key 名称] [--json]  查询已保存 KEY 的实时余额、套餐与到期信息
-  ohlao statusline [--plain]     输出终端实时彩色状态栏（<10ms 30s 缓存，供 Claude Code statusLine 调用）
-  ohlao banner [--style 样式] [--hero 角色] [--plain]
-                                 输出终端彩色欢迎横幅（跟随当前 DIY 主题与 6 人天团选角）
-  ohlao notify <event> [title] [detail]
+  CLI quota [--key 名称] [--json] 查询已保存 KEY 的实时余额、套餐与到期信息
+  CLI statusline [--plain]       输出终端实时彩色状态栏（<10ms 30s 缓存，供 Claude Code statusLine 调用）
+  CLI banner [--style 样式] [--hero 角色] [--plain]
+                                 输出终端彩色欢迎横幅（跟随当前 DIY 主题与角色设定）
+  CLI notify <event> [title] [detail]
                                  触发零黑框原生提示音与独立桌宠 SSE 事件联动桥
-  ohlao skin [packId|suiteId|remove|--list|--restore] [--scope=...] [--target=...] [--electron]
+  CLI skin [packId|suiteId|remove|--list|--restore] [--scope=...] [--target=...] [--electron]
                                  按模块勾选或成套同步主题/桌面背景/启动动画/光标字体，或一键无损还原
-  ohlao nodes [--json]           实时测速全部 OHLAO 官方节点（ohlaoai.com）
-  ohlao keys                     列出本地加密凭证池中已保存的 KEY（脱敏）
-  ohlao connect <SCHEME://...> [-y]   在终端确认并预填 SCHEME://connect 连接链接（链接不带 Key，Key 取自保险库或终端填写）
-  ohlao profile <budget|stable|fast> 切换省钱 / 稳定 / 高优分组预设并同步已安装客户端
-  ohlao profile export [--out 文件] [--uri]
-                                 导出无密钥开发环境配置模板 (.ohlao-profile.json) 或深链
-  ohlao profile import <文件|URL|SCHEME://...> [--dry-run] [-y]
+  CLI nodes [--json]             实时测速全部可用节点
+  CLI keys                       列出本地加密凭证池中已保存的 KEY（脱敏）
+  CLI connect <SCHEME://...> [-y] 在终端确认并预填 SCHEME://connect 连接链接（链接不带 Key，Key 取自保险库或终端填写）
+  CLI profile <budget|stable|fast> 切换省钱 / 稳定 / 高优分组预设并同步已安装客户端
+  CLI profile export [--out 文件] [--uri]
+                                 导出无密钥开发环境配置模板或深链
+  CLI profile import <文件|URL|SCHEME://...> [--dry-run] [-y]
                                  预览或导入无密钥开发环境配置模板（自动创建本地配置备份）
-  ohlao <claude|codex|gemini|opencode|openclaw|droid|qwen|codebuddy|kimi|aider|dsh|pi> [--key 名称|ID] [--model 模型] [-- 参数...]
-                                 会话级环境变量隔离启动指定 Agent，不污染全局配置文件\n`, len(platformRegistry))
-	fmt.Print(strings.ReplaceAll(help, "SCHEME", deepLinkScheme))
+  CLI <claude|codex|gemini|opencode|openclaw|droid|qwen|codebuddy|kimi|aider|dsh|pi> [--key 名称|ID] [--model 模型] [-- 参数...]
+                                 会话级环境变量隔离启动指定 Agent，不污染全局配置文件
+`, displayBrandName, version, len(platformRegistry))
+	help = strings.ReplaceAll(help, "SCHEME", deepLinkScheme)
+	help = strings.ReplaceAll(help, "CLI", cliBinaryName)
+	fmt.Print(help)
 }
 
 func hasFlag(args []string, flag string) bool {

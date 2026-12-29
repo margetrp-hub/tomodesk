@@ -193,7 +193,7 @@ export function UpdatePromptModal() {
                 type="button"
                 variant="primary"
                 size="sm"
-                onClick={() => openExternalUrl(updateInfo.releaseUrl || state?.brand?.homeUrl || 'https://tomo.nisoogo.cv')}
+                onClick={() => openExternalUrl(updateInfo.releaseUrl || state?.brand?.homeUrl || state?.brand?.repoUrl || '')}
               >
                 <ExternalLink size={13} />
                 <span>前往下载页</span>

@@ -190,7 +190,7 @@ func SelfUpdateVersionChecks(mgr *selfupdate.Manager, currentVersion func() stri
 		}
 		return []VersionCheck{{
 			PlatformID:     "ohlao-assistant",
-			Name:           textutil.FirstNonEmpty(appName, "OHLAO 助手"),
+			Name:           textutil.FirstNonEmpty(appName, "TomoDesk"),
 			CurrentVersion: cur,
 			LatestVersion:  latest,
 			Source:         "selfupdate_manifest",

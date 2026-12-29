@@ -381,11 +381,25 @@ func cockpitSnapshotTargets() []cockpitSnapshotTarget {
 		},
 		{
 			Slot:        "aghub_settings",
-			Client:      "OHLAO 助手",
-			DisplayFile: "%APPDATA%/AGHub/settings.json",
+			Client:      cockpitBrandTitle(),
+			DisplayFile: "%APPDATA%/" + cockpitAppDirName() + "/settings.json",
 			ResolvePath: func() string { return filepath.Join(host.AppDataDir(), host.AppName(), "settings.json") },
 		},
 	}
+}
+
+func cockpitBrandTitle() string {
+	if host != nil && host.WindowTitle != nil && strings.TrimSpace(host.WindowTitle()) != "" {
+		return strings.TrimSpace(host.WindowTitle())
+	}
+	return "TomoDesk"
+}
+
+func cockpitAppDirName() string {
+	if host != nil && host.AppName != nil && strings.TrimSpace(host.AppName()) != "" {
+		return strings.TrimSpace(host.AppName())
+	}
+	return "TomoDesk"
 }
 
 func cockpitSnapshotsRootDir() string {
@@ -1631,9 +1645,9 @@ func EvaluateTrayBillingAlert(keyID, keyLabel string, bill billing.Summary, trac
 	if hasNewLowAlert {
 		primary := textutil.FirstNonEmpty(bill.Primary, bill.PlanName, "请查看详情")
 		if bill.NeedsTopup || statusLow == "exhausted" {
-			return true, "OHLAO 助手 · 额度提醒", fmt.Sprintf("主力分组「%s」额度已耗尽（%s），可打开环境整理或快捷面板确认切换备用分组。", label, primary)
+			return true, cockpitBrandTitle() + " · 额度提醒", fmt.Sprintf("主力分组「%s」额度已耗尽（%s），可打开环境整理或快捷面板确认切换备用分组。", label, primary)
 		}
-		return true, "OHLAO 助手 · 低余额温和提醒", fmt.Sprintf("主力分组「%s」剩余额度偏低（%s），建议留意补充或按需切换分组。", label, primary)
+		return true, cockpitBrandTitle() + " · 低余额温和提醒", fmt.Sprintf("主力分组「%s」剩余额度偏低（%s），建议留意补充或按需切换分组。", label, primary)
 	}
 
 	if hasSpike {
@@ -1641,7 +1655,7 @@ func EvaluateTrayBillingAlert(keyID, keyLabel string, bill billing.Summary, trac
 		if bill.HasCacheStat {
 			cacheNote = fmt.Sprintf("，缓存命中 %.0f%%", bill.CacheHitRate)
 		}
-		return true, "OHLAO 助手 · 短时消耗提醒", fmt.Sprintf("主力分组「%s」近 5 分钟实付增加 $%.2f（今日累计 $%.2f%s）。", label, costDelta, bill.TodayCost, cacheNote)
+		return true, cockpitBrandTitle() + " · 短时消耗提醒", fmt.Sprintf("主力分组「%s」近 5 分钟实付增加 $%.2f（今日累计 $%.2f%s）。", label, costDelta, bill.TodayCost, cacheNote)
 	}
 
 	return false, "", ""
@@ -1787,7 +1801,7 @@ func currentHotkeyStateSnapshot() HotkeyStatePayload {
 		} else if !prefs.Enabled {
 			note = "系统全局热键已关闭（仍可在助手窗口内按 Ctrl+K 打开命令面板）"
 		} else if reg {
-			note = "已就绪：在任意桌面窗口按 Ctrl+Shift+O 即可打开 OHLAO 全局命令面板"
+			note = "已就绪：在任意桌面窗口按 Ctrl+Shift+O 即可打开 " + cockpitBrandTitle() + " 全局命令面板"
 		} else {
 			note = "启用后在任意桌面窗口按 Ctrl+Shift+O 即可打开命令面板（冲突时自动静默降级）"
 		}
@@ -1883,7 +1897,7 @@ func buildCockpitContextHints(
 		hints = append(hints, CockpitContextHint{
 			ID:           "no-api-key",
 			Severity:     "warn",
-			Title:        "尚未添加 OHLAO 分组 KEY",
+			Title:        "尚未添加分组 API KEY",
 			Explain:      "添加至少一组 API KEY 后即可一键接管全端编码客户端，并实时展示缓存命中率与实付账单。",
 			Intent:       "connect",
 			ActionKind:   "navigate",

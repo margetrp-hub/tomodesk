@@ -1004,7 +1004,7 @@ export function SettingsModal() {
                       <div className="ohlao-hairline-row is-active">
                         <div className="cm-row-main">
                           <div className="cm-row-title">
-                            <span>OHLAO 官方</span>
+                            <span>{state?.brand?.displayName || state?.brand?.appName || '官方'}（默认）</span>
                             <UiBadge variant="quiet" tone="neutral">
                               <Lock size={11} style={{ marginRight: 3 }} />
                               内置默认
@@ -1033,7 +1033,7 @@ export function SettingsModal() {
                       <div className="ohlao-hairline-row">
                         <div className="cm-row-main">
                           <div className="cm-row-title">
-                            <span>{state.brand.sponsor.name || 'OHLAO API'}</span>
+                            <span>{state.brand.sponsor.name || 'Sponsor API'}</span>
                             <UiBadge variant="quiet" tone="info">Sponsor · 可隐藏</UiBadge>
                           </div>
                           <span className="cm-row-sub cm-mono">{state.brand.sponsor.endpoint}</span>
@@ -1131,14 +1131,18 @@ export function SettingsModal() {
                   <div className="cm-section-head">
                     <span className="cm-section-title">开放创意工坊源</span>
                     <UiBadge variant="quiet" mono tone="neutral">
-                      {cleanHost(state?.workshopUrl || state?.brand?.defaultWorkshop || 'https://craft.nisoogo.cv')}
+                      {cleanHost(state?.workshopUrl || state?.brand?.defaultWorkshop || '')}
                     </UiBadge>
                   </div>
                   <div className="cm-inline-form">
                     <input
                       type="url"
                       className="cm-input"
-                      placeholder={`默认：${state?.brand?.defaultWorkshop || 'https://craft.nisoogo.cv'}（可填入任意自建 HTTPS 工坊地址）`}
+                      placeholder={
+                        state?.brand?.defaultWorkshop
+                          ? `默认：${state.brand.defaultWorkshop}（可填入任意自建 HTTPS 工坊地址）`
+                          : '填入自建 HTTPS 工坊地址'
+                      }
                       value={workshopUrlInput}
                       onChange={(e) => setWorkshopUrlInput(e.target.value)}
                     />
@@ -1218,7 +1222,7 @@ export function SettingsModal() {
 
                 <div className="cm-section">
                   <div className="cm-section-head">
-                    <span className="cm-section-title">OHLAO 云端账号</span>
+                    <span className="cm-section-title">云端账号</span>
                     <UiButton variant="ghost" size="sm" loading={cloudLoading} onClick={() => void loadCloudSummary()}>
                       {!cloudLoading && <RefreshCw size={13} />}
                       刷新

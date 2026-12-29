@@ -1096,7 +1096,7 @@ export function AppearancePage() {
                         <div className="app-card-media-badges">
                           <UiBadge
                             variant="compound"
-                            prefix={pack.category === 'opensource' ? '开源经典' : 'OHLAO 经典'}
+                            prefix={pack.category === 'opensource' ? '开源经典' : '内置经典'}
                             tone="neutral"
                           >
                             {pack.mode === 'dark' ? '深色' : '浅色'}
@@ -1111,7 +1111,7 @@ export function AppearancePage() {
                         </div>
                         <div className="app-card-summary">{pack.desc || pack.subtitle}</div>
                         <div className="app-card-foot">
-                          <span className="app-card-meta">{pack.author || 'OHLAO Craft'}</span>
+                          <span className="app-card-meta">{pack.author || 'Craft Studio'}</span>
                           <UiButton
                             variant={isActive ? 'outline' : 'primary'}
                             size="sm"

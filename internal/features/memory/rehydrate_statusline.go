@@ -1530,12 +1530,17 @@ func FormatStatuslineWithDIY(cache StatuslineCacheData, in ClaudeStatuslineStdin
 	for _, mod := range mods {
 		switch mod {
 		case "brand":
-			txt := "⚡ OHLAO"
+			cliLow := "tomo"
+			if host != nil && host.CLIBinaryName != nil && strings.TrimSpace(host.CLIBinaryName()) != "" {
+				cliLow = strings.ToLower(strings.TrimSpace(host.CLIBinaryName()))
+			}
+			brandUp := strings.ToUpper(cliLow)
+			txt := "⚡ " + brandUp
 			switch style {
 			case "minimal":
-				txt = "ohlao"
+				txt = cliLow
 			case "neon":
-				txt = "✦ OHLAO"
+				txt = "✦ " + brandUp
 			}
 			segs = append(segs, statuslineSegment{
 				mod:    "brand",
@@ -1710,7 +1715,11 @@ func FormatStatuslineWithDIY(cache StatuslineCacheData, in ClaudeStatuslineStdin
 	}
 
 	if len(segs) == 0 {
-		return "⚡ OHLAO"
+		brandUp := "TOMO"
+		if host != nil && host.CLIBinaryName != nil && strings.TrimSpace(host.CLIBinaryName()) != "" {
+			brandUp = strings.ToUpper(strings.TrimSpace(host.CLIBinaryName()))
+		}
+		return "⚡ " + brandUp
 	}
 
 	switch style {

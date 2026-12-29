@@ -38,7 +38,7 @@ const STATUSLINE_STYLES = [
 ];
 
 const STATUSLINE_MODULES = [
-  { id: 'brand', label: '品牌标识', sample: 'OHLAO', tone: 'is-brand' },
+  { id: 'brand', label: '品牌标识', sample: 'BRAND', tone: 'is-brand' },
   { id: 'group', label: '当前分组', sample: '主力组', tone: 'is-group' },
   { id: 'model', label: '模型名', sample: 'Opus 4.6', tone: '' },
   { id: 'git', label: 'Git 分支', sample: 'git:main', tone: 'is-git' },
@@ -79,7 +79,7 @@ function normalizeHudTheme(raw?: string): HudThemeId {
 
 function classifyHudToken(text: string): string {
   const t = text.trim();
-  if (/^OHLAO/i.test(t) || /^\[OHLAO\]/i.test(t)) return 'is-brand';
+  if (/^(OHLAO|TOMO|TOMODESK)/i.test(t) || /^\[(OHLAO|TOMO|TOMODESK)\]/i.test(t)) return 'is-brand';
   if (/^(git:|⎇|branch:)/i.test(t) || /^main$|^master$|^feat\//i.test(t)) return 'is-git';
   const cacheMatch = t.match(/缓存[^\d]*(\d+)%/);
   if (cacheMatch) {
@@ -103,6 +103,7 @@ function renderHudPreviewBar(
   rawPreview: string | undefined,
   modules: string[],
   style: string,
+  brandTag: string,
 ): React.ReactNode {
   const sep =
     style === 'powerline' ? '' : style === 'minimal' ? '|' : '·';
@@ -125,11 +126,12 @@ function renderHudPreviewBar(
   const effMods = modules.length > 0 ? modules : ['brand', 'group', 'git', 'cache', 'balance', 'ctxbar'];
   const items = STATUSLINE_MODULES.filter((m) => effMods.includes(m.id));
   if (items.length === 0) {
-    return <span className="diy-hud-tok is-muted">OHLAO · 至少选择 1 个状态栏模块</span>;
+    return <span className="diy-hud-tok is-muted">{brandTag} · 至少选择 1 个状态栏模块</span>;
   }
 
   return items.map((m, idx) => {
-    const label = style === 'neon' ? `[${m.sample}]` : m.sample;
+    const rawSample = m.id === 'brand' ? brandTag : m.sample;
+    const label = style === 'neon' ? `[${rawSample}]` : rawSample;
     return (
       <React.Fragment key={m.id}>
         {idx > 0 && <span className="diy-hud-sep">{sep}</span>}
@@ -140,7 +142,9 @@ function renderHudPreviewBar(
 }
 
 export function StatuslineSoundPanel({ mode = 'all' }: { mode?: 'all' | 'sound' | 'cli' }) {
-  const { pushToast, appendLog } = useApp();
+  const { state, pushToast, appendLog } = useApp();
+  const cliName = state?.brand?.cliName || 'tomo';
+  const brandTag = cliName.toUpperCase();
   const {
     skinsState,
     hooksState,
@@ -173,7 +177,7 @@ export function StatuslineSoundPanel({ mode = 'all' }: { mode?: 'all' | 'sound' 
 
   const slEnabled = Boolean(statuslineHook?.enabled);
   const notifyEnabled = Boolean(hooksState?.notify?.enabled);
-  const cliCommand = statuslineHook?.command || 'ohlao statusline';
+  const cliCommand = statuslineHook?.command || `${cliName} statusline`;
 
   const hudThemeClass = hudTheme === 'obsidian' ? '' : ` hud-${hudTheme}`;
   const activeThemeMeta = useMemo(
@@ -464,7 +468,7 @@ export function StatuslineSoundPanel({ mode = 'all' }: { mode?: 'all' | 'sound' 
             <div>Edited 3 files · Prompt Cache Warm · Tests Passed</div>
           </div>
           <div className="diy-term-bar" data-testid="hud-statusline-preview">
-            {renderHudPreviewBar(statuslineHook?.preview, activeModules, activeStyle)}
+            {renderHudPreviewBar(statuslineHook?.preview, activeModules, activeStyle, brandTag)}
           </div>
         </div>
 
@@ -548,7 +552,7 @@ export function StatuslineSoundPanel({ mode = 'all' }: { mode?: 'all' | 'sound' 
 
         <div className={`diy-term-preview${hudThemeClass}`}>
           <div className="diy-term-bar">
-            {renderHudPreviewBar(undefined, activeModules, activeStyle)}
+            {renderHudPreviewBar(undefined, activeModules, activeStyle, brandTag)}
           </div>
         </div>
 

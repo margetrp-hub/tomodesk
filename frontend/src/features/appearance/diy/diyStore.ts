@@ -430,7 +430,7 @@ export const DEFAULT_DIY: SkinDIYConfig = {
   splashEnabled: true,
   splashPreset: 'minimal-fade',
   splashDurationMs: 1600,
-  splashTitle: 'OHLAO STUDIO',
+  splashTitle: '',
   splashHero: 'auto',
   splashRoster: ['hajimi', 'cmei', 'gmei', 'dafeiyu', 'doubao', 'kmei'],
   cliBannerEnabled: false,

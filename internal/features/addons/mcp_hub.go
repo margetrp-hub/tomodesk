@@ -1185,7 +1185,7 @@ func httpGetJSONWithTimeout(urlStr string) ([]byte, error) {
 		return nil, err
 	}
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", "OHLAO-Assistant/"+host.Version())
+	req.Header.Set("User-Agent", addonHTTPUserAgent())
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, err
@@ -1398,7 +1398,7 @@ func fetchWorkshopMCPItems(q string) ([]mcpDiscoverItem, error) {
 			Desc:       strings.TrimSpace(desc),
 			Version:    strings.TrimSpace(ver),
 			Source:     "workshop",
-			SourceName: "OHLAO 工坊",
+			SourceName: "创意工坊",
 			RepoURL:    strings.TrimSpace(repoURL),
 			Transport:  strings.ToLower(strings.TrimSpace(transport)),
 			Command:    strings.TrimSpace(cmd),
@@ -1450,9 +1450,9 @@ func HandleMCPDiscover(w http.ResponseWriter, r *http.Request) {
 	if src == "all" || src == "workshop" {
 		list, err := fetchWorkshopMCPItems(q)
 		if err != nil {
-			sources = append(sources, discoverSourceStatus{ID: "workshop", Name: "OHLAO 创意工坊", OK: false, Error: textutil.SanitizeErrorSnippet(err.Error())})
+			sources = append(sources, discoverSourceStatus{ID: "workshop", Name: "创意工坊", OK: false, Error: textutil.SanitizeErrorSnippet(err.Error())})
 		} else {
-			sources = append(sources, discoverSourceStatus{ID: "workshop", Name: "OHLAO 创意工坊", OK: true, Count: len(list)})
+			sources = append(sources, discoverSourceStatus{ID: "workshop", Name: "创意工坊", OK: true, Count: len(list)})
 			items = append(items, list...)
 		}
 	}
@@ -1548,7 +1548,7 @@ func fetchWorkshopSkillItems() ([]skillDiscoverItem, error) {
 			Title:      textutil.FirstNonEmpty(strings.TrimSpace(title), cleanName),
 			Desc:       strings.TrimSpace(desc),
 			Source:     "workshop",
-			SourceName: "OHLAO 工坊",
+			SourceName: "创意工坊",
 			InstallURL: strings.TrimSpace(installURL),
 			RepoURL:    strings.TrimSpace(repoURL),
 		})
@@ -1586,9 +1586,9 @@ func HandleSkillsDiscover(w http.ResponseWriter, r *http.Request) {
 		if src == "all" || src == "workshop" {
 			list, err := fetchWorkshopSkillItems()
 			if err != nil {
-				sources = append(sources, discoverSourceStatus{ID: "workshop", Name: "OHLAO 创意工坊", OK: false, Error: textutil.SanitizeErrorSnippet(err.Error())})
+				sources = append(sources, discoverSourceStatus{ID: "workshop", Name: "创意工坊", OK: false, Error: textutil.SanitizeErrorSnippet(err.Error())})
 			} else {
-				sources = append(sources, discoverSourceStatus{ID: "workshop", Name: "OHLAO 创意工坊", OK: true, Count: len(list)})
+				sources = append(sources, discoverSourceStatus{ID: "workshop", Name: "创意工坊", OK: true, Count: len(list)})
 				rawItems = append(rawItems, list...)
 			}
 		}

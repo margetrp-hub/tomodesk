@@ -541,7 +541,7 @@ export function MemoryPage({ embeddedSection }: { embeddedSection?: 'rules' | 'r
       if (res && res.ok === false) throw new Error(res.error || res.errors?.join('；') || '同步规则失败');
       await loadRules();
       const count = res?.synced?.length ?? selectedTargetIds.length;
-      const msg = clearMode ? `已从 ${count} 个客户端移除 OHLAO 规则块` : `已无损同步全局规则至 ${count} 个客户端`;
+      const msg = clearMode ? `已从 ${count} 个客户端移除托管规则块` : `已无损同步全局规则至 ${count} 个客户端`;
       appendLog(msg, 'ok');
       pushToast({ text: msg, tone: 'ok' });
     } catch (e) {
@@ -948,7 +948,7 @@ export function MemoryPage({ embeddedSection }: { embeddedSection?: 'rules' | 'r
                           >
                             {inspectData?.exists ? fmtBytes(inspectData.sizeBytes) : '尚未创建'}
                           </UiBadge>
-                          {inspectData?.synced && <UiBadge variant="dot" tone="info">含 OHLAO 同步块</UiBadge>}
+                          {inspectData?.synced && <UiBadge variant="dot" tone="info">含同步规则块</UiBadge>}
                           {inspectData?.hasBackup && <UiBadge variant="quiet" mono tone="neutral">有 .bak-ohlao 备份</UiBadge>}
                         </div>
                         <span className="mem-row-sub mem-mono" title={inspectData?.path}>

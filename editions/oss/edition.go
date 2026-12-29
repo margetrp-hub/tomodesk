@@ -3,8 +3,8 @@ package oss
 import "github.com/margetrp-hub/tomodesk/pkg/edition"
 
 // Version can be overridden at build time via:
-// -ldflags "-X github.com/margetrp-hub/tomodesk/editions/oss.Version=1.6.0"
-var Version = "1.6.0"
+// -ldflags "-X github.com/margetrp-hub/tomodesk/editions/oss.Version=26.1229.1"
+var Version = "26.1229.1"
 
 // Edition returns the 100% vendor-neutral MIT open-source TomoDesk edition config.
 func Edition() edition.Config {
@@ -26,7 +26,7 @@ func Edition() edition.Config {
 		DefaultThemeUpdateURL:   "https://craft.nisoogo.cv/updates/theme/latest.json",
 		DefaultAppUpdateURL:     "https://tomo.nisoogo.cv/updates/latest.json",
 		DefaultHomeURL:          "https://tomo.nisoogo.cv",
-		DefaultRepoURL:          "https://github.com/margetrp-hub/tomodesk",
+		DefaultRepoURL:          "https://github.com/ohlao/tomodesk",
 		Sponsor: edition.SponsorConfig{
 			Enabled:  true,
 			Name:     "OHLAO API",

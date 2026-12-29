@@ -24,6 +24,20 @@ import (
 	"github.com/margetrp-hub/tomodesk/internal/core/textutil"
 )
 
+func addonHTTPUserAgent() string {
+	app := "TomoDesk"
+	ver := "dev"
+	if host != nil {
+		if host.AppName != nil && strings.TrimSpace(host.AppName()) != "" {
+			app = strings.TrimSpace(host.AppName())
+		}
+		if host.Version != nil && strings.TrimSpace(host.Version()) != "" {
+			ver = strings.TrimSpace(host.Version())
+		}
+	}
+	return app + "/" + ver
+}
+
 type AddonState struct {
 	ID             string   `json:"id"`
 	Name           string   `json:"name"`
@@ -1192,7 +1206,7 @@ func installCustomSkillFromGitHub(rawURL string) (customSkillInfo, error) {
 		if rerr != nil {
 			continue
 		}
-		req.Header.Set("User-Agent", "OHLAO-Assistant/"+host.Version())
+		req.Header.Set("User-Agent", addonHTTPUserAgent())
 		resp, derr := client.Do(req)
 		if derr != nil {
 			continue

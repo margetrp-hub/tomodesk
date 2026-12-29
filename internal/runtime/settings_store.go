@@ -662,9 +662,14 @@ type assistantUpdateManifest = selfupdate.Manifest
 var selfUpdateMgr = selfupdate.NewManager(selfupdate.Config{
 	CurrentVersion: func() string { return version },
 	UpdateURL:      func() string { return defaultAssistantUpdateURL },
+	HomeURL:        func() string { return defaultHomeURL },
+	CLIBinaryName:  func() string { return cliBinaryName },
 	EmitLog:        emit,
 	EmitDone:       emitDone,
 	BeforeRelaunch: func() {
+		if localProxySvc != nil {
+			_ = localProxySvc.Stop()
+		}
 		stopInsightsWorker()
 		stopGlobalHotkey()
 		stopSystemTray()

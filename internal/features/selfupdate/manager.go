@@ -41,6 +41,8 @@ type Manifest struct {
 type Config struct {
 	CurrentVersion func() string
 	UpdateURL      func() string
+	HomeURL        func() string
+	CLIBinaryName  func() string
 	EmitLog        func(text, kind string)
 	EmitDone       func()
 	BeforeRelaunch func()
@@ -236,7 +238,23 @@ func (m *Manager) StageUpgrade(man *Manifest) (newVer string, exePath string, cl
 	asset, ok := man.Assets[platKey]
 	if !ok || strings.TrimSpace(asset.URL) == "" || len(strings.TrimSpace(asset.SHA256)) != 64 {
 		if isWinCLI {
-			return newVer, exePath, false, false, fmt.Errorf("当前运行的是命令行版 ohlao.exe，请在 PowerShell 执行 irm https://craft.ohlaoai.com/install.ps1 | iex 升级 CLI")
+			cliBin := "tomo.exe"
+			if m.cfg.CLIBinaryName != nil && strings.TrimSpace(m.cfg.CLIBinaryName()) != "" {
+				cliBin = strings.TrimSpace(m.cfg.CLIBinaryName()) + ".exe"
+			}
+			origin := ""
+			if m.cfg.HomeURL != nil {
+				origin = strings.TrimRight(strings.TrimSpace(m.cfg.HomeURL()), "/")
+			}
+			if origin == "" {
+				if u, uerr := neturl.Parse(m.updateURL()); uerr == nil && u.Scheme != "" && u.Host != "" {
+					origin = u.Scheme + "://" + u.Host
+				}
+			}
+			if origin != "" {
+				return newVer, exePath, false, false, fmt.Errorf("当前运行的是命令行版 %s，请在 PowerShell 执行 irm %s/install.ps1 | iex 升级 CLI", cliBin, origin)
+			}
+			return newVer, exePath, false, false, fmt.Errorf("当前运行的是命令行版 %s，请重新运行安装脚本升级 CLI", cliBin)
 		}
 		return newVer, exePath, false, false, fmt.Errorf("当前平台暂无在线热更包")
 	}

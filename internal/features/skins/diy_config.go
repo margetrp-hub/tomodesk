@@ -221,7 +221,7 @@ func DefaultSkinDIYConfig() SkinDIYConfig {
 		SplashEnabled:     true,
 		SplashPreset:      "minimal-fade",
 		SplashDurationMs:  1600,
-		SplashTitle:       "OHLAO STUDIO",
+		SplashTitle:       skinBrandUpper() + " STUDIO",
 		SplashHero:        "auto",
 		SplashRoster:      append([]string(nil), skinAllowedSquadHeroIDs...),
 		CLIBannerEnabled:  false,
@@ -417,7 +417,7 @@ func clampSkinInt(v, minV, maxV, defV int) int {
 func sanitizeSkinSplashTitle(raw string) string {
 	s := strings.TrimSpace(raw)
 	if s == "" {
-		return "OHLAO STUDIO"
+		return skinBrandUpper() + " STUDIO"
 	}
 	var b strings.Builder
 	count := 0
@@ -433,7 +433,7 @@ func sanitizeSkinSplashTitle(raw string) string {
 	}
 	out := strings.TrimSpace(b.String())
 	if out == "" {
-		return "OHLAO STUDIO"
+		return skinBrandUpper() + " STUDIO"
 	}
 	return out
 }
@@ -1150,8 +1150,9 @@ func renderSkinStatuslinePreview(diy SkinDIYConfig) string {
 			break
 		}
 	}
+	brandTag := skinBrandUpper()
 	sample := map[string]string{
-		"brand":   "OHLAO",
+		"brand":   brandTag,
 		"group":   "主力组",
 		"cache":   "缓存 93%",
 		"balance": "余额 $48.50",
@@ -1167,7 +1168,7 @@ func renderSkinStatuslinePreview(diy SkinDIYConfig) string {
 		}
 	}
 	if len(parts) == 0 {
-		parts = []string{"OHLAO", "主力组", "缓存 93%"}
+		parts = []string{brandTag, "主力组", "缓存 93%"}
 	}
 	switch diy.StatuslineStyle {
 	case "powerline":

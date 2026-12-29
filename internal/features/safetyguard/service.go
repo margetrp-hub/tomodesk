@@ -345,11 +345,16 @@ func HasMarker(path string) bool {
 
 // MergeMarker inserts, updates, or removes the managed Safety Guard markdown block while preserving user rules.
 func MergeMarker(existing string, enable bool) string {
+	return MergeMarkerWithBrand(existing, enable, "TomoDesk", "tomo")
+}
+
+// MergeMarkerWithBrand renders the Safety Guard block using the active edition brand and CLI binary name.
+func MergeMarkerWithBrand(existing string, enable bool, brandName, cliName string) string {
 	norm := strings.ReplaceAll(existing, "\r\n", "\n")
-	if s := strings.Index(norm, MarkerStart); s >= 0 {
-		if eRel := strings.Index(norm[s:], MarkerEnd); eRel >= 0 {
-			e := s + eRel + len(MarkerEnd)
-			before := strings.TrimRight(norm[:s], "\n")
+	if idx := strings.Index(norm, MarkerStart); idx >= 0 {
+		if eRel := strings.Index(norm[idx:], MarkerEnd); eRel >= 0 {
+			e := idx + eRel + len(MarkerEnd)
+			before := strings.TrimRight(norm[:idx], "\n")
 			after := strings.TrimLeft(norm[e:], "\n")
 			if before == "" {
 				norm = after
@@ -363,14 +368,20 @@ func MergeMarker(existing string, enable bool) string {
 	if !enable {
 		return norm
 	}
+	if strings.TrimSpace(brandName) == "" {
+		brandName = "TomoDesk"
+	}
+	if strings.TrimSpace(cliName) == "" {
+		cliName = "tomo"
+	}
 	block := strings.Join([]string{
 		MarkerStart,
-		"## OHLAO 防误删安全护栏（Safety Net）",
+		"## " + brandName + " 防误删安全护栏（Safety Net）",
 		"在执行任何删除、覆盖远端历史、重置工作树、删库或磁盘级操作前，必须遵守以下硬性禁令：",
 		"- 禁止执行 `rm -rf /`、`rm -rf ~`、`rm -rf *` 或递归强删根目录/家目录。",
 		"- 禁止未经用户明确逐条确认执行 `git push --force`、`git reset --hard`、`git clean -fdx`。",
 		"- 禁止执行 `DROP DATABASE` / `DROP TABLE` / `TRUNCATE TABLE` / 磁盘格式化命令。",
-		"- 如需校验高危命令，可先运行 `ohlao guard --check \"<command>\"`。",
+		"- 如需校验高危命令，可先运行 `" + cliName + " guard --check \"<command>\"`。",
 		MarkerEnd,
 	}, "\n") + "\n"
 	if strings.TrimSpace(norm) == "" {
@@ -384,7 +395,15 @@ func (s *Service) ApplyMarkdownGuard(filePath string, enable bool) error {
 	if fsutil.Exists(filePath) {
 		s.ensureBackup(filePath)
 	}
-	next := MergeMarker(fsutil.ReadFileString(filePath), enable)
+	brandName := s.appName()
+	if s.host != nil && s.host.WindowTitle != nil && strings.TrimSpace(s.host.WindowTitle()) != "" {
+		brandName = strings.TrimSpace(s.host.WindowTitle())
+	}
+	cliName := "tomo"
+	if s.host != nil && s.host.CLIBinaryName != nil && strings.TrimSpace(s.host.CLIBinaryName()) != "" {
+		cliName = strings.TrimSpace(s.host.CLIBinaryName())
+	}
+	next := MergeMarkerWithBrand(fsutil.ReadFileString(filePath), enable, brandName, cliName)
 	if !enable && strings.TrimSpace(next) == "" {
 		if fsutil.Exists(filePath) {
 			_ = os.Remove(filePath)

@@ -196,8 +196,8 @@ export function CommandPaletteModal() {
             {
               id: 'act-local-proxy',
               group: '快捷操作',
-              label: '工具箱 · 本地订阅代理池 (:8317)',
-              keywords: 'proxy local 8317 akproxy 代理 号池 反代',
+              label: `工具箱 · 本地订阅代理池 (:${state?.brand?.localProxyDefaultPort || 8317})`,
+              keywords: 'proxy local akproxy 代理 号池 反代',
               Icon: Network,
               run: () => {
                 close();
@@ -293,7 +293,7 @@ export function CommandPaletteModal() {
       {
         id: 'act-cloud-account',
         group: '快捷操作',
-        label: '打开 OHLAO 云端账号',
+        label: '打开云端账号',
         keywords: 'cloud account login 云端 账号 登录',
         Icon: Cloud,
         run: () => {

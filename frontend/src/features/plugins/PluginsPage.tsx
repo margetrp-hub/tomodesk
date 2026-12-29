@@ -1105,7 +1105,7 @@ export function PluginsPage() {
                       [
                         { id: 'presets', label: '精选内置' },
                         { id: 'official', label: 'MCP 官方注册表' },
-                        { id: 'workshop', label: 'OHLAO 创意工坊' },
+                        { id: 'workshop', label: '创意工坊' },
                       ] as const
                     ).map((src) => (
                       <button
@@ -1267,7 +1267,7 @@ export function PluginsPage() {
                     ) : mcpDiscoverItems.length === 0 ? (
                       <div className="plg-empty-box">
                         {mcpMarketSource === 'workshop'
-                          ? 'OHLAO 创意工坊暂未收录匹配条件的 MCP 作品，可切换至「MCP 官方注册表」查找'
+                          ? '创意工坊暂未收录匹配条件的 MCP 作品，可切换至「MCP 官方注册表」查找'
                           : '未找到匹配的 MCP 服务器，可更换关键词后重试'}
                       </div>
                     ) : (
@@ -1601,7 +1601,7 @@ export function PluginsPage() {
                     {(
                       [
                         { id: 'all', label: '全部源' },
-                        { id: 'workshop', label: 'OHLAO 创意工坊' },
+                        { id: 'workshop', label: '创意工坊' },
                         { id: 'anthropic', label: 'Anthropic 官方' },
                         { id: 'openai', label: 'OpenAI 官方' },
                       ] as const

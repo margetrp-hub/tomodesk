@@ -53,11 +53,12 @@ const PLAT_LABELS: Record<string, string> = {
 export function LocalProxyDrawer() {
   const { state, localProxyDrawerOpen, setLocalProxyDrawerOpen, pushToast } = useApp();
   const enabled = Boolean(state?.brand?.localProxyEnabled);
+  const defaultPort = state?.brand?.localProxyDefaultPort || 8317;
 
   const [status, setStatus] = useState<LocalProxyStatus | null>(null);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState<'none' | 'toggle' | 'save' | 'regen'>('none');
-  const [portDraft, setPortDraft] = useState<string>('8317');
+  const [portDraft, setPortDraft] = useState<string>(String(defaultPort));
   const [strategyDraft, setStrategyDraft] = useState<'smart-quota' | 'round-robin' | 'sticky'>('smart-quota');
   const [showKey, setShowKey] = useState(false);
   const [copiedField, setCopiedField] = useState('');
@@ -68,7 +69,7 @@ export function LocalProxyDrawer() {
     try {
       const res = await apiGet<LocalProxyStatus>('/api/local-proxy/status');
       setStatus(res);
-      setPortDraft(String(res.port || 8317));
+      setPortDraft(String(res.port || defaultPort));
       const st = res.strategy === 'round-robin' || res.strategy === 'sticky' ? res.strategy : 'smart-quota';
       setStrategyDraft(st);
     } catch {
@@ -154,7 +155,7 @@ export function LocalProxyDrawer() {
     }
   };
 
-  const endpoint = status?.endpoint || `http://127.0.0.1:${portDraft || '8317'}/v1`;
+  const endpoint = status?.endpoint || `http://127.0.0.1:${portDraft || String(defaultPort)}/v1`;
   const rawKey = status?.clientKey || '';
   const maskedKey = rawKey.length > 18 ? `${rawKey.slice(0, 14)}••••${rawKey.slice(-4)}` : rawKey;
   const pools = status?.pools ?? [];

@@ -43,7 +43,7 @@ const MASCOT_SIZES = [
 ];
 
 const SIM_EVENTS = [
-  { kind: 'task_done', label: '任务完成', title: '任务已完成', message: '来自 OHLAO 助手的测试事件' },
+  { kind: 'task_done', label: '任务完成', title: '任务已完成', message: '来自桌面助手的测试事件' },
   { kind: 'cache_drop', label: '缓存掉线', title: '缓存命中偏低', message: '检测到单轮缓存命中率回落' },
   { kind: 'low_balance', label: '余额预警', title: '额度偏低提醒', message: '主力 KEY 余额进入关注阈值' },
   { kind: 'tier_fast', label: '高优档位', title: '极速通道就绪', message: '已切换至低延迟节点' },

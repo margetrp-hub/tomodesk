@@ -24,7 +24,8 @@ const CLI_BANNER_OPTIONS = [
 ];
 
 export function SplashPanel() {
-  const { pushToast, appendLog } = useApp();
+  const { state, pushToast, appendLog } = useApp();
+  const defaultSplashTitle = `${(state?.brand?.cliName || 'tomo').toUpperCase()} STUDIO`;
   const {
     skinsState,
     diy,
@@ -367,7 +368,7 @@ export function SplashPanel() {
                   className="diy-input"
                   maxLength={36}
                   value={diy.splashTitle || ''}
-                  placeholder="OHLAO STUDIO"
+                  placeholder={defaultSplashTitle}
                   onChange={(e) => patchDiyDraft({ splashTitle: e.target.value })}
                 />
               </div>
@@ -579,11 +580,11 @@ export function SplashPanel() {
             )
           ) : (
             <div style={{ fontSize: 28, fontWeight: 600, letterSpacing: '0.08em' }}>
-              {diy.splashTitle || 'OHLAO STUDIO'}
+              {diy.splashTitle || defaultSplashTitle}
             </div>
           )}
           <div style={{ fontSize: 13, color: 'var(--ui-muted)' }}>
-            {diy.splashTitle || 'OHLAO STUDIO'} · {((diy.splashDurationMs ?? 1600) / 1000).toFixed(1)}s · 点击任意处关闭预览
+            {diy.splashTitle || defaultSplashTitle} · {((diy.splashDurationMs ?? 1600) / 1000).toFixed(1)}s · 点击任意处关闭预览
           </div>
         </div>
       )}

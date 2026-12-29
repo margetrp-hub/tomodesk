@@ -344,7 +344,7 @@ func runPetOverlayWebview(addr, tok string) {
 			AutoFocus: false,
 			DataPath:  filepath.Join(host.AppDataDir(), host.AppName(), "wv2-pet"),
 			WindowOptions: webview2.WindowOptions{
-				Title:  "OHLAO 桌面桌宠",
+				Title:  petWindowTitle(),
 				Width:  petOverlayWinW,
 				Height: petOverlayWinH,
 				IconId: 1,

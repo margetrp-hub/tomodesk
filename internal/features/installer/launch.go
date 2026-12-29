@@ -254,7 +254,7 @@ func HandleBootstrapHelloTest(w http.ResponseWriter, r *http.Request) {
 		writeBootstrapJSON(w, http.StatusOK, map[string]any{
 			"ok":       false,
 			"endpoint": ep,
-			"error":    "尚未配置 OHLAO 密钥，请先登录或粘贴 API 密钥",
+			"error":    "尚未配置 API 密钥，请先登录或粘贴 API 密钥",
 		})
 		return
 	}
@@ -352,7 +352,7 @@ func tryOpenAIHelloGreeting(ctx context.Context, client *http.Client, ep, key, m
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+key)
-	req.Header.Set("User-Agent", "OHLAO-Assistant/2.4")
+	req.Header.Set("User-Agent", installerUserAgent())
 
 	resp, err := client.Do(req)
 	if err != nil {
@@ -402,7 +402,7 @@ func tryAnthropicHelloGreeting(ctx context.Context, client *http.Client, ep, key
 	req.Header.Set("x-api-key", key)
 	req.Header.Set("Authorization", "Bearer "+key)
 	req.Header.Set("anthropic-version", "2023-06-01")
-	req.Header.Set("User-Agent", "OHLAO-Assistant/2.4")
+	req.Header.Set("User-Agent", installerUserAgent())
 
 	resp, err := client.Do(req)
 	if err != nil {

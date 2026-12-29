@@ -151,8 +151,8 @@ export function TitleBar() {
   };
 
   const epHost = cleanHost(state?.endpoint);
-  const appVer = state?.version || '3.6.0';
-  const brandName = state?.brand?.displayName || state?.brand?.appName || 'TomoDesk · 伴桌';
+  const appVer = state?.version || '';
+  const brandName = state?.brand?.displayName || state?.brand?.appName || 'TomoDesk';
   const hasNewVer = Boolean(updateInfo?.updateAvailable || updateInfo?.hasUpdate);
 
   useEffect(() => {
@@ -192,7 +192,7 @@ export function TitleBar() {
               title={`当前版本 v${appVer}${epHost ? ` · 节点 ${epHost}` : ''}${state?.pinnedEndpoint ? '（已锁定）' : ''}`}
             >
               <span className={`ohlao-dot ${epHost ? 'ok' : 'warn'}`} />
-              <span>{hasNewVer && updateInfo?.latestVersion ? `v${appVer} / v${updateInfo.latestVersion}` : `v${appVer}`}</span>
+              <span>{hasNewVer && updateInfo?.latestVersion ? `v${appVer} / v${updateInfo.latestVersion}` : appVer ? `v${appVer}` : ''}</span>
             </span>
           </div>
         </div>

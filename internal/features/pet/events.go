@@ -203,6 +203,20 @@ func resolveBannerRGBPair(packID, accentOverride string) ([3]int, [3]int) {
 	return pair[0], pair[1]
 }
 
+func petBrandUpper() string {
+	if host != nil && host.CLIBinaryName != nil && strings.TrimSpace(host.CLIBinaryName()) != "" {
+		return strings.ToUpper(strings.TrimSpace(host.CLIBinaryName()))
+	}
+	return "TOMO"
+}
+
+func petWindowTitle() string {
+	if host != nil && host.WindowTitle != nil && strings.TrimSpace(host.WindowTitle()) != "" {
+		return strings.TrimSpace(host.WindowTitle()) + " 桌面桌宠"
+	}
+	return "TomoDesk 桌面桌宠"
+}
+
 // formatOHLAOBanner 根据 CliBannerStyle / SplashHero / PackID 生成终端欢迎徽章；非 TTY 或 NO_COLOR 自动降级为纯 ASCII。
 func FormatOHLAOBanner(prefs LocalBannerSoundDIYPrefs, useColor bool) string {
 	style := normalizeBannerStyle(prefs.CLIBannerStyle, prefs.SplashPreset)
@@ -230,14 +244,15 @@ func FormatOHLAOBanner(prefs LocalBannerSoundDIYPrefs, useColor bool) string {
 		return "\x1b[90m" + s + "\x1b[0m"
 	}
 
-	title := memory.CleanSingleLineSegment(textutil.FirstNonEmpty(prefs.SplashTitle, "OHLAO STUDIO"))
+	brandTag := petBrandUpper()
+	title := memory.CleanSingleLineSegment(textutil.FirstNonEmpty(prefs.SplashTitle, brandTag+" STUDIO"))
 	packLabel := memory.CleanSingleLineSegment(textutil.FirstNonEmpty(prefs.PackID, "default"))
 	_, heroName, heroBadge := resolveBannerHeroDisplay(prefs.SplashHero)
 
 	switch style {
 	case "minimal":
 		return fmt.Sprintf("%s %s %s\n",
-			wrap1("[OHLAO v"+host.Version()+"]"),
+			wrap1("["+brandTag+" v"+host.Version()+"]"),
 			wrap2(title),
 			wrapDim("theme="+packLabel),
 		)
@@ -266,7 +281,7 @@ func FormatOHLAOBanner(prefs LocalBannerSoundDIYPrefs, useColor bool) string {
 		if !useColor {
 			return strings.Join([]string{
 				"============================================================",
-				fmt.Sprintf("  // OHLAO CYBER MATRIX :: v%s :: %s", host.Version(), title),
+				fmt.Sprintf("  // %s CYBER MATRIX :: v%s :: %s", brandTag, host.Version(), title),
 				fmt.Sprintf("  >> PACK=%s | ARCH=%s/%s | READY", packLabel, runtime.GOOS, runtime.GOARCH),
 				"============================================================",
 				"",
@@ -274,7 +289,7 @@ func FormatOHLAOBanner(prefs LocalBannerSoundDIYPrefs, useColor bool) string {
 		}
 		return strings.Join([]string{
 			wrapDim("┌──────────────────────────────────────────────────────────┐"),
-			wrapDim("│ ") + wrap1(":: OHLAO // CYBER TERMINAL MATRIX") + wrapDim("        v"+host.Version()+" ") + wrapDim("│"),
+			wrapDim("│ ") + wrap1(":: "+brandTag+" // CYBER TERMINAL MATRIX") + wrapDim("        v"+host.Version()+" ") + wrapDim("│"),
 			wrapDim("│ ") + wrap2(fmt.Sprintf(">> %s  [pack:%s]  [%s/%s]", title, packLabel, runtime.GOOS, runtime.GOARCH)) + wrapDim(" │"),
 			wrapDim("└──────────────────────────────────────────────────────────┘"),
 			"",

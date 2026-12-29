@@ -369,10 +369,11 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
     const latest = updateInfo?.latestVersion;
     if ((updateInfo?.updateAvailable || updateInfo?.hasUpdate) && latest && alertedUpdateRef.current !== latest) {
       alertedUpdateRef.current = latest;
+      const appTitle = state?.brand?.displayName || state?.brand?.appName || 'TomoDesk';
       triggerMood(
         'cheer',
         `${activePersona.name} · 发现新版`,
-        `OHLAO 助手 v${latest} 已发布，点右上角「升级」即可一键同步更新~`,
+        `${appTitle} v${latest} 已发布，点右上角「升级」即可一键同步更新~`,
         8000,
       );
     }

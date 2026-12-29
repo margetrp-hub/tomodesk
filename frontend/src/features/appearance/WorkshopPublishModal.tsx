@@ -377,7 +377,7 @@ export function WorkshopPublishModal() {
                 className="diy-input"
                 maxLength={28}
                 value={author}
-                placeholder="默认 OHLAO 社区创作者"
+                placeholder="默认社区创作者"
                 onChange={(e) => setAuthor(e.target.value)}
               />
             </div>

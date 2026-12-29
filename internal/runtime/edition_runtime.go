@@ -17,7 +17,7 @@ import (
 
 var (
 	editionID                 = "oss"
-	defaultVersion            = "1.2.0"
+	defaultVersion            = "0.0.0-dev"
 	appName                   = "TomoDesk"
 	windowTitle               = "TomoDesk"
 	displayBrandName          = "TomoDesk · 伴桌"
@@ -33,7 +33,7 @@ var (
 	defaultThemeUpdateURL     = "https://craft.nisoogo.cv/updates/theme/latest.json"
 	defaultAssistantUpdateURL = "https://tomo.nisoogo.cv/updates/latest.json"
 	defaultHomeURL            = "https://tomo.nisoogo.cv"
-	defaultRepoURL            = "https://github.com/margetrp-hub/tomodesk"
+	defaultRepoURL            = "https://github.com/ohlao/tomodesk"
 	editionSponsorEnabled     = true
 	editionSponsorName        = "OHLAO API"
 	editionSponsorURL         = "https://ohlaoai.com"

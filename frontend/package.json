@@ -1,6 +1,6 @@
 {
   "name": "tomodesk-ui",
-  "version": "1.6.0",
+  "version": "26.1229.1",
   "private": true,
   "type": "module",
   "scripts": {
@@ -10,11 +10,11 @@
     "check:layers": "node scripts/check-layers.mjs"
   },
   "dependencies": {
-    "@ai-design-system/effects": "file:./vendor/ai-design-system-effects-1.45.1.tgz",
-    "@ai-design-system/react": "file:./vendor/ai-design-system-react-1.45.1.tgz",
-    "@ai-design-system/stream": "file:./vendor/ai-design-system-stream-1.45.1.tgz",
-    "@ai-design-system/styles": "file:./vendor/ai-design-system-styles-1.45.1.tgz",
-    "@ai-design-system/tokens": "file:./vendor/ai-design-system-tokens-1.45.1.tgz",
+    "@ai-design-system/effects": "file:./vendor/ai-design-system-effects-1.45.4.tgz",
+    "@ai-design-system/react": "file:./vendor/ai-design-system-react-1.45.4.tgz",
+    "@ai-design-system/stream": "file:./vendor/ai-design-system-stream-1.45.4.tgz",
+    "@ai-design-system/styles": "file:./vendor/ai-design-system-styles-1.45.4.tgz",
+    "@ai-design-system/tokens": "file:./vendor/ai-design-system-tokens-1.45.4.tgz",
     "@radix-ui/react-slot": "1.2.4",
     "clsx": "^2.1.1",
     "lucide-react": "^0.564.0",
@@ -30,11 +30,11 @@
   },
   "pnpm": {
     "overrides": {
-      "@ai-design-system/effects": "file:./vendor/ai-design-system-effects-1.45.1.tgz",
-      "@ai-design-system/react": "file:./vendor/ai-design-system-react-1.45.1.tgz",
-      "@ai-design-system/stream": "file:./vendor/ai-design-system-stream-1.45.1.tgz",
-      "@ai-design-system/styles": "file:./vendor/ai-design-system-styles-1.45.1.tgz",
-      "@ai-design-system/tokens": "file:./vendor/ai-design-system-tokens-1.45.1.tgz"
+      "@ai-design-system/effects": "file:./vendor/ai-design-system-effects-1.45.4.tgz",
+      "@ai-design-system/react": "file:./vendor/ai-design-system-react-1.45.4.tgz",
+      "@ai-design-system/stream": "file:./vendor/ai-design-system-stream-1.45.4.tgz",
+      "@ai-design-system/styles": "file:./vendor/ai-design-system-styles-1.45.4.tgz",
+      "@ai-design-system/tokens": "file:./vendor/ai-design-system-tokens-1.45.4.tgz"
     }
   }
 }

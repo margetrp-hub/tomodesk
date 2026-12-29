@@ -356,7 +356,7 @@ export function CcsKeyModal() {
                 className={`cm-pill-btn${preset === 'official' ? ' active' : ''}`}
                 onClick={() => setPreset('official')}
               >
-                OHLAO 官方（默认内置）
+                {state?.brand?.displayName || state?.brand?.appName || '官方'}（默认内置）
               </button>
               {customSites.map((u) => (
                 <button
@@ -411,7 +411,7 @@ export function CcsKeyModal() {
               className="cm-input"
               value={label}
               onChange={(e) => setLabel(e.target.value)}
-              placeholder="如 OHLAO 主力 / 团队编程组"
+              placeholder="如 主力分组 / 团队编程组"
               autoComplete="off"
               spellCheck={false}
             />

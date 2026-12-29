@@ -110,8 +110,9 @@ export function AgThemePanel() {
   const handleApplyTemplate = async () => {
     setBusyApply(true);
     try {
+      const brandShort = (state?.brand?.cliName || 'tomo').toUpperCase();
       const res = await apiPost<{ ok?: boolean; applied?: string[]; error?: string }>('/api/skins/template/apply', {
-        name: diy.templateName || activePack?.name || 'OHLAO 主题',
+        name: diy.templateName || activePack?.name || `${brandShort} 主题`,
         packId: activePack?.id || 'muse',
         mode: effMode,
         chatColumnStyle: styleId,
@@ -131,7 +132,7 @@ export function AgThemePanel() {
       await refreshSkins();
       appendLog('已将自定义侧栏装饰与壁纸写入 Antigravity 预设', 'ok');
       pushToast({
-        text: `已写入 Antigravity 预设「OHLAO Craft · ${activePack?.name || '自定义'}」，在「设置 → 外观 → 预设」选用即可`,
+        text: `已写入 Antigravity 预设「${brandShort} Craft · ${activePack?.name || '自定义'}」，在「设置 → 外观 → 预设」选用即可`,
         tone: 'ok',
         durationMs: 5200,
       });

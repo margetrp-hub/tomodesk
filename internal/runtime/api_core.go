@@ -659,7 +659,7 @@ func apiSitesCustom(w http.ResponseWriter, r *http.Request) {
 				"ok":           true,
 				"url":          norm,
 				"official":     true,
-				"message":      "OHLAO 官方供应商已为内置默认站点",
+				"message":      "官方供应商已为内置默认站点",
 				"customSites":  customSitesCopyFromSettings(c),
 				"allowedSites": allowedAccountSitesCopy(),
 				"endpoints":    c.Endpoints,
@@ -717,7 +717,7 @@ func apiSitesCustom(w http.ResponseWriter, r *http.Request) {
 			c := cloneSettingsLocked()
 			setMu.Unlock()
 			saveSettings()
-			emit("已切回 OHLAO 官方默认供应商: "+norm, "ok")
+			emit("已切回官方默认供应商: "+norm, "ok")
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"ok":           true,
 				"url":          norm,
@@ -762,7 +762,7 @@ func apiSitesCustom(w http.ResponseWriter, r *http.Request) {
 		}
 		if editionLockOfficialSite && isOfficialOhlaoNodeURL(norm) {
 			w.WriteHeader(http.StatusBadRequest)
-			_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "OHLAO 官方供应商为内置默认站点，不可删除"})
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "官方供应商为内置默认站点，不可删除"})
 			return
 		}
 		setMu.Lock()

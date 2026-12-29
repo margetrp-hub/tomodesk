@@ -173,7 +173,7 @@ export function CloudAccountModal() {
       }
       setPassword('');
       setToken('');
-      pushToast({ text: 'OHLAO 云端账号登录成功', tone: 'ok' });
+      pushToast({ text: '云端账号登录成功', tone: 'ok' });
       await loadAccountBundle();
       await refreshState();
     } catch (err) {
@@ -347,7 +347,7 @@ export function CloudAccountModal() {
       className="ohlao-modal-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label="OHLAO 云端账号"
+      aria-label="云端账号"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) closeCloudAccountModal();
       }}
@@ -356,7 +356,7 @@ export function CloudAccountModal() {
         <div className="ohlao-modal-head">
           <div className="ohlao-modal-title" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
             <Cloud size={16} strokeWidth={1.9} />
-            <span>OHLAO 云端账号</span>
+            <span>云端账号</span>
           </div>
           <button type="button" className="ohlao-icon-btn" aria-label="关闭" onClick={closeCloudAccountModal}>
             <X size={15} />

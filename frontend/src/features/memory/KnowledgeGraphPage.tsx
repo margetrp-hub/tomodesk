@@ -1513,7 +1513,7 @@ export function KnowledgeGraphPage() {
                     <input
                       type="text"
                       className="kg-pop-input"
-                      placeholder="节点名称（如：OHLAO 架构）"
+                      placeholder="节点名称（如：系统架构）"
                       value={entName}
                       onChange={(e) => setEntName(e.target.value)}
                     />

@@ -199,13 +199,48 @@ func isReservedAGThemeLabel(label, mode string) bool {
 	return agThemeReservedDark[low]
 }
 
+func skinBrandTitle() string {
+	if host != nil && host.WindowTitle != nil && strings.TrimSpace(host.WindowTitle()) != "" {
+		return strings.TrimSpace(host.WindowTitle())
+	}
+	return "TomoDesk"
+}
+
+func skinBrandUpper() string {
+	if host != nil && host.CLIBinaryName != nil && strings.TrimSpace(host.CLIBinaryName()) != "" {
+		return strings.ToUpper(strings.TrimSpace(host.CLIBinaryName()))
+	}
+	return "TOMO"
+}
+
+func skinUserAgent() string {
+	app := "TomoDesk"
+	ver := "dev"
+	if host != nil {
+		if host.AppName != nil && strings.TrimSpace(host.AppName()) != "" {
+			app = strings.TrimSpace(host.AppName())
+		}
+		if host.Version != nil && strings.TrimSpace(host.Version()) != "" {
+			ver = strings.TrimSpace(host.Version())
+		}
+	}
+	return app + "/" + ver
+}
+
+func skinWorkshopOrigin() string {
+	if host != nil && host.ActiveWorkshopOrigin != nil && strings.TrimSpace(host.ActiveWorkshopOrigin()) != "" {
+		return strings.TrimSpace(host.ActiveWorkshopOrigin())
+	}
+	return ""
+}
+
 func ensureNonReservedAGThemeLabel(label, mode string) string {
 	trimmed := strings.TrimSpace(label)
 	if trimmed == "" {
-		return "OHLAO Craft Theme"
+		return skinBrandUpper() + " Craft Theme"
 	}
 	if isReservedAGThemeLabel(trimmed, mode) {
-		return trimmed + " (OHLAO)"
+		return trimmed + " (" + skinBrandUpper() + ")"
 	}
 	return trimmed
 }
@@ -1156,7 +1191,7 @@ func BuildSkinApplyReceipt(applied, skipped []string, agPresetLabel string, agDi
 	out := make([]skinReceiptItem, 0, len(applied)+len(skipped)+2)
 	out = append(out, skinReceiptItem{
 		ID:     "ohlao-assistant",
-		Name:   "OHLAO 助手",
+		Name:   skinBrandTitle(),
 		Status: "instant",
 		Detail: "助手配色/壁纸已实时生效",
 	})
@@ -1731,7 +1766,7 @@ func fetchAntigravityThemesCommunityRemote() ([]AgThemeCommunityItemDTO, string,
 		if err != nil {
 			continue
 		}
-		req.Header.Set("User-Agent", "OHLAO-Assistant/"+host.Version())
+		req.Header.Set("User-Agent", skinUserAgent())
 		resp, err := cli.Do(req)
 		if err != nil {
 			continue
@@ -2613,9 +2648,11 @@ func buildExportAGThemeArchiveBytes(packID string) ([]byte, string, error) {
 		}
 	}
 
+	brandUpper := skinBrandUpper()
+	brandTitle := skinBrandTitle()
 	lightTheme := map[string]any{
 		"id":         slug + "-light",
-		"label":      ensureNonReservedAGThemeLabel("OHLAO · "+lightPack.Name, "light"),
+		"label":      ensureNonReservedAGThemeLabel(brandUpper+" · "+lightPack.Name, "light"),
 		"mode":       "light",
 		"seeds":      buildAntigravityThemeSeeds(lightPack),
 		"syntax":     buildAntigravityPrismSyntax(lightPack),
@@ -2623,14 +2660,14 @@ func buildExportAGThemeArchiveBytes(packID string) ([]byte, string, error) {
 	}
 	darkTheme := map[string]any{
 		"id":         slug + "-dark",
-		"label":      ensureNonReservedAGThemeLabel("OHLAO · "+darkPack.Name, "dark"),
+		"label":      ensureNonReservedAGThemeLabel(brandUpper+" · "+darkPack.Name, "dark"),
 		"mode":       "dark",
 		"seeds":      buildAntigravityThemeSeeds(darkPack),
 		"syntax":     buildAntigravityPrismSyntax(darkPack),
 		"wallpapers": darkWallpapers,
 	}
 
-	displayName := "OHLAO · " + primaryPack.Name
+	displayName := brandUpper + " · " + primaryPack.Name
 	if strings.TrimSpace(diy.TemplateName) != "" {
 		displayName = strings.TrimSpace(diy.TemplateName)
 	}
@@ -2638,27 +2675,27 @@ func buildExportAGThemeArchiveBytes(packID string) ([]byte, string, error) {
 		"name":        slug,
 		"displayName": displayName,
 		"version":     host.Version(),
-		"description": FirstNonEmptyStr(primaryPack.Desc, "Exported from OHLAO Assistant Craft Studio"),
+		"description": FirstNonEmptyStr(primaryPack.Desc, "Exported from "+brandTitle+" Craft Studio"),
 		"author": map[string]string{
-			"name": "OHLAO Craft",
-			"url":  "https://craft.ohlaoai.com",
+			"name": brandUpper + " Craft",
+			"url":  skinWorkshopOrigin(),
 		},
-		"tags": []string{"dual", "light", "dark", "ohlao", "animated", colStyle},
+		"tags": []string{"dual", "light", "dark", strings.ToLower(brandUpper), "animated", colStyle},
 		"i18n": map[string]any{
 			"zh-CN": map[string]any{
 				"displayName": displayName,
-				"description": FirstNonEmptyStr(primaryPack.Desc, "由 OHLAO 助手外观工坊导出的日夜双模式主题包。"),
+				"description": FirstNonEmptyStr(primaryPack.Desc, "由 "+brandTitle+" 外观工坊导出的日夜双模式主题包。"),
 				"labels": map[string]string{
-					"light": ensureNonReservedAGThemeLabel("OHLAO · "+lightPack.Name, "light"),
-					"dark":  ensureNonReservedAGThemeLabel("OHLAO · "+darkPack.Name, "dark"),
+					"light": ensureNonReservedAGThemeLabel(brandUpper+" · "+lightPack.Name, "light"),
+					"dark":  ensureNonReservedAGThemeLabel(brandUpper+" · "+darkPack.Name, "dark"),
 				},
 			},
 			"en": map[string]any{
-				"displayName": "OHLAO " + primaryPack.ID,
-				"description": "Dual light/dark Antigravity theme exported by OHLAO Assistant.",
+				"displayName": brandUpper + " " + primaryPack.ID,
+				"description": "Dual light/dark Antigravity theme exported by " + brandTitle + ".",
 				"labels": map[string]string{
-					"light": "OHLAO " + lightPack.ID,
-					"dark":  "OHLAO " + darkPack.ID,
+					"light": brandUpper + " " + lightPack.ID,
+					"dark":  brandUpper + " " + darkPack.ID,
 				},
 			},
 		},
@@ -3041,7 +3078,7 @@ func HandleSkinsAGThemeInstallRemote(w http.ResponseWriter, r *http.Request) {
 			lastErr = err
 			continue
 		}
-		req.Header.Set("User-Agent", "OHLAO-Assistant/"+host.Version())
+		req.Header.Set("User-Agent", skinUserAgent())
 		resp, err := cli.Do(req)
 		if err != nil {
 			lastErr = err

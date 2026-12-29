@@ -1282,7 +1282,7 @@ export function InsightsPage() {
           <button
             type="button"
             className="ins-billing-pill"
-            title="OHLAO 账户余额"
+            title="云端账户余额"
             onClick={() => openCloudAccountModal('cloud')}
           >
             <Wallet size={13} style={{ color: 'var(--ui-muted)' }} />

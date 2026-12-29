@@ -646,7 +646,7 @@ func fetchBootstrapSmallBytes(ctx context.Context, rawURL string, timeout time.D
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", "OHLAO-Assistant/2.4")
+	req.Header.Set("User-Agent", installerUserAgent())
 	resp, err := newBootstrapHTTPClient(timeout).Do(req)
 	if err != nil {
 		return nil, err
@@ -656,6 +656,20 @@ func fetchBootstrapSmallBytes(ctx context.Context, rawURL string, timeout time.D
 		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
 	return io.ReadAll(io.LimitReader(resp.Body, maxBootstrapMetaBytes))
+}
+
+func installerUserAgent() string {
+	app := "TomoDesk"
+	ver := "dev"
+	if host != nil {
+		if host.AppName != nil && strings.TrimSpace(host.AppName()) != "" {
+			app = strings.TrimSpace(host.AppName())
+		}
+		if host.Version != nil && strings.TrimSpace(host.Version()) != "" {
+			ver = strings.TrimSpace(host.Version())
+		}
+	}
+	return app + "/" + ver
 }
 
 // downloadVerifiedArchiveToTemp 强制核验 64 位十六进制 SHA-256（缺失或格式非法立即拒绝）
@@ -671,7 +685,7 @@ func downloadVerifiedArchiveToTemp(ctx context.Context, rawURL, expectedSHA256 s
 	if err != nil {
 		return "", err
 	}
-	req.Header.Set("User-Agent", "OHLAO-Assistant/2.4")
+	req.Header.Set("User-Agent", installerUserAgent())
 	client := newBootstrapHTTPClient(15 * time.Minute)
 	resp, err := client.Do(req)
 	if err != nil {

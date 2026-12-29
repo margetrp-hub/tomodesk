@@ -555,7 +555,7 @@ func buildMobileConnectGuide() bootstrapMobileConnectGuide {
 		Steps: []string{
 			"1. 在手机端打开客户端「设置 -> 模型服务 / 自定义接口」",
 			"2. 接口类型选择 OpenAI 兼容，API 地址填写上方 Base URL（以 /v1 结尾）",
-			"3. 填入您个人的 OHLAO API 密钥并从模型列表拉取可用模型即可使用",
+			"3. 填入您个人的 API 密钥并从模型列表拉取可用模型即可使用",
 		},
 	}
 }
@@ -710,10 +710,10 @@ func enqueueCustomBootstrapJob(
 		cfgNote := outcome.GuideNote
 		if err == nil && autoCfg && !isPrereqTask && !isMobileTask && !outcome.GuidedOnly {
 			if strings.TrimSpace(host.CurrentKey()) != "" {
-				updateFn(94, "安装完成，正在写入接口配置…", "同步 OHLAO 接口与密钥配置")
+				updateFn(94, "安装完成，正在写入接口配置…", "同步网关接口与密钥配置")
 				if cfgErr := AutoConfigureInstalledApp(appID); cfgErr == nil {
 					configured = true
-					cfgNote = "已写入 OHLAO 接口配置，打开即可使用"
+					cfgNote = "已写入网关接口配置，打开即可使用"
 				} else {
 					cfgNote = ScrubBootstrapSecret(cfgErr.Error(), "")
 				}
@@ -1525,7 +1525,7 @@ func AutoConfigureInstalledApp(appID string) error {
 	case "cursor":
 		return fmt.Errorf("Cursor 安装完成：可在 Cursor -> Settings -> Models 中填入接口地址与密钥，或安装 Roo Code 扩展")
 	case "vscode":
-		return fmt.Errorf("VS Code 安装完成：可继续安装 Roo Code / Cline 扩展以接入 OHLAO 接口")
+		return fmt.Errorf("VS Code 安装完成：可继续安装 Roo Code / Cline 扩展以接入自定义网关接口")
 	case "claude-desktop":
 		return fmt.Errorf("Claude 桌面版安装完成：登录或在设置中配置本地工具即可使用")
 	case "opencode-desktop":
