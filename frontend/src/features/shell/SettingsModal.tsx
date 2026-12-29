@@ -4,18 +4,24 @@ import {
   ArrowUpCircle,
   Cloud,
   Download,
+  FolderCog,
   FolderOpen,
   Globe,
   HardDrive,
+  HeartPulse,
   Keyboard,
   Link2,
   Lock,
+  Monitor,
   Palette,
   Pin,
   Plus,
   RefreshCw,
   RotateCcw,
+  Search,
+  Settings,
   ShieldCheck,
+  Smile,
   Sparkles,
   Trash2,
   Upload,
@@ -32,17 +38,138 @@ import {
   UiSwitch,
   withThemeTransition,
 } from '@ai-design-system/react/core';
+import { AI_SQUAD_PERSONAS, useSkinsStudio } from '@/features/appearance';
+import { PlatformLogo } from '@/shared/ui/PlatformLogo';
 import { apiGet, apiPost, cleanHost, openExternalUrl } from '@/lib/api';
 import { useApp } from '@/store/AppContext';
 import type {
   AccountState,
   CockpitOverview,
   CockpitSnapshot,
+  PlatformInfo,
 } from '@/shared/types';
 import { DoctorWizardPanel } from './DoctorWizardPanel';
 import '@/shared/styles/ModalsCommon.css';
 
-type SettingsSectionId = 'appearance' | 'providers' | 'maintenance';
+type SettingsSectionId =
+  | 'general'
+  | 'appearance'
+  | 'pet'
+  | 'client-skins'
+  | 'client-paths'
+  | 'providers'
+  | 'client-doctor'
+  | 'backup';
+
+type SettingsScope = 'assistant' | 'client' | 'backup';
+
+interface SettingsNavItem {
+  id: SettingsSectionId;
+  label: string;
+  scope: SettingsScope;
+  keywords: string;
+  Icon: React.ComponentType<{ size?: number; strokeWidth?: number }>;
+}
+
+interface SettingsNavGroup {
+  id: string;
+  label: string;
+  tag: string;
+  scope: SettingsScope;
+  items: SettingsNavItem[];
+}
+
+const SETTINGS_NAV_GROUPS: SettingsNavGroup[] = [
+  {
+    id: 'assistant',
+    label: '助手自身',
+    tag: '仅助手',
+    scope: 'assistant',
+    items: [
+      {
+        id: 'general',
+        label: '常规与启动',
+        scope: 'assistant',
+        keywords: '常规 启动 开机 自启 热键 快捷键 协议 快捷方式 版本 升级 更新 general hotkey autostart',
+        Icon: Settings,
+      },
+      {
+        id: 'appearance',
+        label: '助手界面外观',
+        scope: 'assistant',
+        keywords: '外观 主题 浅色 深色 暗色 字体 字号 密度 玻璃 极简 appearance theme font',
+        Icon: Palette,
+      },
+      {
+        id: 'pet',
+        label: '助手桌面桌宠',
+        scope: 'assistant',
+        keywords: '桌宠 看板娘 哈吉米 AI天团 悬浮 全屏 气泡 大小 3D pet mascot overlay',
+        Icon: Smile,
+      },
+    ],
+  },
+  {
+    id: 'client',
+    label: 'AI 客户端配置',
+    tag: '写入各端',
+    scope: 'client',
+    items: [
+      {
+        id: 'client-skins',
+        label: '客户端皮肤与像素宠',
+        scope: 'client',
+        keywords: '皮肤 端外观 agtheme 壁纸 开屏 提示音 像素宠 codex antigravity claude cursor',
+        Icon: Sparkles,
+      },
+      {
+        id: 'client-paths',
+        label: '目录与工作区',
+        scope: 'client',
+        keywords: '目录 路径 配置目录 工作区 扫描 重扫 codex claude antigravity config path workspace',
+        Icon: FolderCog,
+      },
+      {
+        id: 'providers',
+        label: '站点、线路与云端',
+        scope: 'client',
+        keywords: '站点 供应商 线路 测速 节点 工坊 云端 账号 余额 provider site endpoint cloud',
+        Icon: Globe,
+      },
+      {
+        id: 'client-doctor',
+        label: '端环境体检与清理',
+        scope: 'client',
+        keywords: '体检 自愈 诊断 环境变量 冲突 缓存 清理 整理 doctor heal tidy cache',
+        Icon: HeartPulse,
+      },
+    ],
+  },
+  {
+    id: 'backup-grp',
+    label: '安全与备份',
+    tag: '本机数据',
+    scope: 'backup',
+    items: [
+      {
+        id: 'backup',
+        label: '快照、迁移与还原',
+        scope: 'backup',
+        keywords: '备份 快照 恢复 导出 导入 跨机 迁移 重置 还原 出厂 snapshot export import reset',
+        Icon: Archive,
+      },
+    ],
+  },
+];
+
+const SHORTCUT_ITEMS: Array<{ label: string; keys: string }> = [
+  { label: '切换我的工具 / 用量 / 记忆 / 扩展', keys: 'Ctrl + 1~4' },
+  { label: '打开全局命令面板', keys: 'Ctrl + K' },
+  { label: '聚焦凭证搜索框', keys: '/' },
+  { label: '收起 / 展开左侧工具栏', keys: 'Ctrl + B' },
+  { label: '重新扫描本机客户端与状态', keys: 'Alt + R' },
+  { label: '全局呼出 / 隐藏助手窗口', keys: 'Ctrl + Alt + O' },
+];
 
 interface ProbeNode {
   url: string;
@@ -146,6 +273,14 @@ interface ProfileExportResp {
   error?: string;
 }
 
+function invokeTauri<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T> | null {
+  const w = window as unknown as {
+    __TAURI_INTERNALS__?: { invoke?: (c: string, a?: Record<string, unknown>) => Promise<T> };
+  };
+  const fn = w.__TAURI_INTERNALS__?.invoke;
+  return typeof fn === 'function' ? fn(cmd, args) : null;
+}
+
 function formatBytes(n?: number): string {
   const bytes = Number(n ?? 0);
   if (!bytes || bytes <= 0) return '0 B';
@@ -168,6 +303,7 @@ export function SettingsModal() {
     state,
     refreshState,
     settingsModal,
+    openSettingsModal,
     closeSettingsModal,
     openCloudAccountModal,
     appearance,
@@ -177,7 +313,7 @@ export function SettingsModal() {
     resetAppearance,
     liveSkinTheme,
     applyLiveSkinTheme,
-    setActiveTab,
+    openDiyItem,
     openUsageTab,
     updateInfo,
     checkForUpdate,
@@ -185,8 +321,16 @@ export function SettingsModal() {
     appendLog,
   } = useApp();
 
-  const [section, setSection] = useState<SettingsSectionId>('appearance');
+  const { skinsState, diy, patchDiyDraft, saveDiyScopes } = useSkinsStudio();
+
+  const [section, setSection] = useState<SettingsSectionId>('general');
+  const [navQuery, setNavQuery] = useState('');
   const deepLinkScheme = state?.brand?.deepLinkScheme || 'tomodesk';
+
+  // Tauri native autostart state
+  const [autostartSupported, setAutostartSupported] = useState(false);
+  const [autostartEnabled, setAutostartEnabled] = useState(false);
+  const [autostartBusy, setAutostartBusy] = useState(false);
 
   // Providers & Nodes
   const [newSiteUrl, setNewSiteUrl] = useState('');
@@ -202,6 +346,9 @@ export function SettingsModal() {
   const [cloudState, setCloudState] = useState<AccountState | null>(null);
   const [cloudLoading, setCloudLoading] = useState(false);
 
+  // Client Paths
+  const [pathBusyId, setPathBusyId] = useState('');
+
   // Maintenance: Doctor, Tidy, Snapshots, Hotkey, Update, Reset
   const [doctor, setDoctor] = useState<DoctorApiReport | null>(null);
   const [doctorBusy, setDoctorBusy] = useState(false);
@@ -209,14 +356,12 @@ export function SettingsModal() {
   const [tidyBusy, setTidyBusy] = useState(false);
   const [newWorkspaceDir, setNewWorkspaceDir] = useState('');
   const [selectedTidyClients, setSelectedTidyClients] = useState<string[]>([]);
-  const [newSessionDir, setNewSessionDir] = useState('');
-  const [sessionDirBusy, setSessionDirBusy] = useState(false);
   const [snapshots, setSnapshots] = useState<CockpitSnapshot[]>([]);
   const [snapNote, setSnapNote] = useState('');
   const [snapBusy, setSnapBusy] = useState(false);
   const [hotkey, setHotkey] = useState<{ enabled: boolean; combo: string; supported?: boolean }>({
     enabled: false,
-    combo: 'Ctrl+Shift+O',
+    combo: 'Ctrl+Alt+O',
     supported: true,
   });
   const [hotkeyBusy, setHotkeyBusy] = useState(false);
@@ -224,6 +369,7 @@ export function SettingsModal() {
   const [updateBusy, setUpdateBusy] = useState(false);
   const [upgrading, setUpgrading] = useState(false);
   const [resetBusy, setResetBusy] = useState(false);
+  const [petBusy, setPetBusy] = useState(false);
 
   // Self-heal, zero-secret profile share, protocol & shortcut
   const [healPreview, setHealPreview] = useState<DoctorHealPreviewResp | null>(null);
@@ -234,11 +380,19 @@ export function SettingsModal() {
   const [protocolBusy, setProtocolBusy] = useState(false);
   const [shortcutBusy, setShortcutBusy] = useState(false);
 
+  // Listen to tray menu "打开设置…" event
+  useEffect(() => {
+    const onTrayOpen = () => openSettingsModal('general');
+    window.addEventListener('ohlao:open-settings', onTrayOpen);
+    return () => window.removeEventListener('ohlao:open-settings', onTrayOpen);
+  }, [openSettingsModal]);
+
   useEffect(() => {
     if (!settingsModal.open) return;
-    if (settingsModal.tab === 'env') setSection('maintenance');
+    setNavQuery('');
+    if (settingsModal.tab === 'env') setSection('client-doctor');
     else if (settingsModal.tab === 'ext') setSection('providers');
-    else setSection('appearance');
+    else setSection('general');
   }, [settingsModal.open, settingsModal.tab]);
 
   const loadCloudSummary = useCallback(async () => {
@@ -263,7 +417,7 @@ export function SettingsModal() {
       if (ov.value.hotkey) {
         setHotkey({
           enabled: Boolean(ov.value.hotkey.enabled),
-          combo: ov.value.hotkey.combo || 'Ctrl+Shift+O',
+          combo: ov.value.hotkey.combo || 'Ctrl+Alt+O',
           supported: true,
         });
       }
@@ -276,18 +430,101 @@ export function SettingsModal() {
   useEffect(() => {
     if (!settingsModal.open) return;
     setWorkshopUrlInput(state?.customWorkshopUrl || '');
-    if (section === 'providers') {
-      void loadCloudSummary();
-    } else if (section === 'maintenance') {
-      void loadMaintenance();
+    void loadCloudSummary();
+    void loadMaintenance();
+    const p = invokeTauri<boolean>('shell_autostart_get');
+    if (p) {
+      setAutostartSupported(true);
+      p.then((val) => setAutostartEnabled(Boolean(val))).catch(() => {});
     }
-  }, [settingsModal.open, section, state?.customWorkshopUrl, loadCloudSummary, loadMaintenance]);
+  }, [settingsModal.open, state?.customWorkshopUrl, loadCloudSummary, loadMaintenance]);
+
+  const filteredNavGroups = useMemo(() => {
+    const q = navQuery.trim().toLowerCase();
+    if (!q) return SETTINGS_NAV_GROUPS;
+    return SETTINGS_NAV_GROUPS.map((g) => ({
+      ...g,
+      items: g.items.filter((it) => `${it.label} ${it.keywords} ${g.label}`.toLowerCase().includes(q)),
+    })).filter((g) => g.items.length > 0);
+  }, [navQuery]);
+
+  const activeNavMeta = useMemo(() => {
+    for (const g of SETTINGS_NAV_GROUPS) {
+      const hit = g.items.find((it) => it.id === section);
+      if (hit) return { group: g, item: hit };
+    }
+    return { group: SETTINGS_NAV_GROUPS[0], item: SETTINGS_NAV_GROUPS[0].items[0] };
+  }, [section]);
 
   const officialSites = useMemo(() => state?.officialSites ?? [], [state?.officialSites]);
   const customSites = useMemo(() => state?.customSites ?? [], [state?.customSites]);
   const endpoints = useMemo(() => state?.endpoints ?? [], [state?.endpoints]);
+  const installedPlatforms = useMemo(
+    () => (state?.platforms ?? []).filter((p) => p.installed || p.configured),
+    [state?.platforms],
+  );
 
   if (!settingsModal.open) return null;
+
+  const handleToggleAutostart = async (next: boolean) => {
+    const p = invokeTauri('shell_autostart_set', { enabled: next });
+    if (!p) return;
+    setAutostartBusy(true);
+    setAutostartEnabled(next);
+    try {
+      await p;
+      pushToast({ text: next ? '已开启开机自启动' : '已关闭开机自启动', tone: 'ok' });
+    } catch (err) {
+      setAutostartEnabled(!next);
+      pushToast({ text: `设置失败：${err instanceof Error ? err.message : String(err)}`, tone: 'err' });
+    } finally {
+      setAutostartBusy(false);
+    }
+  };
+
+  const handlePetPatch = async (patch: Partial<typeof diy>, toastText?: string) => {
+    setPetBusy(true);
+    patchDiyDraft(patch);
+    try {
+      await saveDiyScopes({ diyPatch: patch, applyNow: true });
+      if (typeof patch.mascotEnabled === 'boolean') {
+        void invokeTauri(patch.mascotEnabled ? 'pet_show' : 'pet_hide');
+      }
+      if (toastText) pushToast({ text: toastText, tone: 'ok', durationMs: 2200 });
+    } catch (err) {
+      pushToast({ text: `保存桌宠设置失败：${err instanceof Error ? err.message : String(err)}`, tone: 'err' });
+    } finally {
+      setPetBusy(false);
+    }
+  };
+
+  const handlePlatformDirAction = async (plat: PlatformInfo, action: 'open' | 'pick' | 'reset') => {
+    setPathBusyId(`${plat.id}:${action}`);
+    try {
+      if (action === 'open') {
+        await apiPost('/api/platform/open-config', { platform: plat.id });
+        return;
+      }
+      if (plat.id === 'antigravity') {
+        await apiPost(action === 'pick' ? '/api/pick-dir' : '/api/redetect', {});
+      } else {
+        const res = await apiPost<{ cancelled?: boolean }>('/api/platform/config-dir', {
+          platform: plat.id,
+          action,
+        });
+        if (res?.cancelled) return;
+      }
+      await refreshState();
+      pushToast({
+        text: action === 'reset' ? `已自动重扫 ${plat.name} 配置目录` : `已更新 ${plat.name} 配置目录`,
+        tone: 'ok',
+      });
+    } catch (err) {
+      pushToast({ text: `操作失败：${err instanceof Error ? err.message : String(err)}`, tone: 'err' });
+    } finally {
+      setPathBusyId('');
+    }
+  };
 
   const handleResetAppearance = () => {
     const prevAppearance = { ...appearance };
@@ -296,7 +533,7 @@ export function SettingsModal() {
       resetAppearance();
     });
     pushToast({
-      text: '已恢复默认外观设置',
+      text: '已恢复助手默认外观',
       tone: 'ok',
       undoLabel: '撤销',
       onUndo: () => {
@@ -454,7 +691,7 @@ export function SettingsModal() {
   const handleTidyApply = async (alignByGroup = false) => {
     setTidyBusy(true);
     try {
-      const res = await apiPost<{ ok: boolean; reclaimedBytes?: number; actions?: string[]; errors?: string[] }>('/api/tidy/apply', {
+      const res = await apiPost<{ ok: boolean; reclaimedBytes?: number }>('/api/tidy/apply', {
         initWorkspace: true,
         unifyKeys: false,
         alignByGroup,
@@ -533,45 +770,6 @@ export function SettingsModal() {
       pushToast({ text: err instanceof Error ? err.message : String(err), tone: 'err' });
     } finally {
       setTidyBusy(false);
-    }
-  };
-
-  const handleAddSessionDir = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const p = newSessionDir.trim();
-    if (!p) return;
-    setSessionDirBusy(true);
-    try {
-      const res = await apiPost<{ ok?: boolean; error?: string }>('/api/insights/sources', { action: 'add', path: p });
-      if (res && res.ok === false) throw new Error(res.error || '添加会话扫描目录失败');
-      setNewSessionDir('');
-      await loadMaintenance();
-      pushToast({ text: '已添加本地会话扫描目录', tone: 'ok' });
-    } catch (err) {
-      pushToast({ text: err instanceof Error ? err.message : String(err), tone: 'err' });
-    } finally {
-      setSessionDirBusy(false);
-    }
-  };
-
-  const handleRemoveSessionDir = async (path: string) => {
-    setSessionDirBusy(true);
-    try {
-      await apiPost('/api/insights/sources', { action: 'remove', path });
-      await loadMaintenance();
-      pushToast({
-        text: '已移除本地会话扫描目录',
-        tone: 'warn',
-        undoLabel: '撤销',
-        onUndo: async () => {
-          await apiPost('/api/insights/sources', { action: 'add', path });
-          await loadMaintenance();
-        },
-      });
-    } catch (err) {
-      pushToast({ text: err instanceof Error ? err.message : String(err), tone: 'err' });
-    } finally {
-      setSessionDirBusy(false);
     }
   };
 
@@ -850,15 +1048,16 @@ export function SettingsModal() {
     }
   };
 
-  const navItems: Array<{
-    id: SettingsSectionId;
-    label: string;
-    Icon: React.ComponentType<{ size?: number; strokeWidth?: number }>;
-  }> = [
-    { id: 'appearance', label: '通用与偏好', Icon: Palette },
-    { id: 'providers', label: '云端与站点', Icon: Globe },
-    { id: 'maintenance', label: '环境与维护', Icon: Wrench },
-  ];
+  const scopeBadgeText =
+    activeNavMeta.item.scope === 'assistant'
+      ? '仅影响 OHLAO 助手自身'
+      : activeNavMeta.item.scope === 'client'
+        ? '同步写入本机 AI 客户端'
+        : '本机快照与安全恢复';
+
+  const brandName = state?.brand?.displayName || state?.brand?.appName || 'OHLAO 助手';
+  const skinTargets = skinsState?.targets ?? [];
+  const activePet3D = Boolean(diy.mascotEnabled) && diy.petType !== 'off' && diy.petType !== 'pixel';
 
   return (
     <div
@@ -870,7 +1069,7 @@ export function SettingsModal() {
         if (e.target === e.currentTarget) closeSettingsModal();
       }}
     >
-      <div className="ohlao-modal-card xl">
+      <div className="ohlao-modal-card settings-nisoo">
         <div className="ohlao-modal-head">
           <div className="ohlao-modal-title">设置</div>
           <button type="button" className="ohlao-icon-btn" aria-label="关闭" onClick={closeSettingsModal}>
@@ -879,56 +1078,308 @@ export function SettingsModal() {
         </div>
 
         <div className="cm-settings-shell">
-          <nav className="cm-settings-nav" aria-label="设置分组">
-            {navItems.map(({ id, label, Icon }) => (
-              <button
-                key={id}
-                type="button"
-                className={`cm-settings-nav-btn${section === id ? ' active' : ''}`}
-                onClick={() => setSection(id)}
-              >
-                <Icon size={15} strokeWidth={1.85} />
-                <span>{label}</span>
-              </button>
-            ))}
-          </nav>
+          {/* Nisoo-style grouped sidebar with live keyword search */}
+          <aside className="cm-settings-sidebar" aria-label="设置分组">
+            <div className="cm-settings-search-wrap">
+              <Search size={13} className="cm-settings-search-ico" />
+              <input
+                type="text"
+                className="cm-settings-search-inp"
+                placeholder="搜索设置项…"
+                value={navQuery}
+                onChange={(e) => setNavQuery(e.target.value)}
+                aria-label="搜索设置"
+              />
+              {navQuery && (
+                <button
+                  type="button"
+                  className="cm-settings-search-clear"
+                  aria-label="清空搜索"
+                  onClick={() => setNavQuery('')}
+                >
+                  <X size={12} />
+                </button>
+              )}
+            </div>
 
+            <nav className="cm-settings-nav">
+              {filteredNavGroups.length === 0 ? (
+                <div style={{ padding: '12px 8px', fontSize: 12.5, color: 'var(--ui-muted)' }}>
+                  未找到匹配的设置项
+                </div>
+              ) : (
+                filteredNavGroups.map((group) => (
+                  <div key={group.id} className="cm-settings-nav-group">
+                    <div className="cm-settings-group-head">
+                      <span className="cm-settings-group-label">{group.label}</span>
+                      <span className={`cm-settings-group-tag${group.scope === 'client' ? ' client' : ''}`}>
+                        {group.tag}
+                      </span>
+                    </div>
+                    {group.items.map(({ id, label, Icon }) => (
+                      <button
+                        key={id}
+                        type="button"
+                        className={`cm-settings-nav-btn${section === id ? ' active' : ''}`}
+                        onClick={() => setSection(id)}
+                      >
+                        <Icon size={14} strokeWidth={1.85} />
+                        <span>{label}</span>
+                      </button>
+                    ))}
+                  </div>
+                ))
+              )}
+            </nav>
+
+            <div className="cm-settings-sidebar-foot">
+              <button
+                type="button"
+                className="cm-settings-acct-btn"
+                onClick={() => openCloudAccountModal('cloud')}
+                title="管理云端账号与同步 KEY"
+              >
+                <span className="cm-settings-acct-av">
+                  {cloudState?.loggedIn
+                    ? (cloudState.email || cloudState.username || 'U').slice(0, 1).toUpperCase()
+                    : <Cloud size={13} />}
+                </span>
+                <span className="cm-settings-acct-meta">
+                  <span className="cm-settings-acct-name">
+                    {cloudState?.loggedIn
+                      ? cloudState.email || cloudState.username || '已登录云端'
+                      : '未登录云端账号'}
+                  </span>
+                  <span className="cm-settings-acct-sub">
+                    {brandName} v{state?.version || '—'}
+                  </span>
+                </span>
+              </button>
+            </div>
+          </aside>
+
+          {/* Main Settings Content Pane */}
           <div className="cm-settings-pane">
+            <div className="cm-pane-hero">
+              <div className="cm-pane-hero-left">
+                <h3 className="cm-pane-title">{activeNavMeta.item.label}</h3>
+                <span
+                  className={`cm-scope-pill${
+                    activeNavMeta.item.scope === 'assistant'
+                      ? ' assistant'
+                      : activeNavMeta.item.scope === 'client'
+                        ? ' client'
+                        : ''
+                  }`}
+                >
+                  {scopeBadgeText}
+                </span>
+              </div>
+              {section === 'pet' && (
+                <UiButton
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    closeSettingsModal();
+                    openDiyItem('pet');
+                  }}
+                >
+                  <Sparkles size={13} />
+                  <span>上传自定义桌宠</span>
+                </UiButton>
+              )}
+              {section === 'client-skins' && (
+                <UiButton
+                  variant="primary"
+                  size="sm"
+                  onClick={() => {
+                    closeSettingsModal();
+                    openDiyItem('themes');
+                  }}
+                >
+                  <Sparkles size={13} />
+                  <span>打开端外观工坊</span>
+                </UiButton>
+              )}
+            </div>
+
+            {/* 1. ASSISTANT: General, Autostart, Hotkeys, Shortcuts & Version */}
+            {section === 'general' && (
+              <>
+                <div className="cm-section">
+                  <div className="cm-section-head">
+                    <span className="cm-section-title">启动与系统集成</span>
+                  </div>
+                  <div className="ohlao-hairline-list">
+                    {autostartSupported && (
+                      <div className="ohlao-hairline-row">
+                        <div className="cm-row-main">
+                          <div className="cm-row-title">
+                            <Monitor size={14} />
+                            <span>开机自动启动</span>
+                          </div>
+                          <span className="cm-row-sub">登录系统后在托盘静默就绪，随时一键切号与拉起工具</span>
+                        </div>
+                        <UiSwitch
+                          label="开机自动启动"
+                          hideLabel
+                          checked={autostartEnabled}
+                          disabled={autostartBusy}
+                          onCheckedChange={(v) => void handleToggleAutostart(v)}
+                        />
+                      </div>
+                    )}
+
+                    <div className="ohlao-hairline-row">
+                      <div className="cm-row-main">
+                        <div className="cm-row-title">
+                          <Keyboard size={14} />
+                          <span>全局唤起热键</span>
+                          <span className="cm-kbd">{hotkey.combo}</span>
+                        </div>
+                        <span className="cm-row-sub">任意界面按下快捷键立即弹出或隐藏助手主窗口</span>
+                      </div>
+                      <UiSwitch
+                        label="全局唤起热键"
+                        hideLabel
+                        checked={hotkey.enabled}
+                        disabled={hotkeyBusy}
+                        onCheckedChange={(v) => void handleToggleHotkey(v)}
+                      />
+                    </div>
+
+                    <div className="ohlao-hairline-row">
+                      <div className="cm-row-main">
+                        <div className="cm-row-title">
+                          <Link2 size={14} />
+                          <span>系统协议与桌面快捷方式</span>
+                          {state?.protocolRegistered && <UiBadge variant="dot" tone="success">已注册</UiBadge>}
+                        </div>
+                        <span className="cm-row-sub">支持网页点击 {deepLinkScheme}:// 链接直连本机助手</span>
+                      </div>
+                      <div className="cm-row-actions">
+                        <UiButton
+                          variant="outline"
+                          size="sm"
+                          loading={protocolBusy}
+                          onClick={() => void handleRegisterProtocol()}
+                        >
+                          注册协议
+                        </UiButton>
+                        <UiButton
+                          variant="outline"
+                          size="sm"
+                          loading={shortcutBusy}
+                          onClick={() => void handleCreateShortcut()}
+                        >
+                          创建快捷方式
+                        </UiButton>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="cm-section">
+                  <div className="cm-section-head">
+                    <span className="cm-section-title">键盘快捷键速查</span>
+                  </div>
+                  <div className="cm-kbd-grid">
+                    {SHORTCUT_ITEMS.map((item) => (
+                      <div key={item.keys} className="cm-kbd-item">
+                        <span>{item.label}</span>
+                        <span className="cm-kbd">{item.keys}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="cm-section">
+                  <div className="cm-section-head">
+                    <span className="cm-section-title">版本与更新</span>
+                  </div>
+                  <div className="ohlao-hairline-list">
+                    <div className="ohlao-hairline-row">
+                      {(() => {
+                        const effUpdate = updateCheck || updateInfo;
+                        const hasNew = Boolean(effUpdate?.updateAvailable || effUpdate?.hasUpdate);
+                        const changelogText = Array.isArray(effUpdate?.changelog)
+                          ? effUpdate.changelog.join(' · ')
+                          : effUpdate?.changelog || '';
+                        return (
+                          <>
+                            <div className="cm-row-main">
+                              <div className="cm-row-title">
+                                <HardDrive size={14} />
+                                <span>{brandName} v{state?.version || '—'}</span>
+                                {hasNew && (
+                                  <UiBadge variant="compound" prefix="新版本" mono tone="accent">
+                                    v{effUpdate?.latestVersion}
+                                  </UiBadge>
+                                )}
+                              </div>
+                              <span className="cm-row-sub">
+                                {changelogText || '启动与后台定期检查更新，可一键同步更新桌面壳与核心'}
+                              </span>
+                            </div>
+                            <div className="cm-row-actions">
+                              {hasNew && effUpdate?.canSelfUpgrade ? (
+                                <UiButton variant="primary" size="sm" loading={upgrading} onClick={() => void handleUpgrade()}>
+                                  {!upgrading && <ArrowUpCircle size={13} />}
+                                  立即升级
+                                </UiButton>
+                              ) : (
+                                <UiButton
+                                  variant="outline"
+                                  size="sm"
+                                  loading={updateBusy}
+                                  onClick={() => void handleCheckUpdate()}
+                                >
+                                  检查更新
+                                </UiButton>
+                              )}
+                              {effUpdate?.releaseUrl && (
+                                <UiButton
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => openExternalUrl(effUpdate.releaseUrl || '')}
+                                >
+                                  发布页
+                                </UiButton>
+                              )}
+                            </div>
+                          </>
+                        );
+                      })()}
+                    </div>
+                  </div>
+                </div>
+              </>
+            )}
+
+            {/* 2. ASSISTANT: Assistant UI Theme & Density */}
             {section === 'appearance' && (
               <div className="cm-section">
                 <div className="cm-section-head">
                   <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <span className="cm-section-title">外观与主题</span>
+                    <span className="cm-section-title">助手界面风格与字体</span>
                     {liveSkinTheme && (
-                      <UiBadge variant="compound" prefix="DIY 预览" tone="accent">
+                      <UiBadge variant="compound" prefix="预览中" tone="accent">
                         {liveSkinTheme.name}
                       </UiBadge>
                     )}
                   </div>
-                  <div className="cm-row-actions">
-                    {liveSkinTheme && (
-                      <UiButton
-                        variant="outline"
-                        size="sm"
-                        onClick={() => {
-                          applyLiveSkinTheme(null);
-                          pushToast({ text: '已切回统一外观主题', tone: 'ok' });
-                        }}
-                      >
-                        退出皮肤预览
-                      </UiButton>
-                    )}
+                  {liveSkinTheme && (
                     <UiButton
-                      variant="ghost"
+                      variant="outline"
                       size="sm"
                       onClick={() => {
-                        closeSettingsModal();
-                        setActiveTab('enhance');
+                        applyLiveSkinTheme(null);
+                        pushToast({ text: '已切回助手默认主题', tone: 'ok' });
                       }}
                     >
-                      前往外观中心
+                      退出预览
                     </UiButton>
-                  </div>
+                  )}
                 </div>
 
                 <UiAppearancePicker
@@ -988,11 +1439,365 @@ export function SettingsModal() {
               </div>
             )}
 
+            {/* 3. ASSISTANT: Desktop Pet Controls */}
+            {section === 'pet' && (
+              <>
+                <div className="cm-section">
+                  <div className="cm-section-head">
+                    <span className="cm-section-title">桌宠行为</span>
+                  </div>
+                  <div className="ohlao-hairline-list">
+                    <div className="ohlao-hairline-row">
+                      <div className="cm-row-main">
+                        <span className="cm-row-title">启用桌面桌宠</span>
+                        <span className="cm-row-sub">仅控制助手自带的 3D 陪伴桌宠，不影响 IDE 内像素宠</span>
+                      </div>
+                      <UiSwitch
+                        label="启用桌面桌宠"
+                        hideLabel
+                        checked={activePet3D}
+                        disabled={petBusy}
+                        onCheckedChange={(on) =>
+                          void handlePetPatch(
+                            on
+                              ? { mascotEnabled: true, petType: '3d', composerPetDisabled: true }
+                              : { mascotEnabled: false, petType: 'off' },
+                            on ? '已开启桌面桌宠' : '已关闭桌面桌宠',
+                          )
+                        }
+                      />
+                    </div>
+
+                    <div className="ohlao-hairline-row">
+                      <div className="cm-row-main">
+                        <span className="cm-row-title">全电脑屏幕悬浮</span>
+                        <span className="cm-row-sub">脱离助手主窗口，可拖到全屏幕任意位置并常驻置顶</span>
+                      </div>
+                      <UiSwitch
+                        label="全电脑屏幕悬浮"
+                        hideLabel
+                        checked={Boolean(diy.desktopOverlay)}
+                        disabled={petBusy || !activePet3D}
+                        onCheckedChange={(on) =>
+                          void handlePetPatch(
+                            { desktopOverlay: on },
+                            on ? '已切换为全电脑屏幕悬浮' : '已切回窗口内悬浮',
+                          )
+                        }
+                      />
+                    </div>
+
+                    <div className="ohlao-hairline-row">
+                      <div className="cm-row-main">
+                        <span className="cm-row-title">显示对话气泡</span>
+                        <span className="cm-row-sub">额度偏低或操作完成时弹出简短提示气泡</span>
+                      </div>
+                      <UiSwitch
+                        label="显示对话气泡"
+                        hideLabel
+                        checked={diy.mascotBubble !== false}
+                        disabled={petBusy || !activePet3D}
+                        onCheckedChange={(on) => void handlePetPatch({ mascotBubble: on })}
+                      />
+                    </div>
+
+                    <div className="ohlao-hairline-row">
+                      <div className="cm-row-main">
+                        <span className="cm-row-title">桌宠尺寸</span>
+                      </div>
+                      <div className="cm-seg-row" role="group" aria-label="桌宠尺寸">
+                        {[
+                          { id: 'compact', label: '紧凑' },
+                          { id: 'standard', label: '标准' },
+                          { id: 'large', label: '大号' },
+                        ].map((sz) => (
+                          <button
+                            key={sz.id}
+                            type="button"
+                            className={`cm-seg-btn${(diy.mascotSize || 'standard') === sz.id ? ' active' : ''}`}
+                            disabled={petBusy || !activePet3D}
+                            onClick={() => void handlePetPatch({ mascotSize: sz.id })}
+                          >
+                            {sz.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="cm-section">
+                  <div className="cm-section-head">
+                    <span className="cm-section-title">选择陪伴角色（AI 天团）</span>
+                  </div>
+                  <div className="cm-pet-grid">
+                    {AI_SQUAD_PERSONAS.map((p) => {
+                      const active = (diy.mascotMember || 'hajimi') === p.id && activePet3D;
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          className={`cm-pet-card${active ? ' active' : ''}`}
+                          disabled={petBusy}
+                          onClick={() =>
+                            void handlePetPatch(
+                              { mascotMember: p.id, mascotEnabled: true, petType: '3d', composerPetDisabled: true },
+                              `已切换桌宠角色：${p.name}`,
+                            )
+                          }
+                        >
+                          <span className="cm-pet-card-name">{p.name}</span>
+                          <span className="cm-pet-card-role">{p.roleTitle.split('·')[0].trim()}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </>
+            )}
+
+            {/* 4. CLIENT: Skins, Themes & In-Client Pixel Pets */}
+            {section === 'client-skins' && (
+              <>
+                <div className="cm-section">
+                  <div className="cm-section-head">
+                    <span className="cm-section-title">客户端外观与皮肤下发</span>
+                  </div>
+                  <div className="ohlao-hairline-list">
+                    <div className="ohlao-hairline-row">
+                      <div className="cm-row-main">
+                        <span className="cm-row-title">主题包与壁纸（.agtheme / 跨端配色）</span>
+                        <span className="cm-row-sub">
+                          向 Antigravity、Cursor、VS Code、Claude Code、Codex、Cherry 等客户端统一下发配色与壁纸
+                        </span>
+                      </div>
+                      <UiButton
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          closeSettingsModal();
+                          openDiyItem('themes');
+                        }}
+                      >
+                        配置主题包
+                      </UiButton>
+                    </div>
+                    <div className="ohlao-hairline-row">
+                      <div className="cm-row-main">
+                        <span className="cm-row-title">客户端内置像素桌宠</span>
+                        <span className="cm-row-sub">
+                          管理写入 Antigravity 输入框与 Codex 客户端的像素伴游角色（与助手 3D 桌宠独立）
+                        </span>
+                      </div>
+                      <UiButton
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          closeSettingsModal();
+                          openDiyItem('pet');
+                        }}
+                      >
+                        管理像素宠
+                      </UiButton>
+                    </div>
+                    <div className="ohlao-hairline-row">
+                      <div className="cm-row-main">
+                        <span className="cm-row-title">终端状态栏、开屏与提示音</span>
+                        <span className="cm-row-sub">为 Claude Code / Codex / 终端配置实时额度状态条与任务完成音效</span>
+                      </div>
+                      <UiButton
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          closeSettingsModal();
+                          openDiyItem('sounds');
+                        }}
+                      >
+                        去配置
+                      </UiButton>
+                    </div>
+                  </div>
+                </div>
+
+                {skinTargets.length > 0 && (
+                  <div className="cm-section">
+                    <div className="cm-section-head">
+                      <span className="cm-section-title">支持外观同步的本机客户端</span>
+                      <span className="cm-row-sub">
+                        已装 {skinTargets.filter((t) => t.installed).length} / {skinTargets.length}
+                      </span>
+                    </div>
+                    <div className="ohlao-hairline-list">
+                      {skinTargets
+                        .filter((t) => t.installed)
+                        .map((t) => (
+                          <div key={t.id} className="ohlao-hairline-row">
+                            <div className="cm-row-main">
+                              <div className="cm-row-title">
+                                <span>{t.name}</span>
+                                <UiBadge variant="dot" tone={t.applied ? 'success' : 'neutral'}>
+                                  {t.applied ? '已同步皮肤' : '默认外观'}
+                                </UiBadge>
+                              </div>
+                              {t.configPath && <span className="cm-row-sub cm-mono">{t.configPath}</span>}
+                            </div>
+                          </div>
+                        ))}
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+
+            {/* 5. CLIENT: Client Config Paths & Workspaces */}
+            {section === 'client-paths' && (
+              <>
+                <div className="cm-section">
+                  <div className="cm-section-head">
+                    <span className="cm-section-title">各 AI 客户端配置目录</span>
+                    <span className="cm-row-sub">已识别 {installedPlatforms.length} 款</span>
+                  </div>
+                  <div className="ohlao-hairline-list">
+                    {installedPlatforms.length === 0 ? (
+                      <div className="ohlao-hairline-row">
+                        <span className="cm-row-sub">暂未扫描到已安装客户端，可回到主页点「安装 AI 软件」</span>
+                      </div>
+                    ) : (
+                      installedPlatforms.map((plat) => {
+                        const busy = pathBusyId.startsWith(`${plat.id}:`);
+                        return (
+                          <div key={plat.id} className="ohlao-hairline-row">
+                            <div className="cm-row-main">
+                              <div className="cm-row-title">
+                                <PlatformLogo id={plat.id} size={18} />
+                                <span>{plat.name}</span>
+                                {plat.configured && <UiBadge variant="dot" tone="success">已接入</UiBadge>}
+                              </div>
+                              <span className="cm-row-sub cm-mono">
+                                {plat.configPath || '未检测到配置文件路径，可手动指定'}
+                              </span>
+                            </div>
+                            <div className="cm-row-actions">
+                              {plat.configPath && (
+                                <UiButton
+                                  variant="ghost"
+                                  size="sm"
+                                  disabled={busy}
+                                  onClick={() => void handlePlatformDirAction(plat, 'open')}
+                                >
+                                  <FolderOpen size={13} />
+                                  打开
+                                </UiButton>
+                              )}
+                              <UiButton
+                                variant="outline"
+                                size="sm"
+                                disabled={busy}
+                                onClick={() => void handlePlatformDirAction(plat, 'pick')}
+                              >
+                                改目录
+                              </UiButton>
+                              <UiButton
+                                variant="ghost"
+                                size="sm"
+                                disabled={busy}
+                                title="恢复自动扫描路径"
+                                onClick={() => void handlePlatformDirAction(plat, 'reset')}
+                              >
+                                <RefreshCw size={12} />
+                              </UiButton>
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+
+                <div className="cm-section">
+                  <div className="cm-section-head">
+                    <span className="cm-section-title">CLI 默认工作目录</span>
+                    <UiButton
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        closeSettingsModal();
+                        openUsageTab('insights');
+                      }}
+                    >
+                      会话扫描数据源
+                    </UiButton>
+                  </div>
+                  <div className="ohlao-hairline-list">
+                    {(tidy?.workspaces && tidy.workspaces.length > 0
+                      ? tidy.workspaces
+                      : tidy?.workspace
+                        ? [tidy.workspace]
+                        : []
+                    ).map((ws) => (
+                      <div key={ws.path} className={`ohlao-hairline-row${ws.isPrimary ? ' is-active' : ''}`}>
+                        <div className="cm-row-main">
+                          <div className="cm-row-title">
+                            <span className="cm-mono">{ws.path}</span>
+                            {ws.isPrimary && <UiBadge variant="dot" tone="accent">主工作区</UiBadge>}
+                          </div>
+                          <span className="cm-row-sub">
+                            {ws.exists ? '已就绪 · 启动 CLI 工具时默认进入该目录' : '整理时自动初始化'}
+                          </span>
+                        </div>
+                        <div className="cm-row-actions">
+                          <UiButton variant="ghost" size="sm" onClick={() => void handleOpenWorkspace(ws.path)}>
+                            <FolderOpen size={13} />
+                            打开
+                          </UiButton>
+                          {!ws.isPrimary && (
+                            <>
+                              <UiButton
+                                variant="outline"
+                                size="sm"
+                                disabled={tidyBusy}
+                                onClick={() => void handleWorkspaceAction('setPrimary', ws.path)}
+                              >
+                                设为主目录
+                              </UiButton>
+                              <UiButton
+                                variant="ghost"
+                                size="sm"
+                                disabled={tidyBusy}
+                                onClick={() => void handleWorkspaceAction('remove', ws.path)}
+                                aria-label={`移除工作目录 ${ws.path}`}
+                              >
+                                <Trash2 size={13} />
+                              </UiButton>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  <form className="cm-inline-form" onSubmit={handleAddWorkspace}>
+                    <input
+                      type="text"
+                      className="cm-input cm-mono"
+                      placeholder="添加额外工作目录（如 D:\Work\AI-Workspace）"
+                      value={newWorkspaceDir}
+                      onChange={(e) => setNewWorkspaceDir(e.target.value)}
+                    />
+                    <UiButton type="submit" variant="secondary" size="sm" loading={tidyBusy} disabled={!newWorkspaceDir.trim()}>
+                      <Plus size={13} />
+                      添加工作区
+                    </UiButton>
+                  </form>
+                </div>
+              </>
+            )}
+
+            {/* 6. CLIENT: Providers, Endpoints, Workshop & Cloud Account */}
             {section === 'providers' && (
               <>
                 <div className="cm-section">
                   <div className="cm-section-head">
-                    <span className="cm-section-title">供应商站点</span>
+                    <span className="cm-section-title">默认 API 供应商站点</span>
                     {!state?.brand?.lockOfficialSite && state?.brand?.sponsor?.hidden && (
                       <UiButton variant="ghost" size="sm" loading={sponsorBusy} onClick={() => void handleToggleSponsorHidden(false)}>
                         恢复 Sponsor 推荐
@@ -1004,7 +1809,7 @@ export function SettingsModal() {
                       <div className="ohlao-hairline-row is-active">
                         <div className="cm-row-main">
                           <div className="cm-row-title">
-                            <span>{state?.brand?.displayName || state?.brand?.appName || '官方'}（默认）</span>
+                            <span>{brandName}（默认）</span>
                             <UiBadge variant="quiet" tone="neutral">
                               <Lock size={11} style={{ marginRight: 3 }} />
                               内置默认
@@ -1115,7 +1920,7 @@ export function SettingsModal() {
                     <input
                       type="url"
                       className="cm-input"
-                      placeholder="添加自定义 HTTPS sub2api 站点（如 https://api.example.com）"
+                      placeholder="添加自定义 HTTPS API 站点（如 https://api.example.com）"
                       value={newSiteUrl}
                       onChange={(e) => setNewSiteUrl(e.target.value)}
                     />
@@ -1125,48 +1930,6 @@ export function SettingsModal() {
                     </UiButton>
                   </form>
                   {siteErr && <div className="cm-err-box">{siteErr}</div>}
-                </div>
-
-                <div className="cm-section">
-                  <div className="cm-section-head">
-                    <span className="cm-section-title">开放创意工坊源</span>
-                    <UiBadge variant="quiet" mono tone="neutral">
-                      {cleanHost(state?.workshopUrl || state?.brand?.defaultWorkshop || '')}
-                    </UiBadge>
-                  </div>
-                  <div className="cm-inline-form">
-                    <input
-                      type="url"
-                      className="cm-input"
-                      placeholder={
-                        state?.brand?.defaultWorkshop
-                          ? `默认：${state.brand.defaultWorkshop}（可填入任意自建 HTTPS 工坊地址）`
-                          : '填入自建 HTTPS 工坊地址'
-                      }
-                      value={workshopUrlInput}
-                      onChange={(e) => setWorkshopUrlInput(e.target.value)}
-                    />
-                    <UiButton
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      loading={workshopUrlBusy}
-                      onClick={() => void handleSaveWorkshopUrl()}
-                    >
-                      保存源
-                    </UiButton>
-                    {state?.customWorkshopUrl && (
-                      <UiButton
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        loading={workshopUrlBusy}
-                        onClick={() => void handleSaveWorkshopUrl('')}
-                      >
-                        恢复默认
-                      </UiButton>
-                    )}
-                  </div>
                 </div>
 
                 <div className="cm-section">
@@ -1184,7 +1947,6 @@ export function SettingsModal() {
                       </UiButton>
                     </div>
                   </div>
-
                   <div className="ohlao-hairline-list">
                     {endpoints.map((ep) => {
                       const isCur = state?.endpoint === ep;
@@ -1222,13 +1984,54 @@ export function SettingsModal() {
 
                 <div className="cm-section">
                   <div className="cm-section-head">
+                    <span className="cm-section-title">开放创意工坊源</span>
+                    <UiBadge variant="quiet" mono tone="neutral">
+                      {cleanHost(state?.workshopUrl || state?.brand?.defaultWorkshop || '')}
+                    </UiBadge>
+                  </div>
+                  <div className="cm-inline-form">
+                    <input
+                      type="url"
+                      className="cm-input"
+                      placeholder={
+                        state?.brand?.defaultWorkshop
+                          ? `默认：${state.brand.defaultWorkshop}`
+                          : '填入自建 HTTPS 工坊地址'
+                      }
+                      value={workshopUrlInput}
+                      onChange={(e) => setWorkshopUrlInput(e.target.value)}
+                    />
+                    <UiButton
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      loading={workshopUrlBusy}
+                      onClick={() => void handleSaveWorkshopUrl()}
+                    >
+                      保存源
+                    </UiButton>
+                    {state?.customWorkshopUrl && (
+                      <UiButton
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        loading={workshopUrlBusy}
+                        onClick={() => void handleSaveWorkshopUrl('')}
+                      >
+                        恢复默认
+                      </UiButton>
+                    )}
+                  </div>
+                </div>
+
+                <div className="cm-section">
+                  <div className="cm-section-head">
                     <span className="cm-section-title">云端账号</span>
                     <UiButton variant="ghost" size="sm" loading={cloudLoading} onClick={() => void loadCloudSummary()}>
                       {!cloudLoading && <RefreshCw size={13} />}
                       刷新
                     </UiButton>
                   </div>
-
                   <div className="ohlao-hairline-list">
                     <div className="ohlao-hairline-row">
                       <div className="cm-row-main">
@@ -1260,11 +2063,12 @@ export function SettingsModal() {
               </>
             )}
 
-            {section === 'maintenance' && (
+            {/* 7. CLIENT: Environment Doctor, Self-Heal & Cache Tidy */}
+            {section === 'client-doctor' && (
               <>
                 <div className="cm-section">
                   <div className="cm-section-head">
-                    <span className="cm-section-title">配置体检与一键自愈</span>
+                    <span className="cm-section-title">客户端环境体检与一键自愈</span>
                     <div className="cm-row-actions">
                       <UiButton variant="outline" size="sm" loading={doctorBusy} onClick={() => void handleRunDoctor()}>
                         {!doctorBusy && <ShieldCheck size={13} />}
@@ -1284,7 +2088,7 @@ export function SettingsModal() {
                   <div className="ohlao-hairline-list">
                     {!doctor && !healPreview ? (
                       <div className="ohlao-hairline-row">
-                        <span className="cm-row-sub">检测环境变量冲突、死代理、BOM 异常与可自愈配置问题</span>
+                        <span className="cm-row-sub">检测本机各端环境变量冲突、死代理、BOM 异常与可自愈配置问题</span>
                       </div>
                     ) : (
                       <>
@@ -1369,11 +2173,11 @@ export function SettingsModal() {
 
                 <div className="cm-section">
                   <div className="cm-section-head">
-                    <span className="cm-section-title">多工作目录与全端缓存整理</span>
+                    <span className="cm-section-title">全端冗余缓存与过期备份清理</span>
                     <div className="cm-row-actions">
                       <UiButton variant="outline" size="sm" loading={tidyBusy} onClick={() => void handleTidyApply(false)}>
                         {!tidyBusy && <Sparkles size={13} />}
-                        无损整理
+                        无损清理
                       </UiButton>
                       {(tidy?.summary?.unalignedCount ?? 0) > 0 && (
                         <UiButton variant="secondary" size="sm" loading={tidyBusy} onClick={() => void handleTidyApply(true)}>
@@ -1390,75 +2194,14 @@ export function SettingsModal() {
                           {formatBytes(tidy?.summary?.reclaimableBytes)}
                         </span>
                         <span className="cm-row-sub">
-                          安装包 {tidy?.summary?.installerCacheFiles ?? 0} 项 · 客户端冗余缓存/过期备份{' '}
+                          安装包缓存 {tidy?.summary?.installerCacheFiles ?? 0} 项 · 客户端过期备份{' '}
                           {tidy?.clientHealth?.totalFiles ?? 0} 项（{formatBytes(tidy?.clientHealth?.totalBytes)}）
                         </span>
                       </div>
                     </div>
-
-                    {(tidy?.workspaces && tidy.workspaces.length > 0
-                      ? tidy.workspaces
-                      : tidy?.workspace
-                        ? [tidy.workspace]
-                        : []
-                    ).map((ws) => (
-                      <div key={ws.path} className={`ohlao-hairline-row${ws.isPrimary ? ' is-active' : ''}`}>
-                        <div className="cm-row-main">
-                          <div className="cm-row-title">
-                            <span className="cm-mono">{ws.path}</span>
-                            {ws.isPrimary && <UiBadge variant="dot" tone="accent">主工作区</UiBadge>}
-                          </div>
-                          <span className="cm-row-sub">
-                            {ws.exists ? '已就绪 · projects / chats / downloads' : '整理时自动初始化子目录'}
-                          </span>
-                        </div>
-                        <div className="cm-row-actions">
-                          <UiButton variant="ghost" size="sm" onClick={() => void handleOpenWorkspace(ws.path)}>
-                            <FolderOpen size={13} />
-                            打开
-                          </UiButton>
-                          {!ws.isPrimary && (
-                            <>
-                              <UiButton
-                                variant="outline"
-                                size="sm"
-                                disabled={tidyBusy}
-                                onClick={() => void handleWorkspaceAction('setPrimary', ws.path)}
-                              >
-                                设为主目录
-                              </UiButton>
-                              <UiButton
-                                variant="ghost"
-                                size="sm"
-                                disabled={tidyBusy}
-                                onClick={() => void handleWorkspaceAction('remove', ws.path)}
-                                aria-label={`移除工作目录 ${ws.path}`}
-                              >
-                                <Trash2 size={13} />
-                              </UiButton>
-                            </>
-                          )}
-                        </div>
-                      </div>
-                    ))}
                   </div>
-
-                  <form className="cm-inline-form" onSubmit={handleAddWorkspace}>
-                    <input
-                      type="text"
-                      className="cm-input cm-mono"
-                      placeholder="添加额外工作目录（如 D:\Work\AI-Workspace）"
-                      value={newWorkspaceDir}
-                      onChange={(e) => setNewWorkspaceDir(e.target.value)}
-                    />
-                    <UiButton type="submit" variant="secondary" size="sm" loading={tidyBusy} disabled={!newWorkspaceDir.trim()}>
-                      <Plus size={13} />
-                      添加工作区
-                    </UiButton>
-                  </form>
-
                   {(tidy?.clientHealth?.clients?.length ?? 0) > 0 && (
-                    <div className="cm-chip-row" style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                       <UiButton
                         variant={selectedTidyClients.length === 0 ? 'secondary' : 'outline'}
                         size="sm"
@@ -1486,33 +2229,15 @@ export function SettingsModal() {
                     </div>
                   )}
                 </div>
+              </>
+            )}
 
+            {/* 8. BACKUP: Snapshots, Cross-Device Migration & Factory Reset */}
+            {section === 'backup' && (
+              <>
                 <div className="cm-section">
                   <div className="cm-section-head">
-                    <span className="cm-section-title">本地会话扫描数据源</span>
-                    <UiButton
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        closeSettingsModal();
-                        openUsageTab('insights');
-                      }}
-                    >
-                      前往「用量与额度 → 数据源」管理
-                    </UiButton>
-                  </div>
-                  <div className="ohlao-hairline-list">
-                    <div className="ohlao-hairline-row">
-                      <span className="cm-row-sub">
-                        已配置自定义目录 {tidy?.extraSessionDirs?.length ?? 0} 个 · 会话数据源已统一收口至「用量与额度」页
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="cm-section">
-                  <div className="cm-section-head">
-                    <span className="cm-section-title">配置快照备份</span>
+                    <span className="cm-section-title">多端配置快照</span>
                     <span className="cm-row-sub">{snapshots.length} 份</span>
                   </div>
                   <div className="cm-inline-form">
@@ -1566,7 +2291,7 @@ export function SettingsModal() {
 
                 <div className="cm-section">
                   <div className="cm-section-head">
-                    <span className="cm-section-title">零密钥跨机配置快照</span>
+                    <span className="cm-section-title">零密钥跨机迁移</span>
                     <div className="cm-row-actions">
                       <UiButton
                         variant="outline"
@@ -1575,7 +2300,7 @@ export function SettingsModal() {
                         onClick={() => void handleProfileExport()}
                       >
                         {!profileBusy && <Download size={13} />}
-                        导出快照
+                        导出配置包
                       </UiButton>
                       {profileExport?.shareUri && (
                         <UiCopyButton text={profileExport.shareUri} label="复制链接" />
@@ -1605,113 +2330,14 @@ export function SettingsModal() {
 
                 <div className="cm-section">
                   <div className="cm-section-head">
-                    <span className="cm-section-title">系统集成与版本</span>
+                    <span className="cm-section-title">危险操作</span>
                   </div>
                   <div className="ohlao-hairline-list">
                     <div className="ohlao-hairline-row">
                       <div className="cm-row-main">
                         <div className="cm-row-title">
-                          <Link2 size={14} />
-                          <span>系统协议与桌面入口</span>
-                          {state?.protocolRegistered && <UiBadge variant="dot" tone="success">协议已注册</UiBadge>}
-                        </div>
-                      </div>
-                      <div className="cm-row-actions">
-                        <UiButton
-                          variant="outline"
-                          size="sm"
-                          loading={protocolBusy}
-                          onClick={() => void handleRegisterProtocol()}
-                        >
-                          注册 {deepLinkScheme}://
-                        </UiButton>
-                        <UiButton
-                          variant="outline"
-                          size="sm"
-                          loading={shortcutBusy}
-                          onClick={() => void handleCreateShortcut()}
-                        >
-                          创建桌面快捷方式
-                        </UiButton>
-                      </div>
-                    </div>
-
-                    <div className="ohlao-hairline-row">
-                      <div className="cm-row-main">
-                        <div className="cm-row-title">
-                          <Keyboard size={14} />
-                          <span>全局唤起热键</span>
-                          <span className="cm-kbd">{hotkey.combo}</span>
-                        </div>
-                      </div>
-                      <UiSwitch
-                        label="全局唤起热键"
-                        hideLabel
-                        checked={hotkey.enabled}
-                        disabled={hotkeyBusy}
-                        onCheckedChange={(v) => void handleToggleHotkey(v)}
-                      />
-                    </div>
-
-                    <div className="ohlao-hairline-row">
-                      {(() => {
-                        const effUpdate = updateCheck || updateInfo;
-                        const hasNew = Boolean(effUpdate?.updateAvailable || effUpdate?.hasUpdate);
-                        const changelogText = Array.isArray(effUpdate?.changelog)
-                          ? effUpdate.changelog.join(' · ')
-                          : effUpdate?.changelog || '';
-                        return (
-                          <>
-                            <div className="cm-row-main">
-                              <div className="cm-row-title">
-                                <HardDrive size={14} />
-                                <span>客户端版本 v{state?.version || '—'}</span>
-                                {hasNew && (
-                                  <UiBadge variant="compound" prefix="新版本" mono tone="accent">
-                                    v{effUpdate?.latestVersion}
-                                  </UiBadge>
-                                )}
-                              </div>
-                              <span className="cm-row-sub">
-                                {changelogText || '启动与后台每 20 分钟自动检查更新，点击升级同步更新桌面端与 CLI'}
-                              </span>
-                            </div>
-                            <div className="cm-row-actions">
-                              {hasNew && effUpdate?.canSelfUpgrade ? (
-                                <UiButton variant="primary" size="sm" loading={upgrading} onClick={() => void handleUpgrade()}>
-                                  {!upgrading && <ArrowUpCircle size={13} />}
-                                  立即升级
-                                </UiButton>
-                              ) : (
-                                <UiButton
-                                  variant="outline"
-                                  size="sm"
-                                  loading={updateBusy}
-                                  onClick={() => void handleCheckUpdate()}
-                                >
-                                  检查更新
-                                </UiButton>
-                              )}
-                              {effUpdate?.releaseUrl && (
-                                <UiButton
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => openExternalUrl(effUpdate.releaseUrl || '')}
-                                >
-                                  发布页
-                                </UiButton>
-                              )}
-                            </div>
-                          </>
-                        );
-                      })()}
-                    </div>
-
-                    <div className="ohlao-hairline-row">
-                      <div className="cm-row-main">
-                        <div className="cm-row-title">
                           <RotateCcw size={14} />
-                          <span>无损还原出厂设置</span>
+                          <span>无损还原各端出厂配置</span>
                         </div>
                         <span className="cm-row-sub">按住按钮 1.2 秒执行，还原各端默认配置并保留 .bak-ohlao 备份</span>
                       </div>
@@ -1730,12 +2356,6 @@ export function SettingsModal() {
               </>
             )}
           </div>
-        </div>
-
-        <div className="ohlao-modal-foot">
-          <UiButton variant="ghost" size="sm" onClick={closeSettingsModal}>
-            关闭
-          </UiButton>
         </div>
       </div>
     </div>

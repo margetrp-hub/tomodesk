@@ -249,11 +249,11 @@ export function TitleBar() {
             type="button"
             className={`ohlao-toolbox-btn${activeTab === 'enhance' ? ' active' : ''}`}
             data-testid="topbar-appearance-btn"
-            title="桌宠与跨端外观"
-            onClick={() => openDiyItem('pet')}
+            title="给 AI 客户端换肤、壁纸与端内像素宠（助手外观与桌宠请在设置中修改）"
+            onClick={() => openDiyItem('themes')}
           >
             <Sparkles size={13} strokeWidth={1.9} />
-            <span>桌宠与外观</span>
+            <span>端外观工坊</span>
           </button>
 
           <NotificationCenter />
