@@ -22,12 +22,22 @@ var allowedPrefixes = []string{
 
 // IsAllowedURL checks whether raw is a whitelisted HTTPS remote cover asset URL.
 func IsAllowedURL(raw string) bool {
+	return IsAllowedURLWithOrigin(raw, "")
+}
+
+// IsAllowedURLWithOrigin additionally permits HTTPS cover URLs served from the active workshop origin.
+func IsAllowedURLWithOrigin(raw, activeWorkshopOrigin string) bool {
 	u := strings.TrimSpace(raw)
 	if !strings.HasPrefix(u, "https://") {
 		return false
 	}
 	for _, p := range allowedPrefixes {
 		if strings.HasPrefix(u, p) {
+			return true
+		}
+	}
+	if origin := strings.TrimRight(strings.TrimSpace(activeWorkshopOrigin), "/"); strings.HasPrefix(origin, "https://") {
+		if strings.HasPrefix(u, origin+"/") {
 			return true
 		}
 	}

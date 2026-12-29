@@ -81,10 +81,15 @@ func effectiveWorkshopDiscoverIndexURL() string {
 	if strings.TrimSpace(WorkshopDiscoverIndexURL) != "" {
 		return WorkshopDiscoverIndexURL
 	}
+	if host != nil && host.ActiveWorkshopOrigin != nil {
+		if origin := strings.TrimRight(strings.TrimSpace(host.ActiveWorkshopOrigin()), "/"); origin != "" {
+			return origin + "/workshop-index.json"
+		}
+	}
 	if host != nil && host.DefaultWorkshopIndexURL != nil {
 		return host.DefaultWorkshopIndexURL()
 	}
-	return "https://craft.nisoogo.cv/workshop-index.json"
+	return ""
 }
 
 func effectiveAnthropicSkillsAPIURL() string {

@@ -1,5 +1,4 @@
 export { AppearancePage } from './AppearancePage';
-export { DiyStudioPage } from './DiyStudioPage';
 export {
   FloatingMascot,
   AI_SQUAD_PERSONAS,

@@ -210,44 +210,71 @@ func ResolveOhlaoCLIExePath() string {
 		curDir = host.ExeDir()
 	}
 
+	cliBase := "tomo"
+	if host != nil && host.CLIBinaryName != nil && strings.TrimSpace(host.CLIBinaryName()) != "" {
+		cliBase = strings.TrimSpace(host.CLIBinaryName())
+	}
+	appDir := "TomoDesk"
+	if host != nil && host.AppName != nil && strings.TrimSpace(host.AppName()) != "" {
+		appDir = strings.TrimSpace(host.AppName())
+	}
+
 	if runtime.GOOS == "windows" {
-		// 1. 优先选用同目录下的控制台版 ohlao.exe（避免 -H=windowsgui 子系统差异）
+		names := []string{cliBase + ".exe"}
+		if !strings.EqualFold(cliBase, "ohlao") {
+			names = append(names, "ohlao.exe")
+		}
+		// 1. 优先选用同目录下的控制台版 CLI（避免 -H=windowsgui 子系统差异）
 		if curDir != "" {
-			sib := filepath.Join(curDir, "ohlao.exe")
-			if fsutil.Exists(sib) {
-				return sib
+			for _, name := range names {
+				sib := filepath.Join(curDir, name)
+				if fsutil.Exists(sib) {
+					return sib
+				}
 			}
 		}
-		// 2. 当前程序本身已是 ohlao.exe
-		if curExe != "" && strings.EqualFold(filepath.Base(curExe), "ohlao.exe") && fsutil.Exists(curExe) {
-			return curExe
+		// 2. 当前程序本身已是 CLI 二进制
+		if curExe != "" && fsutil.Exists(curExe) {
+			for _, name := range names {
+				if strings.EqualFold(filepath.Base(curExe), name) {
+					return curExe
+				}
+			}
 		}
-		// 3. 标准安装目录 %LOCALAPPDATA%\OHLAO\bin\ohlao.exe 或 PATH 中的 ohlao.exe
+		// 3. 标准安装目录 %LOCALAPPDATA%\<AppName>\bin\<cli>.exe 或 PATH
 		if lad := strings.TrimSpace(os.Getenv("LOCALAPPDATA")); lad != "" {
-			inst := filepath.Join(lad, "OHLAO", "bin", "ohlao.exe")
-			if fsutil.Exists(inst) {
-				return inst
+			for _, dirName := range []string{appDir, "OHLAO"} {
+				for _, name := range names {
+					inst := filepath.Join(lad, dirName, "bin", name)
+					if fsutil.Exists(inst) {
+						return inst
+					}
+				}
 			}
 		}
-		if lp, lerr := exec.LookPath("ohlao.exe"); lerr == nil && strings.TrimSpace(lp) != "" && fsutil.Exists(lp) {
-			return lp
+		for _, name := range names {
+			if lp, lerr := exec.LookPath(name); lerr == nil && strings.TrimSpace(lp) != "" && fsutil.Exists(lp) {
+				return lp
+			}
 		}
 		if curExe != "" {
 			return curExe
 		}
-		return "ohlao.exe"
+		return cliBase + ".exe"
 	}
 
 	if curDir != "" {
-		sib := filepath.Join(curDir, "ohlao")
-		if fsutil.Exists(sib) {
-			return sib
+		for _, name := range []string{cliBase, "ohlao"} {
+			sib := filepath.Join(curDir, name)
+			if fsutil.Exists(sib) {
+				return sib
+			}
 		}
 	}
 	if curExe != "" {
 		return curExe
 	}
-	return "ohlao"
+	return cliBase
 }
 
 func quotePOSIXArg(s string) string {

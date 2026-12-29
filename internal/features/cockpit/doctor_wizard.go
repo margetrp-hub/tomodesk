@@ -1768,7 +1768,7 @@ func (r DoctorReport) Markdown() string {
 		}
 		writeItems(title, byPlatform[p.ID])
 	}
-	b.WriteString("\n---\n由 OHLAO 助手诊断向导生成，可直接发给客服/开发者排查。\n")
+	b.WriteString("\n---\n由 " + cockpitBrandTitle() + " 诊断向导生成，可直接发给客服/开发者排查。\n")
 	out := b.String()
 	// Markdown 同样过脱敏兜底（诊断项已脱敏，这里防手动指引等拼接遗漏）。
 	out = wizardSanitizeText(out, "", nil)

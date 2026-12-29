@@ -18,7 +18,6 @@ import {
   Zap,
 } from 'lucide-react';
 import { UiButton, UiEmptyState } from '@ai-design-system/react/core';
-import { CollapsibleSidebar, type SidebarNavItem } from '@/features/shell';
 import { MemoryPage } from '@/features/memory';
 import { apiGet, apiPost, openExternalUrl } from '@/lib/api';
 import { useApp } from '@/store/AppContext';
@@ -150,8 +149,6 @@ export function PluginsPage() {
     setPluginSection,
     guardSubTab,
     setGuardSubTab,
-    sidebarCollapsed,
-    toggleSidebarCollapsed,
     mcpVersion,
     openMcpModal,
     pushToast,
@@ -473,7 +470,9 @@ export function PluginsPage() {
     [guardData?.recentEvents],
   );
 
-  const sidebarItems: SidebarNavItem[] = useMemo(
+  const sidebarItems = useMemo<
+    Array<{ id: string; label: string; sub?: string; icon: React.ReactNode; dotTone?: string }>
+  >(
     () => [
       {
         id: 'mcp',

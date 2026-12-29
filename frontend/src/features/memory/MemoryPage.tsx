@@ -19,7 +19,6 @@ import {
   Trash2,
 } from 'lucide-react';
 import { UiBadge, UiButton, UiEmptyState, UiSkeleton } from '@ai-design-system/react/core';
-import { CollapsibleSidebar, type SidebarNavItem } from '@/features/shell';
 import { InsightsPage } from '@/features/usage';
 import { PlatformLogo } from '@/shared/ui/PlatformLogo';
 import { KnowledgeGraphPage } from './KnowledgeGraphPage';
@@ -146,8 +145,6 @@ export function MemoryPage({ embeddedSection }: { embeddedSection?: 'rules' | 'r
     setMemorySection,
     openPluginSection,
     openSettingsModal,
-    sidebarCollapsed,
-    toggleSidebarCollapsed,
     pushToast,
     appendLog,
   } = useApp();
@@ -803,7 +800,9 @@ export function MemoryPage({ embeddedSection }: { embeddedSection?: 'rules' | 'r
   const totalHealthFiles = Number(healthData?.totalFiles ?? 0);
   const totalHealthBytes = Number(healthData?.totalBytes ?? 0);
 
-  const sidebarItems: SidebarNavItem[] = useMemo(
+  const sidebarItems = useMemo<
+    Array<{ id: string; label: string; sub?: string; icon: React.ReactNode; dotTone?: string }>
+  >(
     () => [
       {
         id: 'graph',

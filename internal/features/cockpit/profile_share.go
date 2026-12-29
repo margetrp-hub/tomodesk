@@ -50,6 +50,7 @@ func deepLinkScheme() string {
 var (
 	allowedProfileImportHosts = map[string]bool{
 		"craft.ohlaoai.com": true,
+		"craft.nisoogo.cv":  true,
 	}
 
 	sensitiveKeyNameRe = regexp.MustCompile(`(?i)(key|token|secret|pass|pwd|auth|cookie|bearer|cred|private|jwt|sign|session)`)
@@ -1006,9 +1007,21 @@ func ValidateWhitelistedProfileURL(rawURL string) (*neturl.URL, error) {
 	if u.User != nil {
 		return nil, fmt.Errorf("禁止包含认证信息的 URL")
 	}
-	host := strings.ToLower(strings.TrimSpace(u.Hostname()))
-	if !allowedProfileImportHosts[host] {
-		return nil, fmt.Errorf("域名不在安全白名单内（仅允许 craft.ohlaoai.com）: %s", host)
+	targetHost := strings.ToLower(strings.TrimSpace(u.Hostname()))
+	allowed := allowedProfileImportHosts[targetHost]
+	if !allowed && host != nil {
+		for _, fn := range []func() string{host.ActiveWorkshopOrigin, host.DefaultWorkshopOrigin} {
+			if fn == nil {
+				continue
+			}
+			if wu, werr := neturl.Parse(strings.TrimSpace(fn())); werr == nil && strings.EqualFold(wu.Hostname(), targetHost) {
+				allowed = true
+				break
+			}
+		}
+	}
+	if !allowed {
+		return nil, fmt.Errorf("域名不在安全白名单内（仅允许当前工坊或受信任工坊域名）: %s", targetHost)
 	}
 	if port := u.Port(); port != "" && port != "443" {
 		return nil, fmt.Errorf("禁止非标准端口访问: %s", port)

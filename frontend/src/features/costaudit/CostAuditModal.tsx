@@ -26,7 +26,7 @@ import type {
 import '@/shared/styles/CredentialModals.css';
 import './CostAuditModal.css';
 
-const QUICK_MODELS = ['claude-sonnet-4-5', 'claude-opus-4-6', 'gpt-5.2', 'gpt-4o-mini'];
+const DEFAULT_QUICK_MODELS = ['claude-sonnet-4-6', 'claude-opus-4-6', 'gpt-5.4', 'gpt-5.3-codex'];
 
 const PROTO_CHOICES = [
   { value: '', label: '自动识别' },
@@ -137,7 +137,7 @@ export function CostAuditModal() {
     const initModel =
       keyEntry.model ||
       platform?.defaultModel ||
-      (keyEntry.groupPlatform === 'anthropic' ? 'claude-sonnet-4-5' : 'gpt-5.2');
+      (keyEntry.groupPlatform === 'anthropic' ? DEFAULT_QUICK_MODELS[0] : DEFAULT_QUICK_MODELS[2]);
     setModel(initModel);
     setProtocol(
       keyEntry.protocol && keyEntry.protocol !== 'all'
@@ -291,7 +291,7 @@ export function CostAuditModal() {
                 className="cm-input mono"
                 value={model}
                 onChange={(e) => setModel(e.target.value)}
-                placeholder="claude-sonnet-4-5"
+                placeholder={DEFAULT_QUICK_MODELS[0]}
                 spellCheck={false}
               />
             </div>
@@ -338,7 +338,15 @@ export function CostAuditModal() {
 
           <div className="ca-quick-models">
             <span className="cm-hint">常用模型</span>
-            {QUICK_MODELS.map((m) => (
+            {Array.from(
+              new Set([
+                ...(keyEntry.model ? [keyEntry.model] : []),
+                ...(platform?.defaultModel ? [platform.defaultModel] : []),
+                ...DEFAULT_QUICK_MODELS,
+              ]),
+            )
+              .slice(0, 6)
+              .map((m) => (
               <button
                 key={m}
                 type="button"

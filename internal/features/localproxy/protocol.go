@@ -72,16 +72,29 @@ func (s *Service) handleModels(w http.ResponseWriter, _ *http.Request) {
 	}
 	seen := map[string]bool{}
 	var data []modelObj
+	addModel := func(id, owner string) {
+		id = strings.TrimSpace(id)
+		if id == "" || seen[id] {
+			return
+		}
+		seen[id] = true
+		data = append(data, modelObj{ID: id, Object: "model", OwnedBy: owner})
+	}
+	if s.host != nil && s.host.SettingsSnapshot != nil {
+		snap := s.host.SettingsSnapshot()
+		for plat, m := range snap.PlatformModels {
+			addModel(m, "configured-"+plat)
+		}
+		for _, k := range snap.Keys {
+			addModel(k.Model, "configured-key")
+		}
+	}
 	for _, p := range s.poolCounts() {
 		if p.Ready+p.Cooling == 0 {
 			continue
 		}
 		for _, id := range catalog[p.Platform] {
-			if seen[id] {
-				continue
-			}
-			seen[id] = true
-			data = append(data, modelObj{ID: id, Object: "model", OwnedBy: "tomodesk-" + p.Platform})
+			addModel(id, "tomodesk-"+p.Platform)
 		}
 	}
 	w.Header().Set("content-type", "application/json; charset=utf-8")
