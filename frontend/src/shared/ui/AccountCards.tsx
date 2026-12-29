@@ -8,6 +8,7 @@ import {
   Pencil,
   Play,
   RefreshCw,
+  RotateCw,
   Tag,
   Trash2,
   X,
@@ -26,8 +27,19 @@ import './AccountCards.css';
 
 export interface ProviderBalanceEntry {
   ok: boolean;
+  loading?: boolean;
   needsTopup?: boolean;
   text: string;
+  primary?: string;
+  detail?: string;
+  remainingUsd?: number;
+  limitUsd?: number;
+  usedUsd?: number;
+  todayCost?: number;
+  cacheHitRate?: number;
+  hasCacheStat?: boolean;
+  unlimited?: boolean;
+  currency?: string;
   checkedAt?: string;
 }
 
@@ -276,11 +288,13 @@ export interface OfficialAccountCardProps {
   editingLabel: string;
   switching?: boolean;
   refreshing?: boolean;
+  relaunching?: boolean;
   onEditingLabelChange: (val: string) => void;
   onStartEdit: () => void;
   onSaveEdit: () => void;
   onCancelEdit: () => void;
   onSwitch: () => void;
+  onRelaunch?: () => void;
   onRefresh: () => void;
   onReauth: () => void;
   onDelete: () => void;
@@ -295,11 +309,13 @@ export function OfficialAccountCard({
   editingLabel,
   switching = false,
   refreshing = false,
+  relaunching = false,
   onEditingLabelChange,
   onStartEdit,
   onSaveEdit,
   onCancelEdit,
   onSwitch,
+  onRelaunch,
   onRefresh,
   onReauth,
   onDelete,
@@ -432,22 +448,38 @@ export function OfficialAccountCard({
 
       {/* Footer Action Bar */}
       <div className="ac-card-foot">
-        {active ? (
-          <span className="ac-active-btn">
-            <Check size={13} />
-            <span>使用中</span>
-          </span>
-        ) : (
-          <button
-            type="button"
-            className="ac-switch-btn"
-            disabled={switching}
-            onClick={onSwitch}
-          >
-            <Play size={12} />
-            <span>{switching ? '切换中…' : '切换'}</span>
-          </button>
-        )}
+        <div className="ac-foot-primary">
+          {active ? (
+            <>
+              <span className="ac-active-btn">
+                <Check size={13} />
+                <span>使用中</span>
+              </span>
+              {onRelaunch && (
+                <button
+                  type="button"
+                  className={`ac-relaunch-btn${relaunching ? ' is-spin' : ''}`}
+                  disabled={relaunching}
+                  title="重启并重新打开客户端应用以立即生效"
+                  onClick={onRelaunch}
+                >
+                  <RotateCw size={12} />
+                  <span>{relaunching ? '重开中…' : '重开'}</span>
+                </button>
+              )}
+            </>
+          ) : (
+            <button
+              type="button"
+              className="ac-switch-btn"
+              disabled={switching}
+              onClick={onSwitch}
+            >
+              <Play size={12} />
+              <span>{switching ? '切换中…' : '切换'}</span>
+            </button>
+          )}
+        </div>
 
         <div className="ac-foot-icons">
           <button
@@ -508,9 +540,11 @@ export interface ProviderKeyCardProps {
   audit?: AuditReport;
   iqMonitor?: IQMonitorEntry;
   applying?: boolean;
+  relaunching?: boolean;
   checkingBalance?: boolean;
   showActivate?: boolean;
   onActivate?: () => void;
+  onRelaunch?: () => void;
   onCheckBalance: () => void;
   onOpenAudit?: () => void;
   onEdit: () => void;
@@ -529,9 +563,11 @@ export function ProviderKeyCard({
   audit,
   iqMonitor,
   applying = false,
+  relaunching = false,
   checkingBalance = false,
   showActivate = true,
   onActivate,
+  onRelaunch,
   onCheckBalance,
   onOpenAudit,
   onEdit,
@@ -542,6 +578,19 @@ export function ProviderKeyCard({
   const urlDisplay = (entry.baseUrl || fallbackEndpoint || '').trim();
   const protoLabel = resolveProtocolLabel(entry);
   const modelTxt = entry.model || defaultModel || '';
+  const curSym = balance?.currency === 'CNY' ? '¥' : '$';
+  const hasLimitBar =
+    Boolean(balance?.ok) &&
+    !balance?.unlimited &&
+    typeof balance?.limitUsd === 'number' &&
+    balance.limitUsd > 0 &&
+    typeof balance?.remainingUsd === 'number';
+  const balPct = hasLimitBar
+    ? Math.max(0, Math.min(100, Math.round(((balance?.remainingUsd ?? 0) / (balance?.limitUsd ?? 1)) * 100)))
+    : null;
+  const balLevel: 'ok' | 'warn' | 'err' =
+    balance?.needsTopup ? 'err' : balPct !== null ? (balPct >= 40 ? 'ok' : balPct >= 15 ? 'warn' : 'err') : 'ok';
+  const isBalLoading = Boolean(checkingBalance || balance?.loading);
 
   return (
     <article
@@ -637,51 +686,124 @@ export function ProviderKeyCard({
         )}
       </div>
 
-      {/* Usage & Quota Section */}
+      {/* Usage & Balance Section */}
       <div className="ac-usage-box">
         <div className="ac-usage-hd">
-          <span className="ac-usage-title">用量统计</span>
-          <span className="ac-usage-time">{balance?.checkedAt || (entry.note ? entry.note : '未查询')}</span>
+          <span className="ac-usage-title">余额与用量</span>
+          <span className="ac-usage-time">
+            {isBalLoading ? '读取中…' : balance?.checkedAt || (entry.note ? entry.note : '待读取')}
+          </span>
         </div>
-        {balance ? (
-          <div className={`ac-usage-val${balance.ok && !balance.needsTopup ? ' ok' : ' warn'}`}>
-            {balance.text}
+
+        {isBalLoading && !balance?.ok ? (
+          <div className="ac-usage-loading">
+            <span className="ac-shimmer-bar" aria-hidden="true" />
+            <span>正在读取余额…</span>
+          </div>
+        ) : balance?.ok ? (
+          <div className="ac-bal-block">
+            <div className="ac-bal-main-row">
+              <span className={`ac-usage-val ${balLevel === 'err' ? 'err' : balLevel === 'warn' ? 'warn' : 'ok'}`}>
+                {balance.unlimited
+                  ? '无限额度'
+                  : typeof balance.remainingUsd === 'number' && balance.remainingUsd >= 0
+                    ? `${curSym}${balance.remainingUsd.toFixed(2)}`
+                    : balance.primary || balance.text}
+              </span>
+              {hasLimitBar ? (
+                <span className="ac-bal-cap">
+                  / {curSym}
+                  {balance.limitUsd!.toFixed(2)} ({balPct}%)
+                </span>
+              ) : balance.detail ? (
+                <span className="ac-bal-cap" title={balance.detail}>
+                  {balance.detail}
+                </span>
+              ) : null}
+            </div>
+
+            {hasLimitBar && balPct !== null && (
+              <div className="ac-qwin-track" aria-hidden="true">
+                <span className={`ac-qwin-fill is-${balLevel}`} style={{ width: `${balPct}%` }} />
+              </div>
+            )}
+
+            {(Boolean(balance.todayCost && balance.todayCost > 0) ||
+              Boolean(balance.hasCacheStat) ||
+              Boolean(balance.needsTopup)) && (
+              <div className="ac-bal-chips">
+                {balance.needsTopup && <span className="ac-mini-tag warn">余额不足</span>}
+                {typeof balance.todayCost === 'number' && balance.todayCost > 0 && (
+                  <span className="ac-mini-tag">今日 {curSym}{balance.todayCost.toFixed(2)}</span>
+                )}
+                {balance.hasCacheStat && typeof balance.cacheHitRate === 'number' && (
+                  <span className={`ac-mini-tag ${balance.cacheHitRate >= 50 ? 'ok' : ''}`}>
+                    缓存 {Math.round(balance.cacheHitRate)}%
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+        ) : balance ? (
+          <div className="ac-bal-err-row">
+            <span className="ac-usage-val warn" title={balance.text}>
+              {balance.text}
+            </span>
+            <button type="button" className="ac-text-link" onClick={onCheckBalance}>
+              重试
+            </button>
           </div>
         ) : (
-          <div className="ac-usage-empty">点击下方刷新按钮查询实时额度</div>
+          <div className="ac-usage-empty">点击下方刷新按钮查询实时余额</div>
         )}
       </div>
 
       {/* Footer Action Bar */}
       <div className="ac-card-foot">
-        {showActivate ? (
-          active ? (
-            <span className="ac-active-btn">
-              <Check size={13} />
-              <span>当前启用</span>
-            </span>
+        <div className="ac-foot-primary">
+          {showActivate ? (
+            active ? (
+              <>
+                <span className="ac-active-btn">
+                  <Check size={13} />
+                  <span>当前启用</span>
+                </span>
+                {onRelaunch && (
+                  <button
+                    type="button"
+                    className={`ac-relaunch-btn${relaunching ? ' is-spin' : ''}`}
+                    disabled={relaunching}
+                    title="重启并重新打开客户端应用以立即生效"
+                    onClick={onRelaunch}
+                  >
+                    <RotateCw size={12} />
+                    <span>{relaunching ? '重开中…' : '重开'}</span>
+                  </button>
+                )}
+              </>
+            ) : (
+              <button
+                type="button"
+                className="ac-switch-btn"
+                disabled={applying}
+                onClick={onActivate}
+              >
+                <Play size={12} />
+                <span>{applying ? '启用中…' : '启用'}</span>
+              </button>
+            )
           ) : (
             <button
               type="button"
               className="ac-switch-btn"
-              disabled={applying}
-              onClick={onActivate}
+              disabled={checkingBalance}
+              onClick={onCheckBalance}
             >
-              <Play size={12} />
-              <span>{applying ? '启用中…' : '启用'}</span>
+              <RefreshCw size={12} />
+              <span>{checkingBalance ? '查询中…' : '查余额'}</span>
             </button>
-          )
-        ) : (
-          <button
-            type="button"
-            className="ac-switch-btn"
-            disabled={checkingBalance}
-            onClick={onCheckBalance}
-          >
-            <RefreshCw size={12} />
-            <span>{checkingBalance ? '查询中…' : '查余额'}</span>
-          </button>
-        )}
+          )}
+        </div>
 
         <div className="ac-foot-icons">
           <button

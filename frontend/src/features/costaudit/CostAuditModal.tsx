@@ -111,6 +111,45 @@ export function CostAuditModal() {
   const [monitorInterval, setMonitorInterval] = useState('10');
   const [monitorIncludeStream, setMonitorIncludeStream] = useState(false);
 
+  // Real upstream model list fetched via POST /api/platform/models
+  const [upstreamModels, setUpstreamModels] = useState<string[]>([]);
+  const [upstreamLoading, setUpstreamLoading] = useState(false);
+  const [upstreamError, setUpstreamError] = useState('');
+  const [upstreamExpanded, setUpstreamExpanded] = useState(false);
+
+  const fetchUpstreamModels = useCallback(async (kid: string, pid: string, showToast = false) => {
+    setUpstreamLoading(true);
+    setUpstreamError('');
+    try {
+      const res = await apiPost<{ ok?: boolean; models?: string[]; error?: string }>(
+        '/api/platform/models',
+        { keyId: kid, platform: pid || 'antigravity' },
+      );
+      const list = Array.isArray(res.models) ? res.models.filter((s) => typeof s === 'string' && s.trim()) : [];
+      setUpstreamModels(list);
+      if (res.ok && list.length > 0) {
+        setModel((prev) => (prev.trim() ? prev : list[0]));
+        if (showToast) {
+          pushToast({ text: `已获取上游 ${list.length} 个可用模型`, tone: 'ok', durationMs: 2200 });
+        }
+      } else {
+        const err = res.error || '上游未返回模型列表';
+        setUpstreamError(err);
+        if (showToast) {
+          pushToast({ text: `获取上游模型失败：${err}`, tone: 'warn' });
+        }
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setUpstreamError(msg);
+      if (showToast) {
+        pushToast({ text: `获取上游模型失败：${msg}`, tone: 'warn' });
+      }
+    } finally {
+      setUpstreamLoading(false);
+    }
+  }, [pushToast]);
+
   const loadAuditState = useCallback(async (kid: string) => {
     try {
       const res = await apiGet<CostAuditStateResponse>(`/api/cost-audit/state?keyId=${encodeURIComponent(kid)}`);
@@ -149,8 +188,12 @@ export function CostAuditModal() {
     setNominalMult(keyEntry.nominalMultiplier ? String(keyEntry.nominalMultiplier) : '1.0');
     setQuotaCnyRate(keyEntry.quotaCnyRate ? String(keyEntry.quotaCnyRate) : '');
     setActiveReport(null);
+    setUpstreamModels([]);
+    setUpstreamError('');
+    setUpstreamExpanded(false);
     void loadAuditState(keyEntry.id);
-  }, [costAuditModal.open, keyEntry, platform, loadAuditState]);
+    void fetchUpstreamModels(keyEntry.id, platform?.id || '', false);
+  }, [costAuditModal.open, keyEntry, platform, loadAuditState, fetchUpstreamModels]);
 
   if (!costAuditModal.open || !keyEntry) return null;
 
@@ -285,15 +328,33 @@ export function CostAuditModal() {
           {/* Configuration Grid */}
           <div className="ca-config-grid">
             <div className="cm-field">
-              <label className="cm-label" htmlFor="ca-model">核验模型</label>
+              <div className="ca-label-row">
+                <label className="cm-label" htmlFor="ca-model">核验模型</label>
+                <button
+                  type="button"
+                  className={`ca-fetch-btn${upstreamLoading ? ' is-spin' : ''}`}
+                  disabled={upstreamLoading}
+                  title="拉取该 KEY 上游 /v1/models 真实模型列表"
+                  onClick={() => void fetchUpstreamModels(keyEntry.id, platform?.id || '', true)}
+                >
+                  <RefreshCw size={11} />
+                  <span>{upstreamLoading ? '拉取中…' : '获取上游'}</span>
+                </button>
+              </div>
               <input
                 id="ca-model"
                 className="cm-input mono"
+                list="ca-upstream-model-datalist"
                 value={model}
                 onChange={(e) => setModel(e.target.value)}
-                placeholder={DEFAULT_QUICK_MODELS[0]}
+                placeholder={upstreamModels[0] || DEFAULT_QUICK_MODELS[0]}
                 spellCheck={false}
               />
+              <datalist id="ca-upstream-model-datalist">
+                {upstreamModels.map((m) => (
+                  <option key={m} value={m} />
+                ))}
+              </datalist>
             </div>
             <div className="cm-field">
               <label className="cm-label" htmlFor="ca-proto">请求协议</label>
@@ -337,25 +398,79 @@ export function CostAuditModal() {
           </div>
 
           <div className="ca-quick-models">
-            <span className="cm-hint">常用模型</span>
-            {Array.from(
-              new Set([
-                ...(keyEntry.model ? [keyEntry.model] : []),
-                ...(platform?.defaultModel ? [platform.defaultModel] : []),
-                ...DEFAULT_QUICK_MODELS,
-              ]),
-            )
-              .slice(0, 6)
-              .map((m) => (
-              <button
-                key={m}
-                type="button"
-                className={`ca-chip-btn${model === m ? ' active' : ''}`}
-                onClick={() => setModel(m)}
+            <span className="cm-hint">
+              {upstreamModels.length > 0
+                ? `上游模型 (${upstreamModels.length})`
+                : upstreamLoading
+                  ? '正在获取上游模型…'
+                  : '常用模型'}
+            </span>
+            {upstreamModels.length > 0 && (
+              <select
+                className="ca-upstream-select"
+                aria-label="选择上游模型"
+                value={upstreamModels.includes(model) ? model : ''}
+                onChange={(e) => {
+                  if (e.target.value) setModel(e.target.value);
+                }}
               >
-                {m}
-              </button>
-            ))}
+                <option value="">全部上游模型 ({upstreamModels.length})…</option>
+                {upstreamModels.map((m) => (
+                  <option key={m} value={m}>
+                    {m}
+                  </option>
+                ))}
+              </select>
+            )}
+            {(() => {
+              const sourceList =
+                upstreamModels.length > 0
+                  ? Array.from(
+                      new Set([
+                        ...(keyEntry.model && upstreamModels.includes(keyEntry.model) ? [keyEntry.model] : []),
+                        ...(platform?.defaultModel && upstreamModels.includes(platform.defaultModel)
+                          ? [platform.defaultModel]
+                          : []),
+                        ...upstreamModels,
+                      ]),
+                    )
+                  : Array.from(
+                      new Set([
+                        ...(keyEntry.model ? [keyEntry.model] : []),
+                        ...(platform?.defaultModel ? [platform.defaultModel] : []),
+                        ...DEFAULT_QUICK_MODELS,
+                      ]),
+                    );
+              const visible = upstreamExpanded ? sourceList.slice(0, 24) : sourceList.slice(0, 6);
+              return (
+                <>
+                  {visible.map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      className={`ca-chip-btn${model === m ? ' active' : ''}`}
+                      onClick={() => setModel(m)}
+                    >
+                      {m}
+                    </button>
+                  ))}
+                  {sourceList.length > 6 && (
+                    <button
+                      type="button"
+                      className="ca-chip-btn"
+                      onClick={() => setUpstreamExpanded((v) => !v)}
+                    >
+                      {upstreamExpanded ? '收起' : `+${sourceList.length - 6} 更多`}
+                    </button>
+                  )}
+                </>
+              );
+            })()}
+            {upstreamError && upstreamModels.length === 0 && !upstreamLoading && (
+              <span className="ca-pill warn" title={upstreamError}>
+                上游拉取失败，已回退默认列表
+              </span>
+            )}
           </div>
 
           {/* Check toggles + primary actions */}

@@ -140,7 +140,15 @@ func launchWhitelistedApp(item BootstrapAppCatalogItem, exePath, workDir string)
 
 	extraLaunchEnv := platforms.PlatformExtraLaunchEnv(item.AppID)
 
-	if item.Group != "cli" || strings.HasSuffix(strings.ToLower(exePath), ".app") {
+	if item.Group != "cli" || strings.HasSuffix(strings.ToLower(exePath), ".app") || strings.HasPrefix(exePath, "aumid:") {
+		if strings.HasPrefix(exePath, "aumid:") && BootstrapTargetOS == "windows" {
+			aumid := strings.TrimSpace(strings.TrimPrefix(exePath, "aumid:"))
+			if aumid == "" || strings.ContainsAny(aumid, ";&|`\r\n") {
+				return "", fmt.Errorf("无效的应用标识")
+			}
+			cmd := sysutil.NoConsoleCmd("explorer.exe", "shell:AppsFolder\\"+aumid)
+			return "desktop", cmd.Start()
+		}
 		if BootstrapTargetOS == "darwin" && strings.HasSuffix(strings.ToLower(exePath), ".app") {
 			args := []string{"-a", exePath}
 			if workDir != "" && item.Group == "desktop" {
@@ -233,6 +241,228 @@ func strconvQuoteAppleScript(s string) string {
 	escaped := strings.ReplaceAll(s, `\`, `\\`)
 	escaped = strings.ReplaceAll(escaped, `"`, `\"`)
 	return `"` + escaped + `"`
+}
+
+func detectWindowsMsixAumid(pkgGlob, appID string) string {
+	localAppData := strings.TrimSpace(os.Getenv("LOCALAPPDATA"))
+	if localAppData == "" {
+		return ""
+	}
+	matches, err := filepath.Glob(filepath.Join(localAppData, "Packages", pkgGlob))
+	if err != nil {
+		return ""
+	}
+	for _, m := range matches {
+		base := filepath.Base(m)
+		if base == "" || strings.Contains(strings.ToLower(base), "primaryruntime") {
+			continue
+		}
+		if st, serr := os.Stat(m); serr == nil && st.IsDir() {
+			return base + "!" + appID
+		}
+	}
+	return ""
+}
+
+// relaunchGUIProcessNames strictly allowlists dedicated desktop client executables.
+// NEVER include terminal emulators, shells, node, or ohlao binaries.
+var relaunchGUIProcessNames = map[string][]string{
+	"codex-desktop":    {"Codex"},
+	"claude-desktop":   {"Claude"},
+	"opencode-desktop": {"OpenCode"},
+	"cursor":           {"Cursor"},
+	"vscode":           {"Code"},
+	"cherry":           {"Cherry Studio"},
+	"chatbox":          {"Chatbox"},
+	"nisoo":            {"Nisoo"},
+	"zed":              {"Zed"},
+	"magpie":           {"Magpie"},
+	"dsh":              {"DSH NEXT"},
+}
+
+func companionDesktopAppID(appID string) string {
+	switch strings.ToLower(strings.TrimSpace(appID)) {
+	case "codex":
+		return "codex-desktop"
+	case "claude":
+		return "claude-desktop"
+	case "opencode":
+		return "opencode-desktop"
+	default:
+		return ""
+	}
+}
+
+func isGUIProcessRunning(procNames []string) bool {
+	if len(procNames) == 0 || textutil.IsRunningUnderGoTest() || os.Getenv("AG_NO_KILL") != "" {
+		return false
+	}
+	for _, name := range procNames {
+		if BootstrapTargetOS == "windows" {
+			out, err := sysutil.HiddenCmd("tasklist", "/FI", "IMAGENAME eq "+name+".exe", "/NH").Output()
+			if err == nil && strings.Contains(strings.ToLower(string(out)), strings.ToLower(name+".exe")) {
+				return true
+			}
+		} else {
+			if exec.Command("pgrep", "-x", name).Run() == nil {
+				return true
+			}
+			if BootstrapTargetOS == "darwin" && exec.Command("pgrep", "-f", "/"+name+".app/").Run() == nil {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func stopGUIProcessesAndWait(procNames []string) bool {
+	if !isGUIProcessRunning(procNames) {
+		return false
+	}
+	for _, name := range procNames {
+		if BootstrapTargetOS == "windows" {
+			_ = sysutil.HiddenCmd("taskkill", "/IM", name+".exe", "/F").Run()
+		} else {
+			if BootstrapTargetOS == "darwin" {
+				_ = exec.Command("osascript", "-e", fmt.Sprintf(`tell application "%s" to quit`, name)).Run()
+			}
+			_ = exec.Command("pkill", "-x", name).Run()
+		}
+	}
+	deadline := time.Now().Add(2400 * time.Millisecond)
+	for time.Now().Before(deadline) {
+		if !isGUIProcessRunning(procNames) {
+			break
+		}
+		time.Sleep(180 * time.Millisecond)
+	}
+	time.Sleep(250 * time.Millisecond)
+	return true
+}
+
+// HandlePlatformRelaunch POST /api/platform/relaunch
+// Safely restarts a running dedicated GUI client (or opens a fresh CLI terminal) after switching credentials.
+func HandlePlatformRelaunch(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeBootstrapJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "仅支持 POST 请求"})
+		return
+	}
+	var req struct {
+		Platform      string `json:"platform"`
+		AppID         string `json:"appId"`
+		WorkDir       string `json:"workDir"`
+		PreferDesktop *bool  `json:"preferDesktop"`
+	}
+	if r.Body != nil {
+		_ = json.NewDecoder(io.LimitReader(r.Body, 8192)).Decode(&req)
+	}
+	appID := strings.ToLower(strings.TrimSpace(req.AppID))
+	if appID == "" {
+		appID = strings.ToLower(strings.TrimSpace(req.Platform))
+	}
+	if appID == "" {
+		writeBootstrapJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "缺少客户端标识"})
+		return
+	}
+
+	if appID == "antigravity" {
+		if deps.RelaunchAntigravity == nil {
+			writeBootstrapJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": "未注册 Antigravity 重启入口"})
+			return
+		}
+		if err := deps.RelaunchAntigravity(); err != nil {
+			writeBootstrapJSON(w, http.StatusInternalServerError, map[string]any{
+				"ok":    false,
+				"appId": "antigravity",
+				"error": ScrubBootstrapSecret(err.Error(), ""),
+			})
+			return
+		}
+		writeBootstrapJSON(w, http.StatusOK, map[string]any{
+			"ok":        true,
+			"appId":     "antigravity",
+			"appName":   "Antigravity",
+			"mode":      "desktop",
+			"restarted": true,
+			"message":   "已重开 Antigravity 以应用新配置",
+		})
+		return
+	}
+
+	preferDesktop := true
+	if req.PreferDesktop != nil {
+		preferDesktop = *req.PreferDesktop
+	}
+
+	targetID := appID
+	if compID := companionDesktopAppID(appID); compID != "" {
+		compExe := DetectBootstrapAppExecutable(compID)
+		compRunning := isGUIProcessRunning(relaunchGUIProcessNames[compID])
+		cliExe := DetectBootstrapAppExecutable(appID)
+		if compExe != "" && (compRunning || preferDesktop || cliExe == "") {
+			targetID = compID
+		}
+	}
+
+	item, ok := LookupBootstrapCatalogItem(targetID)
+	if !ok || item.Group == "mobile" {
+		writeBootstrapJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "该工具不支持自动重开"})
+		return
+	}
+
+	workDir, err := resolveOrInitBeginnerWorkspace(req.WorkDir, item.Group == "cli")
+	if err != nil {
+		writeBootstrapJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+
+	exePath := DetectBootstrapAppExecutable(item.AppID)
+	if exePath == "" && targetID != appID {
+		// Fallback to original CLI if desktop companion vanished
+		if origItem, origOK := LookupBootstrapCatalogItem(appID); origOK {
+			item = origItem
+			workDir, _ = resolveOrInitBeginnerWorkspace(req.WorkDir, item.Group == "cli")
+			exePath = DetectBootstrapAppExecutable(item.AppID)
+		}
+	}
+	if exePath == "" {
+		writeBootstrapJSON(w, http.StatusNotFound, map[string]any{
+			"ok":    false,
+			"appId": item.AppID,
+			"error": fmt.Sprintf("尚未在电脑上检测到 %s，请先完成安装", item.Name),
+		})
+		return
+	}
+
+	restarted := false
+	if procNames := relaunchGUIProcessNames[item.AppID]; len(procNames) > 0 {
+		restarted = stopGUIProcessesAndWait(procNames)
+	}
+
+	launchMode, err := launchWhitelistedApp(item, exePath, workDir)
+	if err != nil {
+		writeBootstrapJSON(w, http.StatusInternalServerError, map[string]any{
+			"ok":    false,
+			"appId": item.AppID,
+			"error": ScrubBootstrapSecret("重开失败: "+err.Error(), ""),
+		})
+		return
+	}
+
+	msg := fmt.Sprintf("已打开 %s", item.Name)
+	if restarted {
+		msg = fmt.Sprintf("已自动重启 %s 以应用新配置", item.Name)
+	} else if launchMode == "terminal" {
+		msg = fmt.Sprintf("已打开新的 %s 终端窗口应用新配置", item.Name)
+	}
+	writeBootstrapJSON(w, http.StatusOK, map[string]any{
+		"ok":        true,
+		"appId":     item.AppID,
+		"appName":   item.Name,
+		"mode":      launchMode,
+		"restarted": restarted,
+		"message":   msg,
+	})
 }
 
 // apiBootstrapHelloTest POST /api/bootstrap/hello-test

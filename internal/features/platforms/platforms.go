@@ -2,6 +2,7 @@ package platforms
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -1136,18 +1137,40 @@ func fetchGatewayModelsStrict(endpoint, apiKey string) ([]string, error) {
 	if ep == "" {
 		return nil, fmt.Errorf("未配置可用节点")
 	}
-	if strings.TrimSpace(apiKey) == "" {
+	key := strings.TrimSpace(apiKey)
+	if key == "" {
 		return nil, fmt.Errorf("未绑定有效 KEY")
 	}
-	req, err := http.NewRequest("GET", ep+"/v1/models", nil)
-	if err != nil {
-		return nil, err
+	modelsURL := ep + "/v1/models"
+	if strings.HasSuffix(strings.ToLower(ep), "/v1") {
+		modelsURL = ep + "/models"
 	}
-	req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(apiKey))
-	client := &http.Client{Timeout: 5 * time.Second}
-	resp, err := client.Do(req)
+	doReq := func(useAnthropicHeader bool) (*http.Response, error) {
+		req, err := http.NewRequest("GET", modelsURL, nil)
+		if err != nil {
+			return nil, err
+		}
+		if useAnthropicHeader {
+			req.Header.Set("x-api-key", key)
+			req.Header.Set("anthropic-version", "2023-06-01")
+		} else {
+			req.Header.Set("Authorization", "Bearer "+key)
+		}
+		req.Header.Set("Accept", "application/json")
+		client := &http.Client{Timeout: 8 * time.Second}
+		return client.Do(req)
+	}
+	resp, err := doReq(false)
 	if err != nil {
 		return nil, fmt.Errorf("连接节点超时或不可达")
+	}
+	if resp.StatusCode == 401 || resp.StatusCode == 400 {
+		_ = resp.Body.Close()
+		if altResp, altErr := doReq(true); altErr == nil {
+			resp = altResp
+		} else {
+			return nil, fmt.Errorf("KEY 无效或已失效 (401)")
+		}
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == 401 {
@@ -2540,6 +2563,7 @@ func HandlePlatformApply(w http.ResponseWriter, r *http.Request) {
 		Protocol   string `json:"protocol"`
 		MagpieMode string `json:"magpieMode"`
 		IncludeKey *bool  `json:"includeKey"`
+		Sync       bool   `json:"sync"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&body)
 	meta, ok := FindPlatformMeta(body.Platform)
@@ -2564,22 +2588,22 @@ func HandlePlatformApply(w http.ResponseWriter, r *http.Request) {
 		})
 		host.SaveSettings()
 	}
-	w.Header().Set("content-type", "application/json")
-	json.NewEncoder(w).Encode(map[string]any{"ok": true})
-	go func() {
+
+	runApply := func() error {
 		defer host.EmitDone()
 		if meta.ID == "antigravity" {
 			SetPlatformMode("antigravity", "gateway")
 			host.RunAll()
-			return
+			return nil
 		}
 		if meta.ID == "magpie" {
 			SetPlatformMode("magpie", "gateway")
 			includeKey := body.IncludeKey == nil || *body.IncludeKey
 			entry, hasKey := ResolvePlatformKeyEntry("magpie")
 			if includeKey && (!hasKey || strings.TrimSpace(entry.Key) == "") {
-				host.EmitLog("Magpie: 请先添加或绑定 sk-... KEY，或点击「先导入（稍后贴 Key）」", "err")
-				return
+				msg := "Magpie: 请先添加或绑定 sk-... KEY，或点击「先导入（稍后贴 Key）」"
+				host.EmitLog(msg, "err")
+				return errors.New(msg)
 			}
 			host.RefreshNodes()
 			ep := host.EndpointForKey(entry)
@@ -2591,22 +2615,22 @@ func HandlePlatformApply(w http.ResponseWriter, r *http.Request) {
 				host.EmitLog("正在通过 Magpie CLI 静默导入 OHLAO（节点 "+cleanHostForDetail(ep)+"）…", "dim")
 				if err := ApplyMagpiePlatform(ep, host.ActiveRegister(), entry.Key, "cli", includeKey); err != nil {
 					host.EmitLog("Magpie 导入失败: "+err.Error(), "err")
-					return
+					return err
 				}
 				host.EmitLog("Magpie 已静默写入 OHLAO 供应商（id=ohlao）", "ok")
-				return
+				return nil
 			}
 			host.EmitLog("正在唤起 Magpie 一键导入（节点 "+cleanHostForDetail(ep)+"）…", "dim")
 			if err := ApplyMagpiePlatform(ep, host.ActiveRegister(), entry.Key, "deeplink", includeKey); err != nil {
 				host.EmitLog("唤起 Magpie 失败: "+err.Error(), "err")
-				return
+				return err
 			}
 			if includeKey {
 				host.EmitLog("已唤起 Magpie 导入弹窗，请在 Magpie 窗口点击确认添加", "ok")
 			} else {
 				host.EmitLog("已唤起 Magpie 导入弹窗（未携带 KEY，可在 Magpie 内稍后补充）", "ok")
 			}
-			return
+			return nil
 		}
 		if meta.SupportsProto && strings.TrimSpace(body.Protocol) != "" {
 			proto := NormalizePlatformProto(body.Protocol)
@@ -2620,34 +2644,50 @@ func HandlePlatformApply(w http.ResponseWriter, r *http.Request) {
 		SetPlatformMode(meta.ID, "gateway")
 		entry, hasKey := ResolvePlatformKeyEntry(meta.ID)
 		if !hasKey || strings.TrimSpace(entry.Key) == "" {
-			host.EmitLog(meta.Name+": 请先添加或绑定 sk-... KEY", "err")
-			return
+			msg := meta.Name + ": 请先添加或绑定 sk-... KEY"
+			host.EmitLog(msg, "err")
+			return errors.New(msg)
 		}
-		if !textutil.IsRunningUnderGoTest() {
+		if !textutil.IsRunningUnderGoTest() && !body.Sync {
 			host.RefreshNodes()
 		}
 		ep := host.EndpointForKey(entry)
 		host.EmitLog(fmt.Sprintf("正在为 %s 写入 OHLAO 配置（节点 %s）…", meta.Name, cleanHostForDetail(ep)), "dim")
 		var models []string
-		if shouldFetchGatewayModelsNow(meta.ID, ep) {
+		if !body.Sync && shouldFetchGatewayModelsNow(meta.ID, ep) {
 			models = FetchGatewayModels(ep, entry.Key)
 			host.EmitLog(fmt.Sprintf("已获取 %d 个可用模型", len(models)), "dim")
 		}
 		if err := ApplyNonAGPlatform(meta.ID, ep, entry.Key, entry.Label, PlatformProto(meta.ID), models); err != nil {
 			host.EmitLog(meta.Name+" 配置写入失败: "+err.Error(), "err")
-			return
+			return err
 		}
 		if meta.ID == "cherry" {
 			host.EmitLog("已唤起 Cherry Studio 一键导入弹窗，请在 Cherry Studio 窗口确认保存", "ok")
-			return
+			return nil
 		}
 		host.EmitLog(meta.Name+" 已接入 OHLAO（原配置已安全备份为 .bak-ohlao）", "ok")
-	}()
+		return nil
+	}
+
+	w.Header().Set("content-type", "application/json; charset=utf-8")
+	if body.Sync {
+		if err := runApply(); err != nil {
+			w.WriteHeader(http.StatusInternalServerError)
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "synced": true})
+		return
+	}
+	_ = json.NewEncoder(w).Encode(map[string]any{"ok": true})
+	go func() { _ = runApply() }()
 }
 
 func HandlePlatformRestore(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Platform string `json:"platform"`
+		Sync     bool   `json:"sync"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&body)
 	meta, ok := FindPlatformMeta(body.Platform)
@@ -2655,35 +2695,47 @@ func HandlePlatformRestore(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unknown platform", http.StatusBadRequest)
 		return
 	}
-	w.Header().Set("content-type", "application/json")
-	json.NewEncoder(w).Encode(map[string]any{"ok": true})
-	go func() {
+	runRestore := func() error {
 		defer host.EmitDone()
 		SetPlatformMode(meta.ID, "official")
 		if meta.ID == "antigravity" {
 			dir := host.ResolveAGDir()
 			if dir == "" {
 				host.EmitLog("未检测到 Antigravity 客户端", "err")
-				return
+				return errors.New("未检测到 Antigravity 客户端")
 			}
 			changed, err := host.DisableGatewayForOfficial(dir)
 			if err != nil {
 				host.EmitLog("还原 Antigravity 官方启动文件失败: "+err.Error(), "err")
-				return
+				return err
 			}
 			if changed {
 				host.EmitLog("Antigravity 已无损还原官方启动文件（KEY 与插件已保留）", "ok")
 			} else {
 				host.EmitLog("Antigravity 已处于官方模式", "dim")
 			}
-			return
+			return nil
 		}
 		if err := RestoreNonAGPlatform(meta.ID); err != nil {
 			host.EmitLog(meta.Name+" 还原官方配置失败: "+err.Error(), "err")
-			return
+			return err
 		}
 		host.EmitLog(meta.Name+" 已无损切回官方配置（已保留保存的 KEY）", "ok")
-	}()
+		return nil
+	}
+
+	w.Header().Set("content-type", "application/json; charset=utf-8")
+	if body.Sync {
+		if err := runRestore(); err != nil {
+			w.WriteHeader(http.StatusInternalServerError)
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "synced": true})
+		return
+	}
+	_ = json.NewEncoder(w).Encode(map[string]any{"ok": true})
+	go func() { _ = runRestore() }()
 }
 
 func HandlePlatformTest(w http.ResponseWriter, r *http.Request) {

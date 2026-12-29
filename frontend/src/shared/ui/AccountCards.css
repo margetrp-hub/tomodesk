@@ -508,6 +508,68 @@
   color: var(--ui-warning);
 }
 
+.ac-usage-val.err {
+  color: var(--ui-danger);
+}
+
+.ac-bal-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ac-bal-main-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ac-bal-cap {
+  font-size: 11.5px;
+  color: var(--ui-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ac-bal-chips {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.ac-bal-err-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ac-usage-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--ui-muted);
+}
+
+.ac-shimmer-bar {
+  width: 48px;
+  height: 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ui-muted) 22%, transparent);
+  animation: ac-pulse 1.1s ease-in-out infinite;
+}
+
+@keyframes ac-pulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 0.95; }
+}
+
 .ac-usage-empty {
   font-size: 12px;
   color: var(--ui-muted);
@@ -522,6 +584,46 @@
   padding-top: 10px;
   border-top: 1px solid color-mix(in srgb, var(--ui-border) 62%, transparent);
   margin-top: auto;
+}
+
+.ac-foot-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ac-relaunch-btn {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 550;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.ac-relaunch-btn:hover:not(:disabled) {
+  background: var(--ui-soft);
+  border-color: color-mix(in srgb, var(--ui-accent) 45%, var(--ui-border));
+  color: var(--ui-accent);
+}
+
+.ac-relaunch-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.ac-relaunch-btn.is-spin svg {
+  animation: ac-spin 0.85s linear infinite;
 }
 
 .ac-switch-btn {

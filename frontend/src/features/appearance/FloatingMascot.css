@@ -14,6 +14,10 @@
   cursor: grabbing;
 }
 
+.ohlao-pet-dock.is-booting {
+  opacity: 0;
+}
+
 .ohlao-pet-expanded {
   position: relative;
   display: flex;
@@ -247,7 +251,6 @@
 }
 
 .ohlao-pet-stage:hover .ohlao-pet-avatar-orb {
-  animation: ohlaoPetHoverDance 1.15s cubic-bezier(0.34, 1.56, 0.64, 1) infinite;
   box-shadow: var(--ui-shadow-md), 0 0 0 4px color-mix(in srgb, var(--pet-accent, var(--ui-accent)) 28%, transparent);
 }
 
@@ -377,11 +380,11 @@
   transform: none;
 }
 
-/* Bottom floating dock pill: ✦ AI 天团 | 💬 | — */
+/* Bottom floating dock pill: ✦ AI 天团 | 💬 | — (zero layout shift on hover) */
 .ohlao-pet-hover-pill {
   position: absolute;
   left: 50%;
-  bottom: -8px;
+  bottom: -10px;
   z-index: 4;
   display: inline-flex;
   align-items: center;
@@ -392,15 +395,29 @@
   background: color-mix(in srgb, var(--ui-surface) 94%, transparent);
   backdrop-filter: blur(12px);
   box-shadow: var(--ui-shadow-sm);
-  transform: translateX(-50%) translateY(4px);
-  opacity: 0.92;
-  transition: opacity 160ms ease, transform 160ms ease;
+  transform: translateX(-50%);
+  opacity: 0.96;
+  transition: opacity 140ms ease, border-color 140ms ease;
 }
 
 .ohlao-pet-stage:hover .ohlao-pet-hover-pill,
 .ohlao-pet-dock.is-picker-open .ohlao-pet-hover-pill {
   opacity: 1;
-  transform: translateX(-50%) translateY(0);
+  border-color: color-mix(in srgb, var(--pet-accent, var(--ui-accent)) 42%, var(--ui-border));
+}
+
+.ohlao-pet-dock.is-overlay-mode .ohlao-pet-hover-pill,
+.ohlao-pet-dock.is-overlay-mode .ohlao-pet-stage:hover .ohlao-pet-hover-pill,
+.ohlao-pet-dock.is-overlay-mode.is-picker-open .ohlao-pet-hover-pill {
+  left: auto;
+  right: 0;
+  bottom: -10px;
+  transform: none;
+  background: var(--ui-surface);
+  backdrop-filter: none;
+  box-shadow: none;
+  border-width: 1.5px;
+  opacity: 1;
 }
 
 .ohlao-pet-pill-btn,

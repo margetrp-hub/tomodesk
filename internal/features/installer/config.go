@@ -13,6 +13,7 @@ type Deps struct {
 	CountEnvConflicts            func() int
 	InspectExpiredProfileStashes func(now time.Time) (int64, int)
 	PruneExpiredProfileStashes   func(now time.Time) (int64, int)
+	RelaunchAntigravity          func() error
 }
 
 var (

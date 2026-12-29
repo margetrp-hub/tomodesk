@@ -92,6 +92,39 @@ func runAll() {
 	launchApp(dir, shimChanged || cfgChanged)
 }
 
+// relaunchAntigravity syncs official/gateway startup files and forcefully restarts Antigravity.
+func relaunchAntigravity() error {
+	dir := resolveDir()
+	if dir == "" {
+		return fmt.Errorf("未检测到 Antigravity 安装目录")
+	}
+	if activeMode() == "official" {
+		if _, err := disableGatewayForOfficial(dir); err != nil {
+			return fmt.Errorf("还原官方启动文件失败: %w", err)
+		}
+		launchApp(dir, true)
+		return nil
+	}
+	agEntry, _ := resolvePlatformKeyEntry("antigravity")
+	key := strings.TrimSpace(agEntry.Key)
+	if key == "" {
+		key = keyForAntigravity()
+	}
+	if strings.TrimSpace(key) != "" {
+		ep := endpointForKeyEntry(agEntry)
+		if _, err := applyShim(dir); err != nil {
+			return fmt.Errorf("垫片写入失败: %w", err)
+		}
+		if _, err := writeGatewayConfig(dir, ep, key); err != nil {
+			return fmt.Errorf("通道配置写入失败: %w", err)
+		}
+		_ = protectAutoUpdate(dir)
+		restoreLegacyTokenIfBackedUp()
+	}
+	launchApp(dir, true)
+	return nil
+}
+
 func runRepair() {
 	dir := resolveDir()
 	if dir == "" {

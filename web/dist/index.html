@@ -5,10 +5,25 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="ag-token" content="__AG_SESSION_TOKEN__" />
   <title>TomoDesk</title>
-  <link rel="stylesheet" href="./assets/main-7SCIGIXP.css" />
+  <script>
+    if (location.search.indexOf('petOverlay=1') !== -1) {
+      document.documentElement.classList.add('ohlao-pet-overlay-html');
+    }
+  </script>
+  <style>
+    html.ohlao-pet-overlay-html,
+    html.ohlao-pet-overlay-html body,
+    html.ohlao-pet-overlay-html #root {
+      background: transparent !important;
+      overflow: hidden !important;
+      margin: 0;
+      padding: 0;
+    }
+  </style>
+  <link rel="stylesheet" href="./assets/main-KO5MZSKQ.css" />
 </head>
 <body>
   <div id="root"></div>
-  <script type="module" src="./assets/main-SYN43OBX.js"></script>
+  <script type="module" src="./assets/main-DVM2LZE2.js"></script>
 </body>
 </html>

@@ -251,6 +251,11 @@ func DetectBootstrapAppExecutable(appID string) string {
 				return c
 			}
 		}
+		if BootstrapTargetOS == "windows" {
+			if aumid := detectWindowsMsixAumid("Claude_*", "Claude"); aumid != "" {
+				return "aumid:" + aumid
+			}
+		}
 	case "opencode-desktop":
 		var cands []string
 		if BootstrapTargetOS == "windows" {
@@ -281,6 +286,11 @@ func DetectBootstrapAppExecutable(appID string) string {
 		for _, c := range cands {
 			if c != "" && fsutil.Exists(c) {
 				return c
+			}
+		}
+		if BootstrapTargetOS == "windows" {
+			if aumid := detectWindowsMsixAumid("OpenAI.Codex_*", "App"); aumid != "" {
+				return "aumid:" + aumid
 			}
 		}
 	case "cursor":

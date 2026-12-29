@@ -869,7 +869,7 @@ func (s *Service) applyOfficialAccountSwitch(rec officialAccountRecord, relaunch
 		s.setActiveOfficialAccountID("antigravity", rec.ID)
 		if relaunch && !textutil.IsRunningUnderGoTest() && os.Getenv("AG_NO_KILL") == "" {
 			if dir := s.resolveAGDir(); dir != "" {
-				s.launchAGApp(dir, false)
+				s.launchAGApp(dir, true)
 			}
 		}
 		return "已切换 Antigravity 官方账号凭据（" + textutil.FirstNonEmpty(rec.Email, rec.Label) + "），重启 Antigravity 即可生效", nil

@@ -103,7 +103,15 @@ export interface BillingResponse {
   planName?: string;
   primary?: string;
   detail?: string;
+  remainingUsd?: number;
+  limitUsd?: number;
+  usedUsd?: number;
+  balanceUsd?: number;
+  unlimited?: boolean;
+  currency?: string;
   todayCost?: number;
+  cacheHitRate?: number;
+  hasCacheStat?: boolean;
   needsTopup?: boolean;
   status?: string;
   error?: string;

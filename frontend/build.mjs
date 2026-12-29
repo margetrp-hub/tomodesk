@@ -56,6 +56,21 @@ function writeIndexHtml(metafile) {
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="ag-token" content="__AG_SESSION_TOKEN__" />
   <title>TomoDesk</title>
+  <script>
+    if (location.search.indexOf('petOverlay=1') !== -1) {
+      document.documentElement.classList.add('ohlao-pet-overlay-html');
+    }
+  </script>
+  <style>
+    html.ohlao-pet-overlay-html,
+    html.ohlao-pet-overlay-html body,
+    html.ohlao-pet-overlay-html #root {
+      background: transparent !important;
+      overflow: hidden !important;
+      margin: 0;
+      padding: 0;
+    }
+  </style>
   ${entryCss ? `<link rel="stylesheet" href="./${entryCss}" />` : ''}
 </head>
 <body>

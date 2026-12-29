@@ -174,7 +174,7 @@ function loadCollapsed(): boolean {
 
 export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean }) {
   const { state, updateInfo, openDiyItem, openClientZone } = useApp();
-  const { diy, patchDiyDraft, saveDiyScopes, refreshSkins } = useSkinsStudio();
+  const { skinsState, diy, patchDiyDraft, saveDiyScopes, refreshSkins } = useSkinsStudio();
   const portraitPack = useMascotPack();
   const customMascots = useCustomMascots();
   const { videos: videoPack } = useMascotMedia();
@@ -208,10 +208,10 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
   const [collapsed, setCollapsed] = useState<boolean>(loadCollapsed);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
-  const [hovering, setHovering] = useState(false);
   const [bouncing, setBouncing] = useState(false);
   const [burstTick, setBurstTick] = useState(0);
   const [videoReady, setVideoReady] = useState(false);
+  const [overlayReady, setOverlayReady] = useState(!overlayMode);
   const [mood, setMood] = useState<'idle' | 'working' | 'cheer'>('idle');
   const [lineIdx, setLineIdx] = useState(0);
   const [customBubble, setCustomBubble] = useState<{
@@ -273,9 +273,16 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
 
   useEffect(() => {
     if (!overlayMode) return;
-    const raf = window.requestAnimationFrame(reportOverlayHitRects);
-    const t1 = window.setTimeout(reportOverlayHitRects, 180);
-    const t2 = window.setTimeout(reportOverlayHitRects, 420);
+    if (!skinsState || !enabled) return;
+    let raf2 = 0;
+    const raf1 = window.requestAnimationFrame(() => {
+      raf2 = window.requestAnimationFrame(() => {
+        setOverlayReady(true);
+        reportOverlayHitRects();
+      });
+    });
+    const t1 = window.setTimeout(reportOverlayHitRects, 220);
+    const t2 = window.setTimeout(reportOverlayHitRects, 520);
     let ro: ResizeObserver | null = null;
     if (typeof ResizeObserver !== 'undefined' && dockRef.current) {
       ro = new ResizeObserver(() => reportOverlayHitRects());
@@ -283,13 +290,14 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
     }
     window.addEventListener('resize', reportOverlayHitRects);
     return () => {
-      window.cancelAnimationFrame(raf);
+      window.cancelAnimationFrame(raf1);
+      window.cancelAnimationFrame(raf2);
       window.clearTimeout(t1);
       window.clearTimeout(t2);
       ro?.disconnect();
       window.removeEventListener('resize', reportOverlayHitRects);
     };
-  }, [overlayMode, reportOverlayHitRects, collapsed, pickerOpen, diy.mascotBubble, diy.mascotSize, customBubble, lineIdx, enabled]);
+  }, [overlayMode, skinsState, reportOverlayHitRects, collapsed, pickerOpen, diy.mascotBubble, diy.mascotSize, customBubble, lineIdx, enabled]);
 
   const moodTimerRef = useRef<number | null>(null);
   const dragRef = useRef<{
@@ -427,7 +435,7 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
   }, [enabled, hiddenByDesktopOverlay, overlayMode, refreshSkins, activePersona.name, activePersona.cheer]);
 
   const videoState =
-    mood === 'cheer' ? 'cheer' : mood === 'working' ? 'working' : hovering ? 'waking' : 'idle';
+    mood === 'cheer' ? 'cheer' : mood === 'working' ? 'working' : 'idle';
   const memberVideos = videoPack[activePersona.id];
   const rawVideoRoute = memberVideos?.[videoState] || memberVideos?.idle || '';
   const videoSrc = rawVideoRoute ? authedUrl(rawVideoRoute) : '';
@@ -436,6 +444,8 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
     setVideoReady(false);
   }, [videoSrc]);
 
+  // Wait for persisted DIY config before painting overlay so it never flashes default bubble/size on startup
+  if (overlayMode && !skinsState) return null;
   if (!enabled || hiddenByDesktopOverlay) return null;
 
   const portraits = portraitPack[activePersona.id] ?? portraitPack.hajimi;
@@ -605,10 +615,10 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
   return (
     <div
       ref={dockRef}
-      className={`ohlao-pet-dock${sizeClass}${overlayMode ? ' is-overlay-mode' : ''}${dragging ? ' is-dragging' : ''}${pickerOpen ? ' is-picker-open' : ''}`}
+      className={`ohlao-pet-dock${sizeClass}${overlayMode ? ' is-overlay-mode' : ''}${overlayMode && !overlayReady ? ' is-booting' : ''}${dragging ? ' is-dragging' : ''}${pickerOpen ? ' is-picker-open' : ''}`}
       style={{
-        right: overlayMode ? 22 : pos.right,
-        bottom: overlayMode ? 20 : pos.bottom,
+        right: overlayMode ? 24 : pos.right,
+        bottom: overlayMode ? 22 : pos.bottom,
         ['--pet-accent' as string]: activePersona.accent,
       }}
       aria-label="3D 桌面桌宠"
@@ -678,13 +688,6 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
           {/* Real 60fps 3D video + anime portrait orb + bottom ✦ AI 天团 dock pill */}
           <div
             className="ohlao-pet-stage"
-            title={
-              overlayMode
-                ? `${activePersona.name} · 点击互动 · 按住可拖到全电脑屏幕任意位置`
-                : `${activePersona.name} · 点击互动 · 按住拖动`
-            }
-            onMouseEnter={() => setHovering(true)}
-            onMouseLeave={() => setHovering(false)}
             onPointerDown={startDrag}
             onPointerMove={moveDrag}
             onPointerUp={(e) => endDrag(e, handlePoke)}
@@ -700,13 +703,22 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
             )}
             <div className={`ohlao-pet-avatar-orb${bouncing ? ' is-bouncing' : ''}`}>
               {imgSrc && (
-                <img className="ohlao-pet-avatar-img" src={imgSrc} alt={activePersona.name} draggable={false} />
+                <img
+                  className="ohlao-pet-avatar-img"
+                  src={imgSrc}
+                  alt={activePersona.name}
+                  width={90}
+                  height={90}
+                  draggable={false}
+                />
               )}
               {videoSrc && (
                 <video
                   key={videoSrc}
                   className={`ohlao-pet-avatar-video${videoReady ? ' is-ready' : ''}`}
                   src={videoSrc}
+                  width={90}
+                  height={90}
                   autoPlay
                   loop
                   muted

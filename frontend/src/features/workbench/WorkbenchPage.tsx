@@ -14,6 +14,7 @@ import {
   Play,
   Plus,
   RefreshCw,
+  RotateCw,
   Search,
   UserCheck,
   Wrench,
@@ -94,10 +95,41 @@ function matchKeyForPlat(p: PlatformInfo, keys: KeyEntry[]): { key: KeyEntry | n
   return { key: null, conflict: false };
 }
 
-interface BillingCacheEntry {
-  ok: boolean;
-  needsTopup?: boolean;
-  text: string;
+function billingRespToEntry(b: BillingResponse): ProviderBalanceEntry {
+  if (!b.ok) {
+    return {
+      ok: false,
+      text: b.error || '查询失败',
+      checkedAt: formatTimeShort(),
+    };
+  }
+  const txt = `${b.primary || '可用'}${b.detail ? ` · ${b.detail}` : ''}`;
+  return {
+    ok: true,
+    needsTopup: b.needsTopup,
+    text: txt,
+    primary: b.primary,
+    detail: b.detail,
+    remainingUsd: typeof b.remainingUsd === 'number' ? b.remainingUsd : undefined,
+    limitUsd: typeof b.limitUsd === 'number' ? b.limitUsd : undefined,
+    usedUsd: typeof b.usedUsd === 'number' ? b.usedUsd : undefined,
+    todayCost: typeof b.todayCost === 'number' ? b.todayCost : undefined,
+    cacheHitRate: typeof b.cacheHitRate === 'number' ? b.cacheHitRate : undefined,
+    hasCacheStat: Boolean(b.hasCacheStat),
+    unlimited: Boolean(b.unlimited),
+    currency: b.currency || 'USD',
+    checkedAt: formatTimeShort(),
+  };
+}
+
+const AUTO_RELAUNCH_STORAGE = 'ohlao_auto_relaunch_on_switch';
+
+function loadAutoRelaunchPref(): boolean {
+  try {
+    return localStorage.getItem(AUTO_RELAUNCH_STORAGE) !== '0';
+  } catch {
+    return true;
+  }
 }
 
 export function WorkbenchPage() {
@@ -121,6 +153,7 @@ export function WorkbenchPage() {
   const [credTypeFilter, setCredTypeFilter] = useState<'all' | 'official' | 'keys' | 'all_groups'>('all');
   const [providerLayout, setProviderLayout] = useState<'grid' | 'list'>('grid');
   const [protoFilter, setProtoFilter] = useState<string>('all');
+  const [autoRelaunch, setAutoRelaunch] = useState<boolean>(loadAutoRelaunchPref);
   const [addMenuOpen, setAddMenuOpen] = useState(false);
   const [dirMenuOpen, setDirMenuOpen] = useState(false);
   const [busyId, setBusyId] = useState<string>('');
@@ -136,7 +169,25 @@ export function WorkbenchPage() {
   const [editingOfficialLabel, setEditingOfficialLabel] = useState<string>('');
   const addMenuRef = useRef<HTMLDivElement | null>(null);
   const dirMenuRef = useRef<HTMLDivElement | null>(null);
+  const autoFetchedKeysRef = useRef<Set<string>>(new Set());
   const pendingOfficialDeletesRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+
+  const toggleAutoRelaunch = () => {
+    setAutoRelaunch((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(AUTO_RELAUNCH_STORAGE, next ? '1' : '0');
+      } catch {
+        // ignore
+      }
+      pushToast({
+        text: next ? '已开启：切换凭证后自动重开对应应用' : '已关闭：切换凭证后仅写配置，不自动重开',
+        tone: 'ok',
+        durationMs: 2200,
+      });
+      return next;
+    });
+  };
 
   useEffect(() => {
     if (!addMenuOpen && !dirMenuOpen) return;
@@ -376,16 +427,48 @@ export function WorkbenchPage() {
     }
   };
 
+  const handleRelaunchClient = async (p: PlatformInfo, quiet = false): Promise<string> => {
+    setBusyId(`relaunch:${p.id}`);
+    try {
+      const res = await apiPost<{ ok?: boolean; message?: string; appName?: string; error?: string }>(
+        '/api/platform/relaunch',
+        { platform: p.id, preferDesktop: true },
+      );
+      const msg = res.message || `已重开 ${res.appName || p.name}`;
+      if (!quiet) {
+        pushToast({ text: msg, tone: 'ok', durationMs: 2600 });
+      }
+      return msg;
+    } catch (err) {
+      const errMsg = err instanceof Error ? err.message : String(err);
+      if (!quiet) {
+        pushToast({ text: `重开失败：${errMsg}`, tone: 'warn' });
+      }
+      return '';
+    } finally {
+      setBusyId('');
+    }
+  };
+
   const handleActivateOfficial = async (p: PlatformInfo) => {
     setBusyId('official');
     try {
       if (p.id === 'antigravity') {
         await apiPost('/api/mode', { mode: 'official' });
         await refreshState();
-        pushToast({ text: 'Antigravity 已切回官方模式，点下方打开生效', tone: 'ok' });
       } else {
-        await apiPost('/api/platform/restore', { platform: p.id });
+        await apiPost('/api/platform/restore', { platform: p.id, sync: true });
         await refreshState();
+      }
+      if (autoRelaunch && (p.installed || p.id === 'antigravity')) {
+        const relaunchMsg = await handleRelaunchClient(p, true);
+        pushToast({
+          text: relaunchMsg
+            ? `${p.name} 已切回官方账号 · ${relaunchMsg}`
+            : `${p.name} 已无损切回官方账号`,
+          tone: 'ok',
+        });
+      } else {
         pushToast({ text: `${p.name} 已无损切回官方账号`, tone: 'ok' });
       }
     } catch (err) {
@@ -402,16 +485,26 @@ export function WorkbenchPage() {
         await apiPost('/api/mode', { mode: 'gateway' });
         await apiPost('/api/platform/bind-key', { platform: 'antigravity', keyId: k.id });
         await refreshState();
-        pushToast({ text: `已绑定「${k.label || k.mask}」，点下方打开生效`, tone: 'ok' });
       } else {
-        const payload: Record<string, unknown> = { platform: p.id, keyId: k.id };
+        const payload: Record<string, unknown> = { platform: p.id, keyId: k.id, sync: true };
         if (p.id === 'magpie') {
           payload.magpieMode = 'deeplink';
           payload.includeKey = true;
         }
         await apiPost('/api/platform/apply', payload);
         await refreshState();
-        pushToast({ text: `已为 ${p.name} 启用「${k.label || k.mask}」`, tone: 'ok' });
+      }
+      const keyName = k.label || k.mask;
+      if (autoRelaunch && (p.installed || p.id === 'antigravity')) {
+        const relaunchMsg = await handleRelaunchClient(p, true);
+        pushToast({
+          text: relaunchMsg
+            ? `已为 ${p.name} 启用「${keyName}」 · ${relaunchMsg}`
+            : `已为 ${p.name} 启用「${keyName}」`,
+          tone: 'ok',
+        });
+      } else {
+        pushToast({ text: `已为 ${p.name} 启用「${keyName}」`, tone: 'ok' });
       }
     } catch (err) {
       pushToast({ text: `启用失败：${err instanceof Error ? err.message : String(err)}`, tone: 'err' });
@@ -422,20 +515,16 @@ export function WorkbenchPage() {
 
   const handleCheckBalance = async (k: KeyEntry) => {
     setBusyId(`bal:${k.id}`);
+    setBillingMap((prev) => ({
+      ...prev,
+      [k.id]: { ...(prev[k.id] ?? { ok: false, text: '' }), loading: true },
+    }));
     try {
       const b = await apiGet<BillingResponse>(`/api/billing?keyId=${encodeURIComponent(k.id)}`);
-      if (b.ok) {
-        const txt = `${b.primary || '可用'}${b.detail ? ` · ${b.detail}` : ''}`;
-        setBillingMap((prev) => ({
-          ...prev,
-          [k.id]: { ok: true, needsTopup: b.needsTopup, text: txt, checkedAt: formatTimeShort() },
-        }));
-      } else {
-        setBillingMap((prev) => ({
-          ...prev,
-          [k.id]: { ok: false, text: b.error || '查询失败', checkedAt: formatTimeShort() },
-        }));
-      }
+      setBillingMap((prev) => ({
+        ...prev,
+        [k.id]: billingRespToEntry(b),
+      }));
     } catch (err) {
       setBillingMap((prev) => ({
         ...prev,
@@ -463,13 +552,17 @@ export function WorkbenchPage() {
         );
       }
       for (const { k } of list.slice(0, 12)) {
+        autoFetchedKeysRef.current.add(k.id);
+        setBillingMap((prev) => ({
+          ...prev,
+          [k.id]: { ...(prev[k.id] ?? { ok: false, text: '' }), loading: true },
+        }));
         tasks.push(
           apiGet<BillingResponse>(`/api/billing?keyId=${encodeURIComponent(k.id)}`)
             .then((b) => {
-              const txt = b.ok ? `${b.primary || '可用'}${b.detail ? ` · ${b.detail}` : ''}` : b.error || '查询失败';
               setBillingMap((prev) => ({
                 ...prev,
-                [k.id]: { ok: Boolean(b.ok), needsTopup: b.needsTopup, text: txt, checkedAt: formatTimeShort() },
+                [k.id]: billingRespToEntry(b),
               }));
             })
             .catch((err) => {
@@ -516,15 +609,27 @@ export function WorkbenchPage() {
   const handleSwitchOfficialAcc = async (acc: OfficialAccount) => {
     setBusyId(`sw:${acc.id}`);
     try {
+      const wantRelaunch = autoRelaunch && Boolean(activePlat?.installed || acc.platform === 'antigravity');
       const res = await apiPost<{ ok?: boolean; message?: string }>('/api/official-accounts/switch', {
         platform: acc.platform,
         id: acc.id,
+        relaunch: acc.platform === 'antigravity' && wantRelaunch,
       });
       await refreshState();
-      pushToast({
-        text: res.message || `已切至官方账号「${acc.label || acc.email}」`,
-        tone: 'ok',
-      });
+      if (wantRelaunch && acc.platform !== 'antigravity' && activePlat) {
+        const relaunchMsg = await handleRelaunchClient(activePlat, true);
+        pushToast({
+          text: relaunchMsg
+            ? `已切至「${acc.label || acc.email}」 · ${relaunchMsg}`
+            : res.message || `已切至官方账号「${acc.label || acc.email}」`,
+          tone: 'ok',
+        });
+      } else {
+        pushToast({
+          text: res.message || `已切至官方账号「${acc.label || acc.email}」`,
+          tone: 'ok',
+        });
+      }
     } catch (err) {
       pushToast({ text: `切号失败：${err instanceof Error ? err.message : String(err)}`, tone: 'err' });
     } finally {
@@ -779,6 +884,47 @@ export function WorkbenchPage() {
     return visibleKeys.filter(({ k }) => resolveProtocolLabel(k, activePlat?.requiredGroup) === protoFilter);
   }, [visibleKeys, protoFilter, activePlat?.requiredGroup]);
 
+  // Auto-fetch balances for visible KEY cards once per key when viewing Credentials tab
+  useEffect(() => {
+    if (zoneTab !== 'keys' || !activePlat) return;
+    const toFetch = filteredProviderKeys
+      .map(({ k }) => k)
+      .filter((k) => !autoFetchedKeysRef.current.has(k.id))
+      .slice(0, 8);
+    if (toFetch.length === 0) return;
+
+    let cancelled = false;
+    for (const k of toFetch) {
+      autoFetchedKeysRef.current.add(k.id);
+      setBillingMap((prev) => ({
+        ...prev,
+        [k.id]: { ...(prev[k.id] ?? { ok: false, text: '' }), loading: true },
+      }));
+      void apiGet<BillingResponse>(`/api/billing?keyId=${encodeURIComponent(k.id)}`)
+        .then((b) => {
+          if (cancelled) return;
+          setBillingMap((prev) => ({
+            ...prev,
+            [k.id]: billingRespToEntry(b),
+          }));
+        })
+        .catch((err) => {
+          if (cancelled) return;
+          setBillingMap((prev) => ({
+            ...prev,
+            [k.id]: {
+              ok: false,
+              text: err instanceof Error ? err.message : '读取失败',
+              checkedAt: formatTimeShort(),
+            },
+          }));
+        });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [zoneTab, activePlat?.id, filteredProviderKeys]);
+
   const isOfficialActive = activePlat?.mode === 'official';
   const isAG = activePlat?.id === 'antigravity';
   const hasLegacyTheme = Boolean(state?.theme || state?.themeDone);
@@ -802,6 +948,16 @@ export function WorkbenchPage() {
                   <span className={`ohlao-dot${platStatus.tone ? ` ${platStatus.tone}` : ''}`} />
                   <span>{!activePlat.installed && !activePlat.configured ? '未安装' : platStatus.text}</span>
                 </span>
+                {activePlat.installed && (
+                  <span className="wb-head-chip">
+                    {activePlat.group === 'cli' ? 'CLI / 桌面' : activePlat.group === 'chat' ? '桌面对话' : '桌面应用'}
+                  </span>
+                )}
+                {activePlat.defaultModel && activePlat.mode !== 'official' && (
+                  <span className="wb-head-chip mono" title={`当前默认模型：${activePlat.defaultModel}`}>
+                    {activePlat.defaultModel}
+                  </span>
+                )}
               </div>
               <div className="wb-plat-actions">
                 {!activePlat.installed ? (
@@ -1106,6 +1262,18 @@ export function WorkbenchPage() {
                   </div>
 
                   <div className="wb-toolbar-right">
+                    <button
+                      type="button"
+                      className={`wb-relaunch-toggle${autoRelaunch ? ' on' : ''}`}
+                      aria-pressed={autoRelaunch}
+                      title="切换账号或 API KEY 后自动关闭并重新打开对应客户端应用"
+                      onClick={toggleAutoRelaunch}
+                    >
+                      <RotateCw size={12} />
+                      <span>切后重开</span>
+                      <span className={`wb-relaunch-dot${autoRelaunch ? ' on' : ''}`} aria-hidden="true" />
+                    </button>
+
                     <UiButton
                       variant="outline"
                       size="sm"
@@ -1225,6 +1393,7 @@ export function WorkbenchPage() {
                           editingLabel={editingOfficialLabel}
                           switching={busyId === `sw:${acc.id}`}
                           refreshing={busyId === `q:${acc.id}`}
+                          relaunching={busyId === `relaunch:${activePlat.id}`}
                           onEditingLabelChange={setEditingOfficialLabel}
                           onStartEdit={() => {
                             setEditingOfficialId(acc.id);
@@ -1233,6 +1402,11 @@ export function WorkbenchPage() {
                           onSaveEdit={() => void handleSaveOfficialRename(acc)}
                           onCancelEdit={() => setEditingOfficialId('')}
                           onSwitch={() => void handleSwitchOfficialAcc(acc)}
+                          onRelaunch={
+                            activePlat.installed || isAG
+                              ? () => void handleRelaunchClient(activePlat)
+                              : undefined
+                          }
                           onRefresh={() => void handleRefreshOneOfficial(acc)}
                           onReauth={() =>
                             openOfficialModal(acc.platform, {
@@ -1276,22 +1450,38 @@ export function WorkbenchPage() {
                           </div>
                         </div>
                         <div className="ac-card-foot">
-                          {isOfficialActive ? (
-                            <span className="ac-active-btn">
-                              <Check size={13} />
-                              <span>当前启用</span>
-                            </span>
-                          ) : (
-                            <button
-                              type="button"
-                              className="ac-switch-btn"
-                              disabled={busyId === 'official'}
-                              onClick={() => void handleActivateOfficial(activePlat)}
-                            >
-                              <Play size={12} />
-                              <span>{busyId === 'official' ? '切换中…' : '切回官方'}</span>
-                            </button>
-                          )}
+                          <div className="ac-foot-primary">
+                            {isOfficialActive ? (
+                              <>
+                                <span className="ac-active-btn">
+                                  <Check size={13} />
+                                  <span>当前启用</span>
+                                </span>
+                                {(activePlat.installed || isAG) && (
+                                  <button
+                                    type="button"
+                                    className={`ac-relaunch-btn${busyId === `relaunch:${activePlat.id}` ? ' is-spin' : ''}`}
+                                    disabled={busyId === `relaunch:${activePlat.id}`}
+                                    title="重启并重新打开客户端应用以立即生效"
+                                    onClick={() => void handleRelaunchClient(activePlat)}
+                                  >
+                                    <RotateCw size={12} />
+                                    <span>{busyId === `relaunch:${activePlat.id}` ? '重开中…' : '重开'}</span>
+                                  </button>
+                                )}
+                              </>
+                            ) : (
+                              <button
+                                type="button"
+                                className="ac-switch-btn"
+                                disabled={busyId === 'official'}
+                                onClick={() => void handleActivateOfficial(activePlat)}
+                              >
+                                <Play size={12} />
+                                <span>{busyId === 'official' ? '切换中…' : '切回官方'}</span>
+                              </button>
+                            )}
+                          </div>
                           {OFFICIAL_MULTI_PLATFORMS.has(activePlat.id) && (
                             <div className="ac-foot-icons">
                               <button
@@ -1324,9 +1514,15 @@ export function WorkbenchPage() {
                         audit={auditMap[k.id]}
                         iqMonitor={monitorMap[k.id]}
                         applying={busyId === k.id}
+                        relaunching={busyId === `relaunch:${activePlat.id}`}
                         checkingBalance={busyId === `bal:${k.id}`}
                         showActivate
                         onActivate={() => void handleApplyKey(activePlat, k)}
+                        onRelaunch={
+                          activePlat.installed || isAG
+                            ? () => void handleRelaunchClient(activePlat)
+                            : undefined
+                        }
                         onCheckBalance={() => void handleCheckBalance(k)}
                         onOpenAudit={() => openCostAuditModal({ keyId: k.id, platformId: activePlat.id })}
                         onEdit={() => openCcsKeyModal({ mode: 'edit', keyId: k.id, platformId: activePlat.id })}

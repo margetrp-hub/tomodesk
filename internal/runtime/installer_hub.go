@@ -47,6 +47,7 @@ func ensureInstallerConfigured() {
 			},
 			InspectExpiredProfileStashes: inspectExpiredProfileStashesForInstaller,
 			PruneExpiredProfileStashes:   pruneExpiredProfileStashesForInstaller,
+			RelaunchAntigravity:          relaunchAntigravity,
 		})
 	})
 }
@@ -187,6 +188,10 @@ func apiBootstrapCancel(w http.ResponseWriter, r *http.Request) {
 func apiBootstrapLaunch(w http.ResponseWriter, r *http.Request) {
 	ensureInstallerConfigured()
 	installer.HandleBootstrapLaunch(w, r)
+}
+func apiPlatformRelaunch(w http.ResponseWriter, r *http.Request) {
+	ensureInstallerConfigured()
+	installer.HandlePlatformRelaunch(w, r)
 }
 func apiBootstrapHelloTest(w http.ResponseWriter, r *http.Request) {
 	ensureInstallerConfigured()

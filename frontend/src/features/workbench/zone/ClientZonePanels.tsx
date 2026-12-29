@@ -94,21 +94,24 @@ export function ClientZoneMcpPanel({ platform }: { platform: PlatformInfo }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-        <span style={{ fontSize: 13, color: 'var(--ui-muted)' }}>
-          直接开关 {platform.name} 的扩展工具（MCP）
-        </span>
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <span className="wb-inline-pill ok">
+            已启用 {servers.filter((s) => isEnabledForThis(s)).length} / {servers.length}
+          </span>
+          <span className="wb-inline-pill">{platform.name} 专属开关</span>
+        </div>
         <div style={{ display: 'inline-flex', gap: 6 }}>
-          <UiButton variant="ghost" size="sm" loading={loading} onClick={() => void load()}>
+          <UiButton variant="outline" size="sm" loading={loading} onClick={() => void load()}>
             {!loading && <RefreshCw size={13} />}
             <span>刷新</span>
           </UiButton>
           <UiButton variant="outline" size="sm" onClick={() => openPluginSection('mcp')}>
             <Blocks size={13} />
-            <span>逛精选市场</span>
+            <span>MCP 市场</span>
           </UiButton>
           <UiButton variant="primary" size="sm" onClick={() => openMcpModal({ mode: 'add' })}>
             <Plus size={13} />
-            <span>手动添加</span>
+            <span>添加 MCP</span>
           </UiButton>
         </div>
       </div>
@@ -123,19 +126,28 @@ export function ClientZoneMcpPanel({ platform }: { platform: PlatformInfo }) {
         <div className="wb-list">
           {servers.map((srv) => {
             const on = isEnabledForThis(srv);
+            const envCount = srv.envKeys?.length ?? Object.keys(srv.envMasked ?? {}).length;
             return (
               <div key={srv.name} className={`wb-row${on ? ' is-active' : ''}`}>
                 <div className="wb-row-main">
                   <div className="wb-row-top">
                     <span className={`ohlao-dot${on ? ' ok' : ''}`} />
                     <span className="wb-row-title">{srv.name}</span>
-                    <span className="wb-inline-pill">{srv.transport || 'stdio'}</span>
+                    <span className="wb-inline-pill wb-mono">{srv.transport || 'stdio'}</span>
+                    {envCount > 0 && <span className="wb-inline-pill warn">含 {envCount} 项变量</span>}
                   </div>
                   <div className="wb-row-meta wb-mono">
                     {srv.url || [srv.command, ...(srv.args ?? [])].filter(Boolean).join(' ')}
                   </div>
                 </div>
                 <div className="wb-row-acts">
+                  <UiButton
+                    variant="outline"
+                    size="sm"
+                    onClick={() => openMcpModal({ mode: 'edit', server: srv })}
+                  >
+                    编辑
+                  </UiButton>
                   <UiSwitch
                     label={on ? '已启用' : '未启用'}
                     checked={on}
