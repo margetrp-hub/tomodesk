@@ -1,0 +1,363 @@
+/* RelayUsagePanel — OHLAO / Sub2API Relay Usage & Quota Overview (100% Craft UI Tokens) */
+
+.ru-page {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ru-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  border: 1px solid var(--ui-border);
+  border-radius: 12px;
+  background: var(--ui-surface);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+@media (max-width: 1080px) {
+  .ru-kpi-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .ru-kpi-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.ru-kpi-cell {
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  border-right: 1px solid color-mix(in srgb, var(--ui-border) 62%, transparent);
+}
+
+.ru-kpi-cell:last-child {
+  border-right: 0;
+}
+
+.ru-kpi-lbl {
+  font-size: 12px;
+  color: var(--ui-muted);
+  white-space: nowrap;
+}
+
+.ru-kpi-val {
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.15;
+  color: var(--ui-text);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ru-kpi-val.ok {
+  color: var(--ui-success);
+}
+
+.ru-kpi-val.warn {
+  color: var(--ui-warning);
+}
+
+.ru-kpi-sub {
+  font-size: 11.5px;
+  color: var(--ui-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ru-cloud-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-radius: 11px;
+  border: 1px solid var(--ui-border);
+  background: color-mix(in srgb, var(--ui-soft) 55%, var(--ui-surface));
+}
+
+.ru-cloud-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.ru-cloud-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ui-text);
+}
+
+.ru-cloud-sub {
+  font-size: 12px;
+  color: var(--ui-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ru-group-chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ru-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ru-sec-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ui-text);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ru-sec-meta {
+  font-size: 12px;
+  color: var(--ui-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ru-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 860px) {
+  .ru-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.ru-card {
+  border: 1px solid var(--ui-border);
+  border-radius: 12px;
+  background: var(--ui-surface);
+  padding: 13px 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  transition: border-color 140ms ease;
+}
+
+.ru-card:hover {
+  border-color: color-mix(in srgb, var(--ui-text) 22%, var(--ui-border));
+}
+
+.ru-card.is-current {
+  border-color: color-mix(in srgb, var(--ui-accent) 45%, var(--ui-border));
+}
+
+.ru-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.ru-card-id {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 1;
+}
+
+.ru-card-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ui-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ru-card-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.ru-pill {
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-soft);
+  color: var(--ui-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.ru-pill.ok {
+  color: var(--ui-success);
+  background: color-mix(in srgb, var(--ui-success-soft) 72%, var(--ui-surface));
+  border-color: var(--ui-success-border);
+  font-weight: 600;
+}
+
+.ru-pill.accent {
+  color: var(--ui-accent);
+  background: color-mix(in srgb, var(--ui-accent) 10%, var(--ui-surface));
+  border-color: color-mix(in srgb, var(--ui-accent) 28%, transparent);
+  font-weight: 600;
+}
+
+.ru-pill.warn {
+  color: var(--ui-warning);
+  background: color-mix(in srgb, var(--ui-warning-soft) 72%, var(--ui-surface));
+  border-color: var(--ui-warning-border);
+}
+
+.ru-card-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--ui-muted);
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+}
+
+.ru-bal-hero {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ru-bal-main {
+  font-size: 18px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-success);
+}
+
+.ru-bal-main.warn {
+  color: var(--ui-warning);
+}
+
+.ru-bal-main.err {
+  color: var(--ui-danger);
+}
+
+.ru-track {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--ui-muted) 18%, transparent);
+}
+
+.ru-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--ui-success);
+  transition: width 240ms ease;
+}
+
+.ru-fill.warn {
+  background: var(--ui-warning);
+}
+
+.ru-fill.err {
+  background: var(--ui-danger);
+}
+
+.ru-sub-windows {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+}
+
+.ru-sub-win {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ru-sub-win-hd {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: var(--ui-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ru-stats-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--ui-border) 55%, transparent);
+}
+
+.ru-stat-mini {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ru-stat-mini-lbl {
+  font-size: 11px;
+  color: var(--ui-muted);
+}
+
+.ru-stat-mini-val {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ui-text);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ru-card-err {
+  font-size: 12px;
+  color: var(--ui-warning);
+  padding: 6px 0;
+}
+
+.ru-empty {
+  padding: 28px 16px;
+  border: 1px dashed var(--ui-border);
+  border-radius: 12px;
+  background: var(--ui-surface);
+}

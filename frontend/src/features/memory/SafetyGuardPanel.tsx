@@ -175,25 +175,54 @@ export function SafetyGuardPanel() {
 
   return (
     <div className="sg-wrap">
-      <div className="sg-bar">
-        <span className="mem-safe-note">
-          <ShieldCheck size={14} />
-          <span>防误删安全护栏 · 已开启 {enabledGuardClients}/{GUARD_CLIENTS_DEF.length} 端</span>
-        </span>
-        <div className="mem-head-acts">
-          <UiButton variant="outline" size="sm" loading={loading} onClick={() => void loadGuardState(false)}>
-            {!loading && <RefreshCw size={13} />}
-            <span>刷新</span>
-          </UiButton>
-          <UiButton
-            variant={enabledGuardClients >= GUARD_CLIENTS_DEF.length ? 'outline' : 'primary'}
-            size="sm"
-            loading={busyKey === 'guard-toggle:all'}
-            onClick={() => void handleToggleGuardClient('all', enabledGuardClients < GUARD_CLIENTS_DEF.length)}
-          >
-            {busyKey !== 'guard-toggle:all' && <ShieldCheck size={13} />}
-            <span>{enabledGuardClients >= GUARD_CLIENTS_DEF.length ? '全部停用' : '一键全端开启'}</span>
-          </UiButton>
+      <div className="sg-selector-card">
+        <div className="sg-selector-head">
+          <span className="mem-safe-note">
+            <ShieldCheck size={14} />
+            <span>防误删安全护栏 · 已开启 {enabledGuardClients}/{GUARD_CLIENTS_DEF.length} 端</span>
+          </span>
+          <div className="mem-head-acts">
+            <UiButton variant="outline" size="sm" loading={loading} onClick={() => void loadGuardState(false)}>
+              {!loading && <RefreshCw size={13} />}
+              <span>刷新</span>
+            </UiButton>
+            <UiButton
+              variant={enabledGuardClients >= GUARD_CLIENTS_DEF.length ? 'outline' : 'primary'}
+              size="sm"
+              loading={busyKey === 'guard-toggle:all'}
+              onClick={() => void handleToggleGuardClient('all', enabledGuardClients < GUARD_CLIENTS_DEF.length)}
+            >
+              {busyKey !== 'guard-toggle:all' && <ShieldCheck size={13} />}
+              <span>{enabledGuardClients >= GUARD_CLIENTS_DEF.length ? '全部停用' : '一键全端开启'}</span>
+            </UiButton>
+          </div>
+        </div>
+
+        <div className="sg-client-row" role="group" aria-label="选择开启安全护栏的客户端">
+          <span className="sg-client-row-lbl">防护客户端</span>
+          <div className="sg-client-pills">
+            {GUARD_CLIENTS_DEF.map((def) => {
+              const entry = guardClientsMap[def.id];
+              const enabled = isGuardClientEnabled(entry);
+              const meta = typeof entry === 'object' && entry !== null ? entry : null;
+              const isBusy = busyKey === `guard-toggle:${def.id}` || busyKey === 'guard-toggle:all';
+              return (
+                <button
+                  key={def.id}
+                  type="button"
+                  className={`sg-client-pill${enabled ? ' on' : ''}`}
+                  aria-pressed={enabled}
+                  disabled={isBusy}
+                  title={`${meta?.name || def.name} · ${def.mechanism}${meta?.path ? ` (${meta.path})` : ''}`}
+                  onClick={() => void handleToggleGuardClient(def.id, !enabled)}
+                >
+                  <PlatformLogo id={def.id} size={15} />
+                  <span>{meta?.name || def.name}</span>
+                  {enabled && <Check size={12} strokeWidth={2.5} />}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
@@ -202,45 +231,6 @@ export function SafetyGuardPanel() {
           安全护栏状态加载失败：{error}
         </div>
       )}
-
-      <div className="sg-clients" role="list" aria-label="客户端安全护栏开关">
-        {GUARD_CLIENTS_DEF.map((def) => {
-          const entry = guardClientsMap[def.id];
-          const enabled = isGuardClientEnabled(entry);
-          const meta = typeof entry === 'object' && entry !== null ? entry : null;
-          const isBusy = busyKey === `guard-toggle:${def.id}` || busyKey === 'guard-toggle:all';
-          return (
-            <article key={def.id} className={`sg-card${enabled ? ' is-active' : ''}`} role="listitem">
-              <div className="sg-card-body">
-                <div className="sg-card-top">
-                  <span className="sg-card-name">
-                    <PlatformLogo id={def.id} size={18} />
-                    <span>{meta?.name || def.name}</span>
-                  </span>
-                  <span className={`sg-pill${enabled ? ' ok' : ''}`}>{enabled ? '防护中' : '未开启'}</span>
-                </div>
-                <div className="sg-card-desc">{def.mechanism}</div>
-                {meta?.path && (
-                  <div className="sg-card-path mem-mono" title={meta.path}>
-                    {meta.path}
-                  </div>
-                )}
-              </div>
-              <div className="sg-card-foot">
-                <span className="sg-pill">{meta?.installed === false ? '未检测到' : '已就绪'}</span>
-                <UiButton
-                  variant={enabled ? 'outline' : 'primary'}
-                  size="sm"
-                  loading={isBusy}
-                  onClick={() => void handleToggleGuardClient(def.id, !enabled)}
-                >
-                  {enabled ? '关闭' : '开启防护'}
-                </UiButton>
-              </div>
-            </article>
-          );
-        })}
-      </div>
 
       <div className="mem-section-label">
         <span>命令干跑试测</span>

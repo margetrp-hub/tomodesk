@@ -29,17 +29,70 @@ export interface ProviderBalanceEntry {
   loading?: boolean;
   needsTopup?: boolean;
   text: string;
+  planName?: string;
+  mode?: string;
   primary?: string;
   detail?: string;
   remainingUsd?: number;
   limitUsd?: number;
   usedUsd?: number;
   todayCost?: number;
+  todayRequests?: number;
+  totalCost?: number;
   cacheHitRate?: number;
   hasCacheStat?: boolean;
   unlimited?: boolean;
   currency?: string;
   checkedAt?: string;
+}
+
+const GENERIC_PROVIDER_PLANS = new Set(['google', 'chatgpt', 'openai', 'claude', 'anthropic', 'gemini', 'antigravity']);
+
+const PLATFORM_PROVIDER_LABEL: Record<string, string> = {
+  antigravity: 'Google',
+  gemini: 'Google',
+  codex: 'OpenAI',
+  claude: 'Anthropic',
+};
+
+const PLATFORM_TIER_PRESETS: Record<string, string[]> = {
+  antigravity: ['Free', 'Pro', 'Ultra'],
+  gemini: ['Free', 'Pro', 'Ultra'],
+  codex: ['Free', 'Plus', 'Pro 5x', 'Pro 20x', 'Team', 'Enterprise'],
+  claude: ['Free', 'Pro', 'Max 5x', 'Max 20x', 'Team', 'Enterprise'],
+};
+
+function resolveOfficialTierInfo(account: OfficialAccount): {
+  tier: string;
+  tone: 'ultra' | 'pro' | 'team' | 'free' | 'unknown';
+  provider: string;
+} {
+  const provider = PLATFORM_PROVIDER_LABEL[account.platform] ?? formatPlatformName(account.platform);
+  const candidates = [account.quota?.tier, account.plan];
+  let tier = '';
+  for (const raw of candidates) {
+    const s = String(raw ?? '').trim();
+    if (!s) continue;
+    if (GENERIC_PROVIDER_PLANS.has(s.toLowerCase())) continue;
+    tier = s;
+    break;
+  }
+  const low = tier.toLowerCase();
+  let tone: 'ultra' | 'pro' | 'team' | 'free' | 'unknown' = 'unknown';
+  if (!tier) {
+    tone = 'unknown';
+  } else if (low.includes('ultra') || low.includes('20x')) {
+    tone = 'ultra';
+  } else if (low.includes('pro') || low.includes('plus') || low.includes('max')) {
+    tone = 'pro';
+  } else if (low.includes('team') || low.includes('business') || low.includes('enterprise')) {
+    tone = 'team';
+  } else if (low.includes('free')) {
+    tone = 'free';
+  } else {
+    tone = 'pro';
+  }
+  return { tier, tone, provider };
 }
 
 interface QuotaWindowCell {
@@ -294,6 +347,7 @@ export interface OfficialAccountCardProps {
   onCancelEdit: () => void;
   onSwitch: () => void;
   onRelaunch?: () => void;
+  onUpdatePlan?: (plan: string) => void;
   onRefresh: () => void;
   onReauth: () => void;
   onDelete: () => void;
@@ -315,13 +369,15 @@ export function OfficialAccountCard({
   onCancelEdit,
   onSwitch,
   onRelaunch,
+  onUpdatePlan,
   onRefresh,
   onReauth,
   onDelete,
 }: OfficialAccountCardProps) {
   const title = account.email || account.label || '官方账号';
   const noteLabel = account.label && account.email && account.label !== account.email ? account.label : '';
-  const planTxt = (account.plan || account.quota?.tier || '').trim();
+  const { tier: tierTxt, tone: tierTone, provider: providerTxt } = resolveOfficialTierInfo(account);
+  const tierPresets = PLATFORM_TIER_PRESETS[account.platform] ?? ['Free', 'Plus', 'Pro', 'Ultra', 'Team'];
   const q = account.quota;
   const families = q?.status === 'ok' && q.buckets?.length ? groupBucketsIntoFamilies(account.platform, q.buckets) : [];
   const timeStamp = formatDateSlash(account.lastUsedAt || q?.fetchedAt || account.capturedAt);
@@ -331,12 +387,10 @@ export function OfficialAccountCard({
       className={`ac-card${layout === 'list' ? ' is-list' : ''}${active ? ' is-active' : ''}`}
       data-official-card={account.id}
     >
-      {/* Header Row: Email + Current + Tier Badge */}
+      {/* Header Row: Email + Subscription Tier + Provider */}
       <div className="ac-card-head">
         <div className="ac-card-id">
-          {showPlatformBadge && (
-            <PlatformLogo id={account.platform} size={22} title={formatPlatformName(account.platform)} />
-          )}
+          <PlatformLogo id={account.platform} size={20} title={formatPlatformName(account.platform)} />
           {isEditing ? (
             <div className="ac-rename-row">
               <input
@@ -367,7 +421,28 @@ export function OfficialAccountCard({
 
         <div className="ac-head-badges">
           {active && <span className="ac-badge-cur">当前</span>}
-          {planTxt && <span className="ac-badge-tier">{planTxt.toUpperCase()}</span>}
+          {onUpdatePlan ? (
+            <select
+              className={`ac-tier-select is-${tierTone}`}
+              aria-label="订阅套餐类型"
+              title="订阅类型（刷新额度自动识别，也可手动标注）"
+              value={tierTxt}
+              onChange={(e) => onUpdatePlan(e.target.value)}
+            >
+              <option value="">待识别套餐</option>
+              {!tierPresets.includes(tierTxt) && tierTxt && <option value={tierTxt}>{tierTxt.toUpperCase()}</option>}
+              {tierPresets.map((p) => (
+                <option key={p} value={p}>
+                  {p.toUpperCase()}
+                </option>
+              ))}
+            </select>
+          ) : tierTxt ? (
+            <span className={`ac-badge-tier is-${tierTone}`}>{tierTxt.toUpperCase()}</span>
+          ) : (
+            <span className="ac-badge-tier is-unknown">待识别</span>
+          )}
+          <span className="ac-badge-provider">{providerTxt}</span>
         </div>
       </div>
 
@@ -596,7 +671,7 @@ export function ProviderKeyCard({
       className={`ac-card ac-provider-card${layout === 'list' ? ' is-list' : ''}${active ? ' is-active' : ''}`}
       data-key-id={entry.id}
     >
-      {/* Header Row: Provider Name + Protocol Pill */}
+      {/* Header Row: Provider Name + Billing/Plan Type + Protocol Pill */}
       <div className="ac-card-head">
         <div className="ac-card-id">
           <span className={`ohlao-dot${active ? ' ok' : mismatch ? ' warn' : ''}`} />
@@ -604,7 +679,14 @@ export function ProviderKeyCard({
             {title}
           </span>
         </div>
-        <span className="ac-proto-pill">{protoLabel}</span>
+        <div className="ac-head-badges">
+          {balance?.ok && balance.planName && (
+            <span className="ac-badge-tier is-team" title="计费 / 套餐类型">
+              {balance.planName}
+            </span>
+          )}
+          <span className="ac-proto-pill">{protoLabel}</span>
+        </div>
       </div>
 
       {/* Endpoint URL */}

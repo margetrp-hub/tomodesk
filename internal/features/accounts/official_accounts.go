@@ -1412,8 +1412,9 @@ func (s *Service) HandleOfficialAccountsSwitch(w http.ResponseWriter, r *http.Re
 func (s *Service) HandleOfficialAccountsUpdate(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("content-type", "application/json; charset=utf-8")
 	var req struct {
-		ID    string `json:"id"`
-		Label string `json:"label"`
+		ID    string  `json:"id"`
+		Label *string `json:"label"`
+		Plan  *string `json:"plan"`
 	}
 	if r.Body == nil || json.NewDecoder(io.LimitReader(r.Body, 16*1024)).Decode(&req) != nil {
 		w.WriteHeader(http.StatusBadRequest)
@@ -1424,9 +1425,17 @@ func (s *Service) HandleOfficialAccountsUpdate(w http.ResponseWriter, r *http.Re
 	s.officialAcctMu.Lock()
 	v := s.loadOfficialAccountsVaultLocked()
 	found := false
+	var updatedLabel, updatedPlan string
 	for i := range v.Accounts {
 		if v.Accounts[i].ID == id {
-			v.Accounts[i].Label = strings.TrimSpace(req.Label)
+			if req.Label != nil {
+				v.Accounts[i].Label = strings.TrimSpace(*req.Label)
+			}
+			if req.Plan != nil {
+				v.Accounts[i].Plan = strings.TrimSpace(*req.Plan)
+			}
+			updatedLabel = v.Accounts[i].Label
+			updatedPlan = v.Accounts[i].Plan
 			found = true
 			break
 		}
@@ -1448,7 +1457,8 @@ func (s *Service) HandleOfficialAccountsUpdate(w http.ResponseWriter, r *http.Re
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"ok":       true,
 		"id":       id,
-		"label":    strings.TrimSpace(req.Label),
+		"label":    updatedLabel,
+		"plan":     updatedPlan,
 		"accounts": views,
 		"live":     liveMap,
 	})

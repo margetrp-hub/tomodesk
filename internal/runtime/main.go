@@ -131,7 +131,7 @@ var (
 		"/api/pet/events": true, "/api/pet/status": true, "/api/pet/mascot-pack": true, "/api/pet/video": true,
 		"/api/bootstrap/prereqs": true, "/api/bootstrap/catalog": true, "/api/bootstrap/jobs": true, "/api/tidy/scan": true,
 		"/api/cost-audit/state": true,
-		"/api/alerts":           true, "/api/usage/summary": true,
+		"/api/alerts":           true, "/api/usage/summary": true, "/api/usage/relay": true,
 		"/api/doctor/wizard": true, "/api/doctor/report": true,
 		"/api/local-proxy/status": true,
 	}
@@ -504,6 +504,7 @@ func buildMux() *http.ServeMux {
 	mux.HandleFunc("/api/local-proxy/regenerate-key", apiLocalProxyRegenerateKey)
 	mux.HandleFunc("/api/repair", apiSimple(runRepair))
 	mux.HandleFunc("/api/billing", apiBilling)
+	mux.HandleFunc("/api/usage/relay", apiUsageRelay)
 	mux.HandleFunc("/api/cost-audit/state", apiCostAuditState)
 	mux.HandleFunc("/api/cost-audit/run", apiCostAuditRun)
 	mux.HandleFunc("/api/cost-audit/monitor", apiCostAuditMonitor)

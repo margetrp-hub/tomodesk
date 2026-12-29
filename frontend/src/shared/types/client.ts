@@ -99,6 +99,8 @@ export interface OfficialLiveStatus {
 
 export interface BillingResponse {
   ok: boolean;
+  empty?: boolean;
+  mode?: string;
   plan?: string;
   planName?: string;
   primary?: string;
@@ -107,9 +109,26 @@ export interface BillingResponse {
   limitUsd?: number;
   usedUsd?: number;
   balanceUsd?: number;
+  quotaUsedUsd?: number;
   unlimited?: boolean;
   currency?: string;
   todayCost?: number;
+  todayRequests?: number;
+  todayTokens?: number;
+  todayInputTokens?: number;
+  todayOutputTokens?: number;
+  todayCacheReadTokens?: number;
+  totalCost?: number;
+  totalRequests?: number;
+  totalTokens?: number;
+  dailyUsageUsd?: number;
+  dailyLimitUsd?: number;
+  weeklyUsageUsd?: number;
+  weeklyLimitUsd?: number;
+  monthlyUsageUsd?: number;
+  monthlyLimitUsd?: number;
+  expiresAt?: string;
+  daysUntilExpiry?: number;
   cacheHitRate?: number;
   hasCacheStat?: boolean;
   needsTopup?: boolean;

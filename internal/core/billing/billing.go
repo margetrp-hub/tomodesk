@@ -15,25 +15,41 @@ import (
 
 // Summary represents normalized balance, quota, subscription, and cache-hit metrics for a relay API key.
 type Summary struct {
-	OK           bool     `json:"ok"`
-	Empty        bool     `json:"empty,omitempty"`
-	Mode         string   `json:"mode,omitempty"`
-	PlanName     string   `json:"planName,omitempty"`
-	Status       string   `json:"status,omitempty"`
-	Primary      string   `json:"primary,omitempty"`
-	Detail       string   `json:"detail,omitempty"`
-	CacheHitRate float64  `json:"cacheHitRate,omitempty"`
-	HasCacheStat bool     `json:"hasCacheStat,omitempty"`
-	TodayCost    float64  `json:"todayCost,omitempty"`
-	BalanceUSD   *float64 `json:"balanceUsd,omitempty"`
-	QuotaUsedUSD *float64 `json:"quotaUsedUsd,omitempty"`
-	RemainingUSD *float64 `json:"remainingUsd,omitempty"`
-	LimitUSD     *float64 `json:"limitUsd,omitempty"`
-	UsedUSD      *float64 `json:"usedUsd,omitempty"`
-	Unlimited    bool     `json:"unlimited,omitempty"`
-	Currency     string   `json:"currency,omitempty"`
-	NeedsTopup   bool     `json:"needsTopup,omitempty"`
-	Error        string   `json:"error,omitempty"`
+	OK                   bool     `json:"ok"`
+	Empty                bool     `json:"empty,omitempty"`
+	Mode                 string   `json:"mode,omitempty"`
+	PlanName             string   `json:"planName,omitempty"`
+	Status               string   `json:"status,omitempty"`
+	Primary              string   `json:"primary,omitempty"`
+	Detail               string   `json:"detail,omitempty"`
+	CacheHitRate         float64  `json:"cacheHitRate,omitempty"`
+	HasCacheStat         bool     `json:"hasCacheStat,omitempty"`
+	TodayCost            float64  `json:"todayCost,omitempty"`
+	TodayRequests        int64    `json:"todayRequests,omitempty"`
+	TodayTokens          int64    `json:"todayTokens,omitempty"`
+	TodayInputTokens     int64    `json:"todayInputTokens,omitempty"`
+	TodayOutputTokens    int64    `json:"todayOutputTokens,omitempty"`
+	TodayCacheReadTokens int64    `json:"todayCacheReadTokens,omitempty"`
+	TotalCost            float64  `json:"totalCost,omitempty"`
+	TotalRequests        int64    `json:"totalRequests,omitempty"`
+	TotalTokens          int64    `json:"totalTokens,omitempty"`
+	BalanceUSD           *float64 `json:"balanceUsd,omitempty"`
+	QuotaUsedUSD         *float64 `json:"quotaUsedUsd,omitempty"`
+	RemainingUSD         *float64 `json:"remainingUsd,omitempty"`
+	LimitUSD             *float64 `json:"limitUsd,omitempty"`
+	UsedUSD              *float64 `json:"usedUsd,omitempty"`
+	DailyUsageUSD        *float64 `json:"dailyUsageUsd,omitempty"`
+	DailyLimitUSD        *float64 `json:"dailyLimitUsd,omitempty"`
+	WeeklyUsageUSD       *float64 `json:"weeklyUsageUsd,omitempty"`
+	WeeklyLimitUSD       *float64 `json:"weeklyLimitUsd,omitempty"`
+	MonthlyUsageUSD      *float64 `json:"monthlyUsageUsd,omitempty"`
+	MonthlyLimitUSD      *float64 `json:"monthlyLimitUsd,omitempty"`
+	ExpiresAt            string   `json:"expiresAt,omitempty"`
+	DaysUntilExpiry      *int     `json:"daysUntilExpiry,omitempty"`
+	Unlimited            bool     `json:"unlimited,omitempty"`
+	Currency             string   `json:"currency,omitempty"`
+	NeedsTopup           bool     `json:"needsTopup,omitempty"`
+	Error                string   `json:"error,omitempty"`
 }
 
 func ptrFloat(v float64) *float64 {
@@ -137,10 +153,25 @@ func fetchSub2APIBilling(client *http.Client, ep, key string) (Summary, bool) {
 		} `json:"subscription"`
 		Usage *struct {
 			Today *struct {
-				InputTokens     int64   `json:"input_tokens"`
-				CacheReadTokens int64   `json:"cache_read_tokens"`
-				ActualCost      float64 `json:"actual_cost"`
+				Requests            int64   `json:"requests"`
+				InputTokens         int64   `json:"input_tokens"`
+				OutputTokens        int64   `json:"output_tokens"`
+				CacheCreationTokens int64   `json:"cache_creation_tokens"`
+				CacheReadTokens     int64   `json:"cache_read_tokens"`
+				TotalTokens         int64   `json:"total_tokens"`
+				Cost                float64 `json:"cost"`
+				ActualCost          float64 `json:"actual_cost"`
 			} `json:"today"`
+			Total *struct {
+				Requests            int64   `json:"requests"`
+				InputTokens         int64   `json:"input_tokens"`
+				OutputTokens        int64   `json:"output_tokens"`
+				CacheCreationTokens int64   `json:"cache_creation_tokens"`
+				CacheReadTokens     int64   `json:"cache_read_tokens"`
+				TotalTokens         int64   `json:"total_tokens"`
+				Cost                float64 `json:"cost"`
+				ActualCost          float64 `json:"actual_cost"`
+			} `json:"total"`
 		} `json:"usage"`
 	}
 	if err := json.Unmarshal(body, &raw); err != nil {
@@ -154,18 +185,65 @@ func fetchSub2APIBilling(client *http.Client, ep, key string) (Summary, bool) {
 	var cacheHitRate float64
 	var hasCacheStat bool
 	var todayCost float64
+	var todayReqs, todayTok, todayIn, todayOut, todayCacheRead int64
+	var totalCost float64
+	var totalReqs, totalTok int64
 	if raw.Usage != nil && raw.Usage.Today != nil {
-		todayCost = raw.Usage.Today.ActualCost
-		denom := raw.Usage.Today.InputTokens + raw.Usage.Today.CacheReadTokens
+		t := raw.Usage.Today
+		todayCost = t.ActualCost
+		if todayCost == 0 && t.Cost > 0 {
+			todayCost = t.Cost
+		}
+		todayReqs = t.Requests
+		todayIn = t.InputTokens
+		todayOut = t.OutputTokens
+		todayCacheRead = t.CacheReadTokens
+		todayTok = t.TotalTokens
+		if todayTok == 0 {
+			todayTok = t.InputTokens + t.OutputTokens + t.CacheCreationTokens + t.CacheReadTokens
+		}
+		denom := t.InputTokens + t.CacheReadTokens
 		if denom > 0 {
-			cacheHitRate = float64(raw.Usage.Today.CacheReadTokens) * 100.0 / float64(denom)
+			cacheHitRate = float64(t.CacheReadTokens) * 100.0 / float64(denom)
 			hasCacheStat = true
+		}
+	}
+	if raw.Usage != nil && raw.Usage.Total != nil {
+		tot := raw.Usage.Total
+		totalCost = tot.ActualCost
+		if totalCost == 0 && tot.Cost > 0 {
+			totalCost = tot.Cost
+		}
+		totalReqs = tot.Requests
+		totalTok = tot.TotalTokens
+		if totalTok == 0 {
+			totalTok = tot.InputTokens + tot.OutputTokens + tot.CacheCreationTokens + tot.CacheReadTokens
+		}
+		if !hasCacheStat {
+			denom := tot.InputTokens + tot.CacheReadTokens
+			if denom > 0 {
+				cacheHitRate = float64(tot.CacheReadTokens) * 100.0 / float64(denom)
+				hasCacheStat = true
+			}
 		}
 	}
 	withCache := func(s Summary) Summary {
 		s.CacheHitRate = cacheHitRate
 		s.HasCacheStat = hasCacheStat
 		s.TodayCost = todayCost
+		s.TodayRequests = todayReqs
+		s.TodayTokens = todayTok
+		s.TodayInputTokens = todayIn
+		s.TodayOutputTokens = todayOut
+		s.TodayCacheReadTokens = todayCacheRead
+		s.TotalCost = totalCost
+		s.TotalRequests = totalReqs
+		s.TotalTokens = totalTok
+		s.ExpiresAt = strings.TrimSpace(raw.ExpiresAt)
+		if raw.DaysUntilExpiry != nil {
+			d := *raw.DaysUntilExpiry
+			s.DaysUntilExpiry = &d
+		}
 		s.Currency = "USD"
 		if raw.Balance != nil {
 			b := *raw.Balance
@@ -174,6 +252,21 @@ func fetchSub2APIBilling(client *http.Client, ep, key string) (Summary, bool) {
 		if raw.Quota != nil {
 			u := raw.Quota.Used
 			s.QuotaUsedUSD = &u
+		}
+		if raw.Subscription != nil {
+			sub := raw.Subscription
+			if sub.DailyLimitUSD != nil && *sub.DailyLimitUSD > 0 {
+				s.DailyUsageUSD = ptrFloat(sub.DailyUsageUSD)
+				s.DailyLimitUSD = ptrFloat(*sub.DailyLimitUSD)
+			}
+			if sub.WeeklyLimitUSD != nil && *sub.WeeklyLimitUSD > 0 {
+				s.WeeklyUsageUSD = ptrFloat(sub.WeeklyUsageUSD)
+				s.WeeklyLimitUSD = ptrFloat(*sub.WeeklyLimitUSD)
+			}
+			if sub.MonthlyLimitUSD != nil && *sub.MonthlyLimitUSD > 0 {
+				s.MonthlyUsageUSD = ptrFloat(sub.MonthlyUsageUSD)
+				s.MonthlyLimitUSD = ptrFloat(*sub.MonthlyLimitUSD)
+			}
 		}
 		return s
 	}

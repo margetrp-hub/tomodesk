@@ -108,12 +108,16 @@ function billingRespToEntry(b: BillingResponse): ProviderBalanceEntry {
     ok: true,
     needsTopup: b.needsTopup,
     text: txt,
+    planName: b.planName || b.plan,
+    mode: b.mode,
     primary: b.primary,
     detail: b.detail,
     remainingUsd: typeof b.remainingUsd === 'number' ? b.remainingUsd : undefined,
     limitUsd: typeof b.limitUsd === 'number' ? b.limitUsd : undefined,
     usedUsd: typeof b.usedUsd === 'number' ? b.usedUsd : undefined,
     todayCost: typeof b.todayCost === 'number' ? b.todayCost : undefined,
+    todayRequests: typeof b.todayRequests === 'number' ? b.todayRequests : undefined,
+    totalCost: typeof b.totalCost === 'number' ? b.totalCost : undefined,
     cacheHitRate: typeof b.cacheHitRate === 'number' ? b.cacheHitRate : undefined,
     hasCacheStat: Boolean(b.hasCacheStat),
     unlimited: Boolean(b.unlimited),
@@ -641,6 +645,20 @@ export function WorkbenchPage() {
       pushToast({ text: '已更新账号备注', tone: 'ok', durationMs: 2200 });
     } catch (err) {
       pushToast({ text: `更新失败：${err instanceof Error ? err.message : String(err)}`, tone: 'err' });
+    }
+  };
+
+  const handleUpdateOfficialPlan = async (acc: OfficialAccount, plan: string) => {
+    try {
+      await apiPost('/api/official-accounts/update', { id: acc.id, plan });
+      await refreshState();
+      pushToast({
+        text: plan ? `已标注「${acc.email || acc.label}」为 ${plan.toUpperCase()} 套餐` : '已清空手动套餐标注',
+        tone: 'ok',
+        durationMs: 2200,
+      });
+    } catch (err) {
+      pushToast({ text: `更新套餐失败：${err instanceof Error ? err.message : String(err)}`, tone: 'err' });
     }
   };
 
@@ -1415,6 +1433,7 @@ export function WorkbenchPage() {
                           onSaveEdit={() => void handleSaveOfficialRename(acc)}
                           onCancelEdit={() => setEditingOfficialId('')}
                           onSwitch={() => void handleSwitchOfficialAcc(acc)}
+                          onUpdatePlan={(plan) => void handleUpdateOfficialPlan(acc, plan)}
                           onRelaunch={
                             activePlat.installed || isAG
                               ? () => void handleRelaunchClient(activePlat)

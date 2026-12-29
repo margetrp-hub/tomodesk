@@ -113,6 +113,92 @@
   white-space: nowrap;
 }
 
+.ac-badge-tier.is-ultra {
+  color: var(--ui-on-accent);
+  background: var(--ui-accent);
+}
+
+.ac-badge-tier.is-pro {
+  color: var(--ui-accent);
+  background: color-mix(in srgb, var(--ui-accent) 12%, var(--ui-surface));
+  border: 1px solid color-mix(in srgb, var(--ui-accent) 32%, transparent);
+}
+
+.ac-badge-tier.is-team {
+  color: var(--ui-info);
+  background: color-mix(in srgb, var(--ui-info) 12%, var(--ui-surface));
+  border: 1px solid color-mix(in srgb, var(--ui-info) 30%, transparent);
+}
+
+.ac-badge-tier.is-free,
+.ac-badge-tier.is-unknown {
+  color: var(--ui-muted);
+  background: var(--ui-soft);
+  border: 1px solid var(--ui-border);
+  font-weight: 500;
+}
+
+.ac-tier-select {
+  height: 21px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.015em;
+  cursor: pointer;
+  outline: none;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-soft);
+  color: var(--ui-muted);
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.ac-tier-select.is-ultra {
+  color: var(--ui-on-accent);
+  background: var(--ui-accent);
+  border-color: var(--ui-accent);
+}
+
+.ac-tier-select.is-pro {
+  color: var(--ui-accent);
+  background: color-mix(in srgb, var(--ui-accent) 12%, var(--ui-surface));
+  border-color: color-mix(in srgb, var(--ui-accent) 34%, transparent);
+}
+
+.ac-tier-select.is-team {
+  color: var(--ui-info);
+  background: color-mix(in srgb, var(--ui-info) 12%, var(--ui-surface));
+  border-color: color-mix(in srgb, var(--ui-info) 32%, transparent);
+}
+
+.ac-tier-select.is-free,
+.ac-tier-select.is-unknown {
+  color: var(--ui-muted);
+  background: var(--ui-soft);
+  border-color: var(--ui-border);
+  font-weight: 500;
+}
+
+.ac-tier-select option {
+  background: var(--ui-surface);
+  color: var(--ui-text);
+}
+
+.ac-badge-provider {
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ui-muted);
+  background: var(--ui-soft);
+  border: 1px solid var(--ui-border);
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
 .ac-proto-pill {
   height: 22px;
   padding: 0 8px;

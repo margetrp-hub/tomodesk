@@ -21,6 +21,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { UiButton, UiEmptyState, UiSwitch } from '@ai-design-system/react/core';
+import { PlatformLogo } from '@/shared/ui/PlatformLogo';
 import { apiGet, apiPost, openExternalUrl } from '@/lib/api';
 import { describeMcpServer, loadSavedOrder, moveIdBefore, saveOrder } from '@/lib/mcpFriendly';
 import { useApp } from '@/store/AppContext';
@@ -1350,8 +1351,9 @@ export function PluginsPage() {
                                     title={`${on ? '关闭' : '开启'} ${client.name} 中的 ${friendly.title}`}
                                     onClick={() => void handleToggleMcpClient(srv, client.id)}
                                   >
-                                    {on && <Check size={11} strokeWidth={2.4} />}
+                                    <PlatformLogo id={client.id} size={14} />
                                     <span>{client.shortName ?? MCP_CLIENT_SHORT[client.id] ?? client.name}</span>
+                                    {on && <Check size={11} strokeWidth={2.5} />}
                                   </button>
                                 );
                               })}
