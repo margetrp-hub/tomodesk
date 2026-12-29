@@ -122,13 +122,15 @@ func TestGuardSixRulesAllowlistToggleDryRunAndCLI(t *testing.T) {
 		t.Fatalf("expected safe cliGuard exit code 0, got %d", rcSafe)
 	}
 
-	// 5. 三端无损挂卸（Claude PreToolUse + Codex AGENTS.md + Gemini GEMINI.md）
+	// 5. 六端无损挂卸（Claude + Codex + Antigravity + Gemini + OpenCode + Cursor）
 	if wOn := postJSON("/api/guard/toggle", map[string]any{"target": "all", "enabled": true}); wOn.Code != http.StatusOK {
 		t.Fatalf("guard toggle on failed: %d %s", wOn.Code, wOn.Body.String())
 	}
 	wSt := getAPI("/api/guard/state")
-	if wSt.Code != http.StatusOK || !strings.Contains(wSt.Body.String(), `"claude":true`) || !strings.Contains(wSt.Body.String(), `"codex":true`) || !strings.Contains(wSt.Body.String(), `"gemini":true`) {
-		t.Fatalf("expected all 3 clients enabled in /api/guard/state, got %d %s", wSt.Code, wSt.Body.String())
+	for _, cid := range []string{"claude", "codex", "antigravity", "gemini", "opencode", "cursor"} {
+		if wSt.Code != http.StatusOK || !strings.Contains(wSt.Body.String(), `"`+cid+`":true`) {
+			t.Fatalf("expected client %s enabled in /api/guard/state, got %d %s", cid, wSt.Code, wSt.Body.String())
+		}
 	}
 	if !strings.Contains(readFileString(filepath.Join(tmpHome, ".claude", "settings.json")), `"keepField": true`) {
 		t.Fatalf("claude settings.json lost keepField")

@@ -23,7 +23,7 @@ import type {
 import type { ClientCapabilities } from '@/lib/platformOrder';
 
 const MCP_SUPPORTED = new Set(['claude', 'codex', 'antigravity', 'gemini', 'cursor', 'opencode']);
-const GUARD_SUPPORTED = new Set(['claude', 'codex', 'gemini']);
+const GUARD_SUPPORTED = new Set(['claude', 'codex', 'antigravity', 'gemini', 'opencode', 'cursor']);
 
 export function ClientZoneMcpPanel({ platform }: { platform: PlatformInfo }) {
   const { openMcpModal, openPluginSection, pushToast } = useApp();
@@ -227,7 +227,7 @@ export function ClientZoneRulesPanel({ platform }: { platform: PlatformInfo }) {
     setGuardBusy(true);
     setGuardOn(next);
     try {
-      await apiPost('/api/guard/toggle', { client: platform.id, enabled: next });
+      await apiPost('/api/guard/toggle', { target: platform.id, enabled: next });
       pushToast({
         text: `${next ? '已开启' : '已关闭'} ${platform.name} 高危命令安全护栏`,
         tone: 'ok',

@@ -95,6 +95,12 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
         if (prev && plats.some((p) => p.id === prev)) return prev;
         return sorted.primary[0]?.id ?? sorted.all[0]?.id ?? prev;
       });
+      const tauriInvoke = (window as unknown as {
+        __TAURI_INTERNALS__?: { invoke?: (cmd: string) => Promise<unknown> };
+      }).__TAURI_INTERNALS__?.invoke;
+      if (typeof tauriInvoke === 'function') {
+        void tauriInvoke('shell_refresh_tray').catch(() => {});
+      }
       return res;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -210,7 +216,11 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
         void checkForUpdate({ silent: true });
       }
     };
+    const onTrayRefresh = () => {
+      void refreshState();
+    };
     document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('ohlao:refresh-state', onTrayRefresh);
 
     const unsub = subscribeEvents((ev) => {
       if (ev.text) appendLog(ev.text, ev.level ?? 'dim');
@@ -224,6 +234,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     return () => {
       window.clearInterval(intervalId);
       document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('ohlao:refresh-state', onTrayRefresh);
       unsub();
     };
   }, [refreshState, appendLog, checkForUpdate]);

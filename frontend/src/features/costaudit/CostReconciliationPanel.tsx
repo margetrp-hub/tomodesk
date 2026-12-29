@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Brain, Clock, RefreshCw, ShieldCheck } from 'lucide-react';
 import { UiButton } from '@ai-design-system/react/core';
 import { apiGet, apiPost } from '@/lib/api';
@@ -22,7 +23,7 @@ function fmtTime(ts?: number): string {
   });
 }
 
-export function CostReconciliationPanel() {
+export function CostReconciliationPanel({ headerSlot = null }: { headerSlot?: HTMLDivElement | null } = {}) {
   const { state, openCostAuditModal, pushToast } = useApp();
   const [loading, setLoading] = useState(true);
   const [reconciliation, setReconciliation] = useState<KeyReconciliationSummary[]>([]);
@@ -91,29 +92,37 @@ export function CostReconciliationPanel() {
 
   const localKeys = state?.keys ?? [];
 
+  const headerActions = (
+    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+      {localKeys.length > 0 && (
+        <UiButton
+          variant="primary"
+          size="sm"
+          onClick={() => openCostAuditModal({ keyId: state?.currentId || localKeys[0].id })}
+        >
+          立即核验当前 KEY
+        </UiButton>
+      )}
+      <UiButton variant="outline" size="sm" loading={loading} onClick={() => void load()}>
+        {!loading && <RefreshCw size={13} />}
+        <span>刷新</span>
+      </UiButton>
+    </div>
+  );
+
   return (
     <div className="ca-recon-page">
-      <div className="ca-recon-head">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <ShieldCheck size={16} strokeWidth={1.9} />
-          <strong style={{ fontSize: 14 }}>API 实扣对账、缓存率与智商巡检</strong>
+      {headerSlot ? (
+        createPortal(headerActions, headerSlot)
+      ) : (
+        <div className="ca-recon-head">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <ShieldCheck size={16} strokeWidth={1.9} />
+            <strong style={{ fontSize: 14 }}>API 实扣对账、缓存率与智商巡检</strong>
+          </div>
+          {headerActions}
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          {localKeys.length > 0 && (
-            <UiButton
-              variant="primary"
-              size="sm"
-              onClick={() => openCostAuditModal({ keyId: state?.currentId || localKeys[0].id })}
-            >
-              立即核验当前 KEY
-            </UiButton>
-          )}
-          <UiButton variant="outline" size="sm" loading={loading} onClick={() => void load()}>
-            <RefreshCw size={13} />
-            <span>刷新</span>
-          </UiButton>
-        </div>
-      </div>
+      )}
 
       {/* Section 1: 10-minute IQ & Fake-First-Token Monitors */}
       <section className="ca-recon-section" aria-label="定时智商巡检列表">

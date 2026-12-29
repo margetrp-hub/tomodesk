@@ -319,14 +319,7 @@ export function WorkbenchPage() {
     return activeId ? activeId === acc.id : Boolean(acc.active);
   };
 
-  const zoneTabItems = useMemo(() => {
-    const tabs: Array<{ id: 'keys' | 'mcp' | 'rules'; label: string }> = [
-      { id: 'keys', label: '账号与凭证' },
-    ];
-    if (activeCaps.hasPluginsTab) tabs.push({ id: 'mcp', label: 'MCP 扩展' });
-    if (activeCaps.hasMemoryTab) tabs.push({ id: 'rules', label: '规则与护栏' });
-    return tabs;
-  }, [activeCaps]);
+  const zoneTabItems = useMemo(() => [{ id: 'keys' as const, label: '账号与凭证' }], []);
 
   const lastPlatIdRef = useRef<string>('');
   useEffect(() => {

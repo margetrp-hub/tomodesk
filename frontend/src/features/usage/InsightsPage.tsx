@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Activity,
   AlertTriangle,
@@ -704,7 +705,7 @@ function RankListCard({
   );
 }
 
-export function InsightsPage() {
+export function InsightsPage({ headerSlot = null }: { headerSlot?: HTMLDivElement | null } = {}) {
   const { openSessionReplayModal, openCloudAccountModal, pushToast } = useApp();
 
   const [client, setClient] = useState<string>('all');
@@ -1248,9 +1249,65 @@ export function InsightsPage() {
   if (skill) filterTags.push({ key: 'skill', label: `技能 ${skill}` });
   if (tool) filterTags.push({ key: 'tool', label: `工具 ${tool}` });
 
+  const rightToolbarControls = (
+    <div className="ins-topbar-right">
+      <button
+        type="button"
+        className="ins-billing-pill"
+        title="云端账户余额"
+        onClick={() => openCloudAccountModal('cloud')}
+      >
+        <Wallet size={13} style={{ color: 'var(--ui-muted)' }} />
+        <span className={`ins-billing-val ${billingDisplay.tone}`}>{billingDisplay.text}</span>
+      </button>
+
+      <div className="ins-seg" role="tablist" aria-label="时间范围">
+        {RANGE_OPTIONS.map((opt) => (
+          <button
+            key={opt.key}
+            type="button"
+            role="tab"
+            aria-selected={range === opt.key}
+            className={`ins-seg-btn${range === opt.key ? ' active' : ''}`}
+            onClick={() => {
+              setRange(opt.key);
+              setDate('');
+            }}
+          >
+            {opt.label}
+          </button>
+        ))}
+      </div>
+
+      <UiButton
+        variant={sourcesOpen ? 'secondary' : 'outline'}
+        size="sm"
+        onClick={() => setSourcesOpen((v) => !v)}
+      >
+        <FolderPlus size={13} />
+        <span>数据源 ({discoveredSources.length + extraDirs.length})</span>
+      </UiButton>
+
+      <UiButton
+        variant="outline"
+        size="sm"
+        loading={loading}
+        onClick={() => {
+          void fetchBilling();
+          void loadInsights(true);
+        }}
+      >
+        {!loading && <RefreshCw size={13} />}
+        <span>刷新</span>
+      </UiButton>
+    </div>
+  );
+
   return (
     <div className="ins-shell">
-      {/* Top Toolbar: Client Pills + Billing Pill + Range Segmented + Refresh */}
+      {headerSlot ? createPortal(rightToolbarControls, headerSlot) : null}
+
+      {/* Compact Client Filter Row */}
       <div className="ins-topbar">
         <div className="ins-client-pills" role="group" aria-label="按客户端筛选">
           <button
@@ -1278,57 +1335,7 @@ export function InsightsPage() {
           })}
         </div>
 
-        <div className="ins-topbar-right">
-          <button
-            type="button"
-            className="ins-billing-pill"
-            title="云端账户余额"
-            onClick={() => openCloudAccountModal('cloud')}
-          >
-            <Wallet size={13} style={{ color: 'var(--ui-muted)' }} />
-            <span className={`ins-billing-val ${billingDisplay.tone}`}>{billingDisplay.text}</span>
-          </button>
-
-          <div className="ins-seg" role="tablist" aria-label="时间范围">
-            {RANGE_OPTIONS.map((opt) => (
-              <button
-                key={opt.key}
-                type="button"
-                role="tab"
-                aria-selected={range === opt.key}
-                className={`ins-seg-btn${range === opt.key ? ' active' : ''}`}
-                onClick={() => {
-                  setRange(opt.key);
-                  setDate('');
-                }}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-
-          <UiButton
-            variant={sourcesOpen ? 'secondary' : 'outline'}
-            size="sm"
-            onClick={() => setSourcesOpen((v) => !v)}
-          >
-            <FolderPlus size={13} />
-            <span>数据源 ({discoveredSources.length + extraDirs.length})</span>
-          </UiButton>
-
-          <UiButton
-            variant="outline"
-            size="sm"
-            loading={loading}
-            onClick={() => {
-              void fetchBilling();
-              void loadInsights(true);
-            }}
-          >
-            {!loading && <RefreshCw size={13} />}
-            <span>刷新</span>
-          </UiButton>
-        </div>
+        {!headerSlot && rightToolbarControls}
       </div>
 
       {/* Multi-Client & Multi-Directory Sources Drawer */}

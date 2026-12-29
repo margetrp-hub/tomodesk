@@ -14,14 +14,34 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 10px 14px 4px;
+  padding: 10px 16px 6px;
   flex-shrink: 0;
+  flex-wrap: wrap;
 }
 
 .uq-subbar-left {
   display: inline-flex;
   align-items: center;
   gap: 12px;
+  flex-shrink: 0;
+}
+
+.uq-subbar-right {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.uq-header-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .uq-title {

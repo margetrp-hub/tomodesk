@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { BarChart3, Network, ShieldCheck } from 'lucide-react';
 import { InsightsPage } from './InsightsPage';
 import { LocalProxyDrawer } from './LocalProxyDrawer';
@@ -8,6 +8,7 @@ import './UsageQuotaPage.css';
 
 export function UsageQuotaPage() {
   const { state, usageSubTab, setUsageSubTab, setLocalProxyDrawerOpen } = useApp();
+  const [headerSlotEl, setHeaderSlotEl] = useState<HTMLDivElement | null>(null);
   const localProxyEnabled = Boolean(state?.brand?.localProxyEnabled);
   const effectiveTab = usageSubTab === 'audit' ? 'audit' : 'insights';
 
@@ -43,22 +44,25 @@ export function UsageQuotaPage() {
             </button>
           </div>
         </div>
-        {localProxyEnabled && (
-          <button
-            type="button"
-            className="ohlao-toolbox-btn"
-            data-testid="open-local-proxy-btn"
-            onClick={() => setLocalProxyDrawerOpen(true)}
-          >
-            <Network size={13} strokeWidth={1.9} />
-            <span>本地代理 :{state?.brand?.localProxyDefaultPort || 8317}</span>
-          </button>
-        )}
+        <div className="uq-subbar-right">
+          <div className="uq-header-slot" ref={setHeaderSlotEl} />
+          {localProxyEnabled && (
+            <button
+              type="button"
+              className="ohlao-toolbox-btn"
+              data-testid="open-local-proxy-btn"
+              onClick={() => setLocalProxyDrawerOpen(true)}
+            >
+              <Network size={13} strokeWidth={1.9} />
+              <span>本地代理 :{state?.brand?.localProxyDefaultPort || 8317}</span>
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="uq-body">
-        {effectiveTab === 'insights' && <InsightsPage />}
-        {effectiveTab === 'audit' && <CostReconciliationPanel />}
+        {effectiveTab === 'insights' && <InsightsPage headerSlot={headerSlotEl} />}
+        {effectiveTab === 'audit' && <CostReconciliationPanel headerSlot={headerSlotEl} />}
       </div>
       <LocalProxyDrawer />
     </main>

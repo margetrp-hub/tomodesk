@@ -66,7 +66,7 @@ interface RehydrateHooksState {
 }
 
 type RehydrateTargetId = 'all' | 'antigravity' | 'claude' | 'codex' | 'gemini' | 'opencode' | 'cursor';
-type RulesSubTab = 'inspect' | 'sync';
+type RulesSubTab = 'inspect' | 'sync' | 'rehydrate';
 type RuleViewMode = 'raw' | 'user' | 'synced';
 type PersistentSubTab = 'native' | 'graph';
 
@@ -150,7 +150,7 @@ export function MemoryPage({ embeddedSection }: { embeddedSection?: 'rules' | 'r
   } = useApp();
   const activeSection: MemorySectionId = embeddedSection
     ? embeddedSection
-    : memorySection === 'graph' || memorySection === 'rules'
+    : memorySection === 'graph' || memorySection === 'rules' || memorySection === 'guard'
       ? memorySection
       : memorySection === 'rehydrate' || memorySection === 'shared-mcp'
         ? 'rules'
@@ -822,13 +822,20 @@ export function MemoryPage({ embeddedSection }: { embeddedSection?: 'rules' | 'r
       },
       {
         id: 'rules',
-        label: '规则与护栏',
-        sub: '安全护栏 · 规则模板 · 自动回灌',
+        label: '全局规则',
+        sub: '各端原文件 · 模板同步 · 自动回灌',
+        icon: <FileCode2 size={14} strokeWidth={1.9} />,
+        dotTone: syncedRuleCount > 0 || rehydrateActiveCount > 0 ? 'ok' : '',
+      },
+      {
+        id: 'guard',
+        label: '安全护栏',
+        sub: '6 端高危命令防误删拦截',
         icon: <ShieldCheck size={14} strokeWidth={1.9} />,
-        dotTone: sharedMemoryMountedCount > 0 || rehydrateActiveCount > 0 ? 'ok' : '',
+        dotTone: '',
       },
     ],
-    [rehydrateActiveCount, sharedMemoryMountedCount],
+    [rehydrateActiveCount, syncedRuleCount],
   );
 
   const editorStats = useMemo(() => estimateTokens(draftContent), [draftContent]);
@@ -841,10 +848,10 @@ export function MemoryPage({ embeddedSection }: { embeddedSection?: 'rules' | 'r
   }, [inspectViewMode, inspectData?.userContent, inspectData?.syncedBlock, inspectDraft]);
 
   const isFullHeightView = !embeddedSection && activeSection === 'graph';
-  const showRulesDropdown = !embeddedSection && activeSection === 'rules';
-  const showRulesView = embeddedSection === 'rules' || (activeSection === 'rules' && guardSubTab === 'rules');
+  const showGuardView = !embeddedSection && activeSection === 'guard';
+  const showRulesView = embeddedSection === 'rules' || (activeSection === 'rules' && rulesSubTab !== 'rehydrate');
   const showRehydrateEngineView =
-    embeddedSection === 'rehydrate' || (activeSection === 'rules' && guardSubTab === 'rehydrate');
+    embeddedSection === 'rehydrate' || (activeSection === 'rules' && rulesSubTab === 'rehydrate');
 
   const innerSections = (
     <>
@@ -854,55 +861,47 @@ export function MemoryPage({ embeddedSection }: { embeddedSection?: 'rules' | 'r
       {/* Section 0b: Interactive Obsidian-Style Knowledge Graph */}
       {activeSection === 'graph' && <KnowledgeGraphPage />}
 
-      {/* Unified Rules, Safety Guard & Sync Engine Dropdown */}
-      {showRulesDropdown && (
-        <div className="mem-head" style={{ marginBottom: 4 }}>
-          <div className="mem-head-left">
-            <select
-              className="wb-cat-select"
-              aria-label="选择规则与护栏子模块"
-              value={guardSubTab}
-              onChange={(e) => setGuardSubTab(e.target.value as 'guard' | 'rules' | 'rehydrate')}
-            >
-              <option value="guard">高危命令安全护栏</option>
-              <option value="rules">跨端全局规则模板</option>
-              <option value="rehydrate">自动回灌与同步引擎</option>
-            </select>
-          </div>
-        </div>
-      )}
+      {/* Section 0c: Dedicated Safety Guard (independent from Rules) */}
+      {showGuardView && <SafetyGuardPanel />}
 
-      {showRulesDropdown && guardSubTab === 'guard' && <SafetyGuardPanel />}
-
-        {/* Section 1: Global Rules — Separate Per-Client Original Inspector + Cross-Client Preset Batch Sync */}
-        {showRulesView && (
-          <>
-            <div className="mem-head">
-              <div className="mem-head-left">
-                <h2 className="mem-title">全局规则同步</h2>
-                <div className="mem-subtabs" role="tablist" aria-label="全局规则模式切换">
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={rulesSubTab === 'inspect'}
-                    className={`mem-subtab${rulesSubTab === 'inspect' ? ' active' : ''}`}
-                    onClick={() => setRulesSubTab('inspect')}
-                  >
-                    <FileCode2 size={13} />
-                    <span>各端原文件查看</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={rulesSubTab === 'sync'}
-                    className={`mem-subtab${rulesSubTab === 'sync' ? ' active' : ''}`}
-                    onClick={() => setRulesSubTab('sync')}
-                  >
-                    <Layers size={13} />
-                    <span>跨端预设同步 ({presets.length})</span>
-                  </button>
-                </div>
+        {/* Section 1: Global Rules — Separate Per-Client Original Inspector + Cross-Client Preset Batch Sync + Rehydrate */}
+        {activeSection === 'rules' && !embeddedSection && (
+          <div className="mem-head">
+            <div className="mem-head-left">
+              <div className="mem-subtabs" role="tablist" aria-label="全局规则模式切换">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={rulesSubTab === 'inspect'}
+                  className={`mem-subtab${rulesSubTab === 'inspect' ? ' active' : ''}`}
+                  onClick={() => setRulesSubTab('inspect')}
+                >
+                  <FileCode2 size={13} />
+                  <span>各端原文件查看</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={rulesSubTab === 'sync'}
+                  className={`mem-subtab${rulesSubTab === 'sync' ? ' active' : ''}`}
+                  onClick={() => setRulesSubTab('sync')}
+                >
+                  <Layers size={13} />
+                  <span>跨端预设同步 ({presets.length})</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={rulesSubTab === 'rehydrate'}
+                  className={`mem-subtab${rulesSubTab === 'rehydrate' ? ' active' : ''}`}
+                  onClick={() => setRulesSubTab('rehydrate')}
+                >
+                  <Sparkles size={13} />
+                  <span>压缩后自动回灌 ({rehydrateActiveCount}/6)</span>
+                </button>
               </div>
+            </div>
+            {rulesSubTab !== 'rehydrate' && (
               <div className="mem-head-acts">
                 <UiButton
                   variant="ghost"
@@ -923,8 +922,12 @@ export function MemoryPage({ embeddedSection }: { embeddedSection?: 'rules' | 'r
                   </UiButton>
                 )}
               </div>
-            </div>
+            )}
+          </div>
+        )}
 
+        {showRulesView && (
+          <>
             {rulesSubTab === 'inspect' ? (
               <>
                 <div className="mem-client-tabs" role="tablist" aria-label="按客户端查看原规则文件">

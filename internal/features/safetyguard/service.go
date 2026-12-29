@@ -103,6 +103,19 @@ func (s *Service) geminiRehydrateRulesPath() string {
 	return filepath.Join(clientpaths.GeminiDir(), "GEMINI.md")
 }
 
+func (s *Service) antigravityGuardRulesPath() string {
+	return filepath.Join(clientpaths.GeminiDir(), "antigravity", "rules", "ohlao-guard.md")
+}
+
+func (s *Service) opencodeAgentsRulesPath() string {
+	return filepath.Join(filepath.Dir(clientpaths.OpenCodeConfigPath()), "AGENTS.md")
+}
+
+func (s *Service) cursorGuardRulesPath() string {
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, ".cursor", "rules", "ohlao-guard.mdc")
+}
+
 func (s *Service) resolveCLIExePath() string {
 	if s.deps.ResolveCLIExePath != nil {
 		return s.deps.ResolveCLIExePath()
@@ -416,6 +429,32 @@ func (s *Service) ApplyMarkdownGuard(filePath string, enable bool) error {
 	return fsutil.AtomicWriteFile(filePath, []byte(next), 0o600)
 }
 
+// ApplyCursorGuard installs or removes the Safety Guard rule file in ~/.cursor/rules/ohlao-guard.mdc
+// with alwaysApply: true frontmatter so Cursor enforces it globally.
+func (s *Service) ApplyCursorGuard(enable bool) error {
+	filePath := s.cursorGuardRulesPath()
+	if !enable {
+		return s.ApplyMarkdownGuard(filePath, false)
+	}
+	existing := fsutil.ReadFileString(filePath)
+	if strings.TrimSpace(existing) == "" {
+		existing = "---\ndescription: High-risk command safety guard\nalwaysApply: true\n---\n"
+	}
+	brandName := s.appName()
+	if s.host != nil && s.host.WindowTitle != nil && strings.TrimSpace(s.host.WindowTitle()) != "" {
+		brandName = strings.TrimSpace(s.host.WindowTitle())
+	}
+	cliName := "tomo"
+	if s.host != nil && s.host.CLIBinaryName != nil && strings.TrimSpace(s.host.CLIBinaryName()) != "" {
+		cliName = strings.TrimSpace(s.host.CLIBinaryName())
+	}
+	next := MergeMarkerWithBrand(existing, true, brandName, cliName)
+	if err := os.MkdirAll(filepath.Dir(filePath), 0o755); err != nil {
+		return err
+	}
+	return fsutil.AtomicWriteFile(filePath, []byte(next), 0o600)
+}
+
 // ---------- HTTP API: /api/guard/{state,toggle,config,test} ----------
 
 func (s *Service) collectStateLocked() map[string]any {
@@ -445,9 +484,12 @@ func (s *Service) collectStateLocked() map[string]any {
 		"rules":     rules,
 		"allowlist": allow,
 		"clients": map[string]bool{
-			"claude": s.DetectClaudeConfigured(),
-			"codex":  HasMarker(s.codexAgentsRulesPath()),
-			"gemini": HasMarker(s.geminiRehydrateRulesPath()),
+			"claude":      s.DetectClaudeConfigured(),
+			"codex":       HasMarker(s.codexAgentsRulesPath()),
+			"antigravity": HasMarker(s.antigravityGuardRulesPath()),
+			"gemini":      HasMarker(s.geminiRehydrateRulesPath()),
+			"opencode":    HasMarker(s.opencodeAgentsRulesPath()),
+			"cursor":      HasMarker(s.cursorGuardRulesPath()),
 		},
 		"recentEvents": recent,
 		"cliReady":     s.resolveCLIExePath() != "",
@@ -467,7 +509,8 @@ func (s *Service) HandleState(w http.ResponseWriter, r *http.Request) {
 func (s *Service) HandleToggle(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("content-type", "application/json; charset=utf-8")
 	var req struct {
-		Target  string `json:"target"` // "claude" | "codex" | "gemini" | "all"
+		Target  string `json:"target"` // "claude" | "codex" | "antigravity" | "gemini" | "opencode" | "cursor" | "all"
+		Client  string `json:"client"` // alias for target
 		Enabled bool   `json:"enabled"`
 	}
 	if r.Body == nil || json.NewDecoder(io.LimitReader(r.Body, 8*1024)).Decode(&req) != nil {
@@ -477,17 +520,20 @@ func (s *Service) HandleToggle(w http.ResponseWriter, r *http.Request) {
 	}
 	target := strings.ToLower(strings.TrimSpace(req.Target))
 	if target == "" {
+		target = strings.ToLower(strings.TrimSpace(req.Client))
+	}
+	if target == "" {
 		target = "all"
 	}
 	var targets []string
 	switch target {
 	case "all":
-		targets = []string{"claude", "codex", "gemini"}
-	case "claude", "codex", "gemini":
+		targets = []string{"claude", "codex", "antigravity", "gemini", "opencode", "cursor"}
+	case "claude", "codex", "antigravity", "gemini", "opencode", "cursor":
 		targets = []string{target}
 	default:
 		w.WriteHeader(http.StatusBadRequest)
-		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "不支持的目标客户端: " + req.Target})
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "不支持的目标客户端: " + target})
 		return
 	}
 	for _, t := range targets {
@@ -497,8 +543,14 @@ func (s *Service) HandleToggle(w http.ResponseWriter, r *http.Request) {
 			err = s.ApplyClaudeGuard(req.Enabled)
 		case "codex":
 			err = s.ApplyMarkdownGuard(s.codexAgentsRulesPath(), req.Enabled)
+		case "antigravity":
+			err = s.ApplyMarkdownGuard(s.antigravityGuardRulesPath(), req.Enabled)
 		case "gemini":
 			err = s.ApplyMarkdownGuard(s.geminiRehydrateRulesPath(), req.Enabled)
+		case "opencode":
+			err = s.ApplyMarkdownGuard(s.opencodeAgentsRulesPath(), req.Enabled)
+		case "cursor":
+			err = s.ApplyCursorGuard(req.Enabled)
 		}
 		if err != nil {
 			w.WriteHeader(http.StatusInternalServerError)

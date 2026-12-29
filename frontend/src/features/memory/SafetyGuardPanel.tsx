@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Check, RefreshCw, ShieldCheck, Terminal } from 'lucide-react';
 import { UiButton } from '@ai-design-system/react/core';
+import { PlatformLogo } from '@/shared/ui/PlatformLogo';
 import { apiGet, apiPost } from '@/lib/api';
 import { useApp } from '@/store/AppContext';
 import type {
@@ -11,10 +12,15 @@ import type {
   GuardTestResponse,
 } from '@/shared/types';
 
-const GUARD_CLIENTS_DEF: Array<{ id: 'claude' | 'codex' | 'gemini'; name: string; mechanism: string }> = [
-  { id: 'claude', name: 'Claude Code', mechanism: 'PreToolUse Hook · 退出码 2 硬拦截' },
-  { id: 'codex', name: 'Codex', mechanism: 'AGENTS.md 无损标记块护栏' },
-  { id: 'gemini', name: 'Gemini CLI', mechanism: 'GEMINI.md 无损标记块护栏' },
+type GuardClientId = 'claude' | 'codex' | 'antigravity' | 'gemini' | 'opencode' | 'cursor';
+
+const GUARD_CLIENTS_DEF: Array<{ id: GuardClientId; name: string; mechanism: string }> = [
+  { id: 'claude', name: 'Claude Code', mechanism: '命令执行前硬拦截（PreToolUse Hook）' },
+  { id: 'codex', name: 'Codex', mechanism: 'AGENTS.md 安全护栏标记块' },
+  { id: 'antigravity', name: 'Antigravity', mechanism: '独立安全规则文件（ohlao-guard.md）' },
+  { id: 'gemini', name: 'Gemini CLI', mechanism: 'GEMINI.md 安全护栏标记块' },
+  { id: 'opencode', name: 'OpenCode', mechanism: 'AGENTS.md 安全护栏标记块' },
+  { id: 'cursor', name: 'Cursor', mechanism: '全局常驻规则（ohlao-guard.mdc）' },
 ];
 
 const GUARD_TEST_SAMPLES = [
@@ -84,7 +90,7 @@ export function SafetyGuardPanel() {
   const guardRules: GuardRule[] = useMemo(() => guardData?.rules ?? [], [guardData?.rules]);
   const guardEvents: GuardEvent[] = useMemo(() => guardData?.recentEvents ?? [], [guardData?.recentEvents]);
 
-  const handleToggleGuardClient = async (target: 'claude' | 'codex' | 'gemini' | 'all', enabled: boolean) => {
+  const handleToggleGuardClient = async (target: GuardClientId | 'all', enabled: boolean) => {
     setBusyKey(`guard-toggle:${target}`);
     try {
       const res = await apiPost<GuardStateResponse>('/api/guard/toggle', { target, enabled });
@@ -94,7 +100,9 @@ export function SafetyGuardPanel() {
         await loadGuardState(true);
       }
       const targetName =
-        target === 'all' ? '全部 3 端' : GUARD_CLIENTS_DEF.find((c) => c.id === target)?.name ?? target;
+        target === 'all'
+          ? `全部 ${GUARD_CLIENTS_DEF.length} 端`
+          : GUARD_CLIENTS_DEF.find((c) => c.id === target)?.name ?? target;
       pushToast({
         text: enabled ? `已为 ${targetName} 开启防误删安全护栏` : `已关闭 ${targetName} 安全护栏`,
         tone: 'ok',
@@ -170,7 +178,7 @@ export function SafetyGuardPanel() {
       <div className="sg-bar">
         <span className="mem-safe-note">
           <ShieldCheck size={14} />
-          <span>防误删安全护栏 · 已开启 {enabledGuardClients}/3 端</span>
+          <span>防误删安全护栏 · 已开启 {enabledGuardClients}/{GUARD_CLIENTS_DEF.length} 端</span>
         </span>
         <div className="mem-head-acts">
           <UiButton variant="outline" size="sm" loading={loading} onClick={() => void loadGuardState(false)}>
@@ -178,13 +186,13 @@ export function SafetyGuardPanel() {
             <span>刷新</span>
           </UiButton>
           <UiButton
-            variant={enabledGuardClients >= 3 ? 'outline' : 'primary'}
+            variant={enabledGuardClients >= GUARD_CLIENTS_DEF.length ? 'outline' : 'primary'}
             size="sm"
             loading={busyKey === 'guard-toggle:all'}
-            onClick={() => void handleToggleGuardClient('all', enabledGuardClients < 3)}
+            onClick={() => void handleToggleGuardClient('all', enabledGuardClients < GUARD_CLIENTS_DEF.length)}
           >
             {busyKey !== 'guard-toggle:all' && <ShieldCheck size={13} />}
-            <span>{enabledGuardClients >= 3 ? '全部停用' : '一键全端开启'}</span>
+            <span>{enabledGuardClients >= GUARD_CLIENTS_DEF.length ? '全部停用' : '一键全端开启'}</span>
           </UiButton>
         </div>
       </div>
@@ -206,7 +214,7 @@ export function SafetyGuardPanel() {
               <div className="sg-card-body">
                 <div className="sg-card-top">
                   <span className="sg-card-name">
-                    <span className={`ohlao-dot${enabled ? ' ok' : ''}`} />
+                    <PlatformLogo id={def.id} size={18} />
                     <span>{meta?.name || def.name}</span>
                   </span>
                   <span className={`sg-pill${enabled ? ' ok' : ''}`}>{enabled ? '防护中' : '未开启'}</span>
