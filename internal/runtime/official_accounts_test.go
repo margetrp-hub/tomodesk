@@ -348,6 +348,18 @@ func TestOfficialAccountsQuotaSyncFourClientsAndErrorsAndPersistence(t *testing.
 			"seven_day_sonnet": map[string]any{"utilization": 30.0, "resets_at": "2030-01-05T00:00:00Z"},
 		})
 	})
+	muxUpstream.HandleFunc("/claude/profile", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+claudeSecret {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"organization": map[string]any{
+				"organization_type": "claude_max",
+				"rate_limit_tier":   "default_claude_max_5x",
+			},
+		})
+	})
 	muxUpstream.HandleFunc("/ag/v1internal:loadCodeAssist", func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer "+agSecret {
 			w.WriteHeader(http.StatusUnauthorized)
@@ -390,15 +402,17 @@ func TestOfficialAccountsQuotaSyncFourClientsAndErrorsAndPersistence(t *testing.
 	srv := httptest.NewServer(muxUpstream)
 	defer srv.Close()
 
-	oldCodex, oldClaude, oldAGDaily, oldAGProd, oldGem := officialCodexUsageURL, officialClaudeUsageURL, officialAGDailyCloudCodeURL, officialAGProdCloudCodeURL, officialGeminiCloudCodeURL
+	oldCodex, oldClaude, oldClaudeProf, oldAGDaily, oldAGProd, oldGem := officialCodexUsageURL, officialClaudeUsageURL, officialClaudeProfileURL, officialAGDailyCloudCodeURL, officialAGProdCloudCodeURL, officialGeminiCloudCodeURL
 	officialCodexUsageURL = srv.URL + "/codex/usage"
 	officialClaudeUsageURL = srv.URL + "/claude/usage"
+	officialClaudeProfileURL = srv.URL + "/claude/profile"
 	officialAGDailyCloudCodeURL = srv.URL + "/ag"
 	officialAGProdCloudCodeURL = srv.URL + "/ag"
 	officialGeminiCloudCodeURL = srv.URL + "/gem"
 	t.Cleanup(func() {
 		officialCodexUsageURL = oldCodex
 		officialClaudeUsageURL = oldClaude
+		officialClaudeProfileURL = oldClaudeProf
 		officialAGDailyCloudCodeURL = oldAGDaily
 		officialAGProdCloudCodeURL = oldAGProd
 		officialGeminiCloudCodeURL = oldGem
@@ -507,7 +521,7 @@ func TestOfficialAccountsQuotaSyncFourClientsAndErrorsAndPersistence(t *testing.
 	for _, a := range syncOut.Accounts {
 		byEmail[a.Email] = a
 	}
-	if q := byEmail["codex-ok@example.com"].Quota; q == nil || q.Status != "ok" || len(q.Buckets) != 2 || q.Buckets[0].RemainingPct != 91 || q.Buckets[1].RemainingPct != 74 || byEmail["codex-ok@example.com"].Plan != "Pro" {
+	if q := byEmail["codex-ok@example.com"].Quota; q == nil || q.Status != "ok" || len(q.Buckets) != 2 || q.Buckets[0].RemainingPct != 91 || q.Buckets[1].RemainingPct != 74 || byEmail["codex-ok@example.com"].Plan != "Pro 20x" {
 		t.Fatalf("unexpected codex-ok quota: %+v", byEmail["codex-ok@example.com"])
 	}
 	if q := byEmail["codex-exp@example.com"].Quota; q == nil || q.Status != "expired" {

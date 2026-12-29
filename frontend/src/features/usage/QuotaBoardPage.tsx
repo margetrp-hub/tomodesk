@@ -430,22 +430,25 @@ export function QuotaBoardPage({ embedded = false }: { embedded?: boolean }) {
                   {/* Multi-bucket live quota bars (5h & Weekly windows) */}
                   <div className="qt-buckets">
                     {q?.status === 'ok' && q.buckets && q.buckets.length > 0 ? (
-                      q.buckets.slice(0, 4).map((b) => {
-                        const pct = Math.max(0, Math.min(100, Math.round(Number(b.remainingPct ?? 0))));
-                        const lv = pct >= 50 ? 'ok' : pct >= 20 ? 'warn' : 'err';
-                        return (
-                          <div key={b.key || b.label} className="qt-bucket-row">
-                            <span className="qt-bucket-lbl" title={b.label}>
-                              {b.label || b.key}
-                            </span>
-                            <div className="qt-bucket-track" aria-hidden="true">
-                              <span className={`qt-bucket-fill ${lv}`} style={{ width: `${pct}%` }} />
+                      <>
+                        {q.buckets.slice(0, 4).map((b) => {
+                          const pct = Math.max(0, Math.min(100, Math.round(Number(b.remainingPct ?? 0))));
+                          const lv = pct >= 50 ? 'ok' : pct >= 20 ? 'warn' : 'err';
+                          return (
+                            <div key={b.key || b.label} className="qt-bucket-row">
+                              <span className="qt-bucket-lbl" title={b.label}>
+                                {b.label || b.key}
+                              </span>
+                              <div className="qt-bucket-track" aria-hidden="true">
+                                <span className={`qt-bucket-fill ${lv}`} style={{ width: `${pct}%` }} />
+                              </div>
+                              <span className={`qt-bucket-pct${lv !== 'ok' ? ` ${lv}` : ''}`}>{pct}%</span>
+                              <span className="qt-bucket-reset">{b.resetLabel || ''}</span>
                             </div>
-                            <span className={`qt-bucket-pct${lv !== 'ok' ? ` ${lv}` : ''}`}>{pct}%</span>
-                            <span className="qt-bucket-reset">{b.resetLabel || ''}</span>
-                          </div>
-                        );
-                      })
+                          );
+                        })}
+                        {q.extraText && <div className="qt-extra-line">{q.extraText}</div>}
+                      </>
                     ) : q?.status === 'expired' ? (
                       <div className="qt-status-msg">
                         <span className="qt-warn-pill" title={q.error || '令牌已过期'}>
@@ -454,7 +457,12 @@ export function QuotaBoardPage({ embedded = false }: { embedded?: boolean }) {
                         <UiButton
                           variant="outline"
                           size="sm"
-                          onClick={() => openOfficialModal(acc.platform)}
+                          onClick={() =>
+                            openOfficialModal(acc.platform, {
+                              accountId: acc.id,
+                              email: acc.email || acc.label,
+                            })
+                          }
                         >
                           重新授权
                         </UiButton>

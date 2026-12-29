@@ -69,6 +69,7 @@ export interface OfficialQuotaSnapshot {
   status: 'ok' | 'expired' | 'rate_limited' | 'error' | string;
   summary?: string;
   tier?: string;
+  extraText?: string;
   buckets?: OfficialQuotaBucket[];
   fetchedAt?: number;
   error?: string;

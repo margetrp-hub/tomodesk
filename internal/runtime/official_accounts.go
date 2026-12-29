@@ -20,6 +20,7 @@ type (
 var (
 	officialCodexUsageURL       = accounts.DefaultCodexUsageURL
 	officialClaudeUsageURL      = accounts.DefaultClaudeUsageURL
+	officialClaudeProfileURL    = accounts.DefaultClaudeProfileURL
 	officialAGDailyCloudCodeURL = accounts.DefaultAGDailyCloudCodeURL
 	officialAGProdCloudCodeURL  = accounts.DefaultAGProdCloudCodeURL
 	officialGeminiCloudCodeURL  = accounts.DefaultGeminiCloudCodeURL
@@ -67,4 +68,7 @@ func apiOfficialAccountsOAuthStatus(w http.ResponseWriter, r *http.Request) {
 }
 func apiOfficialAccountsOAuthExchange(w http.ResponseWriter, r *http.Request) {
 	getAccountsService().HandleOfficialAccountsOAuthExchange(w, r)
+}
+func apiOfficialAccountsOAuthCancel(w http.ResponseWriter, r *http.Request) {
+	getAccountsService().HandleOfficialAccountsOAuthCancel(w, r)
 }

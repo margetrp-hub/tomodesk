@@ -275,6 +275,13 @@
   text-align: right;
 }
 
+.qt-extra-line {
+  font-size: 12px;
+  color: var(--ui-muted);
+  font-variant-numeric: tabular-nums;
+  padding-top: 2px;
+}
+
 .qt-status-msg {
   display: inline-flex;
   align-items: center;

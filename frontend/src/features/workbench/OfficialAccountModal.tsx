@@ -31,11 +31,11 @@ const OFFICIAL_PLATFORMS = [
     id: 'claude',
     name: 'Claude Code',
     oauthTabLabel: 'Claude 授权',
-    codeLabel: 'Claude 授权码（code#state）',
-    codePlaceholder: '浏览器允许后复制页面显示的 code#state 字符串粘贴到此…',
+    codeLabel: '授权码 / 回调链接',
+    codePlaceholder: '粘贴回调链接 http://localhost:54545/callback?code=... 或 code#state',
     importLabel: '.credentials.json 或 refresh_token（支持批量）',
     importPlaceholder: '粘贴 ~/.claude/.credentials.json、sk-ant-ort01-...（每行一个）或 JSON 数组…',
-    hasLoopback: false,
+    hasLoopback: true,
   },
   {
     id: 'gemini',
@@ -84,6 +84,11 @@ export function OfficialAccountModal() {
   const [feedback, setFeedback] = useState<{ text: string; tone: 'ok' | 'err' } | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const activeOAuthRef = useRef<{ sessionId: string; platform: string } | null>(null);
+
+  const reauthAccountId = officialModal.targetAccountId || '';
+  const reauthEmail = officialModal.expectedEmail || '';
+  const isReauth = Boolean(reauthAccountId);
 
   const stopPolling = useCallback(() => {
     if (pollRef.current) {
@@ -92,9 +97,20 @@ export function OfficialAccountModal() {
     }
   }, []);
 
+  const cancelActiveOAuth = useCallback(() => {
+    const active = activeOAuthRef.current;
+    if (!active) return;
+    activeOAuthRef.current = null;
+    void apiPost('/api/official-accounts/oauth/cancel', {
+      sessionId: active.sessionId,
+      platform: active.platform,
+    }).catch(() => {});
+  }, []);
+
   useEffect(() => {
     if (!officialModal.open) {
       stopPolling();
+      cancelActiveOAuth();
       return;
     }
     const valid = OFFICIAL_PLATFORMS.some((p) => p.id === officialModal.platformId);
@@ -107,8 +123,11 @@ export function OfficialAccountModal() {
     setOauthListening(false);
     setOauthCodeInput('');
     setFeedback(null);
-    return () => stopPolling();
-  }, [officialModal.open, officialModal.platformId, stopPolling]);
+    return () => {
+      stopPolling();
+      cancelActiveOAuth();
+    };
+  }, [officialModal.open, officialModal.platformId, officialModal.targetAccountId, stopPolling, cancelActiveOAuth]);
 
   const meta = OFFICIAL_PLATFORMS.find((p) => p.id === platId) ?? OFFICIAL_PLATFORMS[0];
   const liveMap = state?.officialLive ?? {};
@@ -132,6 +151,7 @@ export function OfficialAccountModal() {
           .then(async (res) => {
             if (res.status === 'completed') {
               stopPolling();
+              activeOAuthRef.current = null;
               await refreshState();
               closeOfficialModal();
               pushToast({
@@ -140,6 +160,7 @@ export function OfficialAccountModal() {
               });
             } else if (res.status === 'error' || res.status === 'expired') {
               stopPolling();
+              activeOAuthRef.current = null;
               setFeedback({ text: res.error || '授权未完成，请重试', tone: 'err' });
             }
           })
@@ -153,11 +174,18 @@ export function OfficialAccountModal() {
 
   const resetOAuthState = () => {
     stopPolling();
+    cancelActiveOAuth();
     setOauthSessionId('');
     setOauthAuthUrl('');
     setOauthListening(false);
     setOauthCodeInput('');
     setFeedback(null);
+  };
+
+  const handleClose = () => {
+    stopPolling();
+    cancelActiveOAuth();
+    closeOfficialModal();
   };
 
   const triggerAutoQuota = (platform: string, newId?: string) => {
@@ -179,10 +207,12 @@ export function OfficialAccountModal() {
       const res = await apiPost<OAuthStartResp>('/api/official-accounts/oauth/start', {
         platform: platId,
         openBrowser,
+        ...(reauthAccountId ? { targetAccountId: reauthAccountId } : {}),
       });
       if (!res.ok || !res.sessionId || !res.authUrl) {
         throw new Error(res.error || '无法生成授权链接');
       }
+      activeOAuthRef.current = { sessionId: res.sessionId, platform: platId };
       setOauthSessionId(res.sessionId);
       setOauthAuthUrl(res.authUrl);
       setOauthListening(Boolean(res.callbackListening));
@@ -237,6 +267,7 @@ export function OfficialAccountModal() {
       );
       if (!res.ok) throw new Error(res.error || '授权交换失败');
       stopPolling();
+      activeOAuthRef.current = null;
       await refreshState();
       closeOfficialModal();
       pushToast({
@@ -354,91 +385,105 @@ export function OfficialAccountModal() {
       className="ohlao-modal-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label={`添加 ${meta.name} 官方账号`}
+      aria-label={`${isReauth ? '重新授权' : '添加'} ${meta.name} 官方账号`}
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) closeOfficialModal();
+        if (e.target === e.currentTarget) handleClose();
       }}
     >
       <div className="ohlao-modal-card" style={{ width: 'min(548px, 94vw)' }}>
         <div className="ohlao-modal-head">
-          <div className="ohlao-modal-title">添加官方账号</div>
-          <button type="button" className="ohlao-icon-btn" aria-label="关闭" onClick={closeOfficialModal}>
+          <div className="ohlao-modal-title">{isReauth ? '重新授权官方账号' : '添加官方账号'}</div>
+          <button type="button" className="ohlao-icon-btn" aria-label="关闭" onClick={handleClose}>
             <X size={15} />
           </button>
         </div>
 
         <div className="ohlao-modal-body">
-          {/* 4-Client Platform Pill Switcher with real brand logos */}
-          <div className="cm-field">
-            <span className="cm-label">客户端</span>
-            <div className="cm-pills" role="radiogroup" aria-label="选择客户端">
-              {OFFICIAL_PLATFORMS.map((p) => {
-                const lv = liveMap[p.id];
-                const detected = Boolean(lv && (lv.loggedIn || lv.email || lv.accountUid));
-                return (
-                  <button
-                    key={p.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={platId === p.id}
-                    className={`cm-pill-btn${platId === p.id ? ' active' : ''}`}
-                    onClick={() => {
-                      setPlatId(p.id);
-                      resetOAuthState();
-                    }}
-                  >
-                    <PlatformLogo id={p.id} size={15} />
-                    <span>{p.name}</span>
-                    {detected && <span className="ohlao-dot ok" aria-hidden="true" />}
-                  </button>
-                );
-              })}
+          {isReauth ? (
+            <div className="cm-reauth-banner">
+              <div className="cm-reauth-id">
+                <PlatformLogo id={platId} size={18} />
+                <span className="cm-reauth-email" title={reauthEmail}>
+                  {reauthEmail || `${meta.name} 目标账号`}
+                </span>
+              </div>
+              <span className="cm-reauth-tag">同号校验</span>
             </div>
-          </div>
+          ) : (
+            <>
+              {/* 4-Client Platform Pill Switcher with real brand logos */}
+              <div className="cm-field">
+                <span className="cm-label">客户端</span>
+                <div className="cm-pills" role="radiogroup" aria-label="选择客户端">
+                  {OFFICIAL_PLATFORMS.map((p) => {
+                    const lv = liveMap[p.id];
+                    const detected = Boolean(lv && (lv.loggedIn || lv.email || lv.accountUid));
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={platId === p.id}
+                        className={`cm-pill-btn${platId === p.id ? ' active' : ''}`}
+                        onClick={() => {
+                          setPlatId(p.id);
+                          resetOAuthState();
+                        }}
+                      >
+                        <PlatformLogo id={p.id} size={15} />
+                        <span>{p.name}</span>
+                        {detected && <span className="ohlao-dot ok" aria-hidden="true" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
 
-          {/* Unified 3-Mode Cockpit Tabs across ALL 4 Clients */}
-          <div className="cm-seg-tabs" role="tablist" aria-label="接入方式">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === 'oauth'}
-              className={`cm-seg-tab${mode === 'oauth' ? ' active' : ''}`}
-              onClick={() => {
-                setMode('oauth');
-                setFeedback(null);
-              }}
-            >
-              <Globe size={13} strokeWidth={1.9} />
-              <span>{meta.oauthTabLabel}</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === 'import'}
-              className={`cm-seg-tab${mode === 'import' ? ' active' : ''}`}
-              onClick={() => {
-                setMode('import');
-                setFeedback(null);
-              }}
-            >
-              <KeyRound size={13} strokeWidth={1.9} />
-              <span>Token / JSON</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === 'capture'}
-              className={`cm-seg-tab${mode === 'capture' ? ' active' : ''}`}
-              onClick={() => {
-                setMode('capture');
-                setFeedback(null);
-              }}
-            >
-              <Laptop size={13} strokeWidth={1.9} />
-              <span>本机捕获</span>
-              {allLiveDetected.length > 0 && <span className="ohlao-dot ok" aria-hidden="true" />}
-            </button>
-          </div>
+              {/* Unified 3-Mode Cockpit Tabs across ALL 4 Clients */}
+              <div className="cm-seg-tabs" role="tablist" aria-label="接入方式">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === 'oauth'}
+                  className={`cm-seg-tab${mode === 'oauth' ? ' active' : ''}`}
+                  onClick={() => {
+                    setMode('oauth');
+                    setFeedback(null);
+                  }}
+                >
+                  <Globe size={13} strokeWidth={1.9} />
+                  <span>{meta.oauthTabLabel}</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === 'import'}
+                  className={`cm-seg-tab${mode === 'import' ? ' active' : ''}`}
+                  onClick={() => {
+                    setMode('import');
+                    setFeedback(null);
+                  }}
+                >
+                  <KeyRound size={13} strokeWidth={1.9} />
+                  <span>Token / JSON</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === 'capture'}
+                  className={`cm-seg-tab${mode === 'capture' ? ' active' : ''}`}
+                  onClick={() => {
+                    setMode('capture');
+                    setFeedback(null);
+                  }}
+                >
+                  <Laptop size={13} strokeWidth={1.9} />
+                  <span>本机捕获</span>
+                  {allLiveDetected.length > 0 && <span className="ohlao-dot ok" aria-hidden="true" />}
+                </button>
+              </div>
+            </>
+          )}
 
           {/* Tab 1: Unified Browser OAuth for ALL 4 Clients */}
           {mode === 'oauth' && (
@@ -646,7 +691,7 @@ export function OfficialAccountModal() {
         </div>
 
         <div className="ohlao-modal-foot">
-          <UiButton variant="ghost" size="sm" onClick={closeOfficialModal}>
+          <UiButton variant="ghost" size="sm" onClick={handleClose}>
             关闭
           </UiButton>
         </div>

@@ -486,6 +486,7 @@ func buildMux() *http.ServeMux {
 	mux.HandleFunc("/api/official-accounts/oauth/start", apiOfficialAccountsOAuthStart)
 	mux.HandleFunc("/api/official-accounts/oauth/status", apiOfficialAccountsOAuthStatus)
 	mux.HandleFunc("/api/official-accounts/oauth/exchange", apiOfficialAccountsOAuthExchange)
+	mux.HandleFunc("/api/official-accounts/oauth/cancel", apiOfficialAccountsOAuthCancel)
 	mux.HandleFunc("/api/repair", apiSimple(runRepair))
 	mux.HandleFunc("/api/billing", apiBilling)
 	mux.HandleFunc("/api/cost-audit/state", apiCostAuditState)

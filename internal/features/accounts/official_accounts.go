@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -52,6 +53,7 @@ type OfficialQuotaSnapshot struct {
 	Status    string                `json:"status"` // "ok" | "expired" | "rate_limited" | "error"
 	Summary   string                `json:"summary"`
 	Tier      string                `json:"tier,omitempty"`
+	ExtraText string                `json:"extraText,omitempty"`
 	Buckets   []OfficialQuotaBucket `json:"buckets,omitempty"`
 	FetchedAt int64                 `json:"fetchedAt"`
 	Error     string                `json:"error,omitempty"`
@@ -293,8 +295,12 @@ func formatOfficialPlanLabel(raw string) string {
 	switch strings.ToLower(s) {
 	case "plus":
 		return "Plus"
+	case "prolite":
+		return "Pro 5x"
 	case "pro":
 		return "Pro"
+	case "self_serve_business_prolite":
+		return "Business Premium"
 	case "team":
 		return "Team"
 	case "enterprise":
@@ -306,6 +312,47 @@ func formatOfficialPlanLabel(raw string) string {
 	default:
 		return strings.ToUpper(s[:1]) + s[1:]
 	}
+}
+
+func formatCodexPlanLabel(raw string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return ""
+	}
+	switch strings.ToLower(s) {
+	case "prolite":
+		return "Pro 5x"
+	case "pro":
+		return "Pro 20x"
+	case "self_serve_business_prolite":
+		return "Business Premium"
+	default:
+		return formatOfficialPlanLabel(s)
+	}
+}
+
+func formatClaudeProfilePlan(orgType, rateLimitTier string) string {
+	orgLow := strings.ToLower(strings.TrimSpace(orgType))
+	tierLow := strings.ToLower(strings.TrimSpace(rateLimitTier))
+	switch {
+	case strings.Contains(tierLow, "20x"):
+		return "Max 20x"
+	case strings.Contains(tierLow, "5x"):
+		return "Max 5x"
+	case strings.Contains(orgLow, "max") || strings.Contains(tierLow, "max"):
+		return "Max"
+	case strings.Contains(orgLow, "pro") || strings.Contains(tierLow, "pro"):
+		return "Pro"
+	case strings.Contains(orgLow, "team"):
+		return "Team"
+	case strings.Contains(orgLow, "enterprise"):
+		return "Enterprise"
+	}
+	base := strings.TrimSpace(strings.TrimPrefix(orgLow, "claude_"))
+	if base == "" {
+		return ""
+	}
+	return strings.ToUpper(base[:1]) + base[1:]
 }
 
 func (s *Service) claudeCredentialsPath() string {
@@ -1723,7 +1770,7 @@ func (s *Service) fetchCodexOfficialQuota(ctx context.Context, client *http.Clie
 		snap.Error = textutil.SanitizeErrorSnippet(err.Error())
 		return snap, ""
 	}
-	if resp.StatusCode == http.StatusUnauthorized && tryRefreshCodex() {
+	if (resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden) && tryRefreshCodex() {
 		if resp2, body2, err2 := doCodexReq(); err2 == nil {
 			resp, body = resp2, body2
 		}
@@ -1765,6 +1812,13 @@ func (s *Service) fetchCodexOfficialQuota(ctx context.Context, client *http.Clie
 				ResetAt            any     `json:"reset_at"`
 			} `json:"secondary_window"`
 		} `json:"rate_limit"`
+		Credits *struct {
+			HasCredits bool            `json:"has_credits"`
+			Balance    json.RawMessage `json:"balance"`
+		} `json:"credits"`
+		RateLimitResetCredits *struct {
+			AvailableCount *int `json:"available_count"`
+		} `json:"rate_limit_reset_credits"`
 	}
 	if err := json.Unmarshal(body, &parsed); err != nil {
 		snap.Status = "error"
@@ -1772,8 +1826,28 @@ func (s *Service) fetchCodexOfficialQuota(ctx context.Context, client *http.Clie
 		snap.Error = textutil.SanitizeErrorSnippet(err.Error())
 		return snap, ""
 	}
-	tier := formatOfficialPlanLabel(parsed.PlanType)
+	tier := formatCodexPlanLabel(parsed.PlanType)
 	snap.Tier = tier
+	var extraParts []string
+	if parsed.Credits != nil && parsed.Credits.HasCredits && len(parsed.Credits.Balance) > 0 {
+		var balStr string
+		if json.Unmarshal(parsed.Credits.Balance, &balStr) != nil {
+			balStr = strings.TrimSpace(string(parsed.Credits.Balance))
+		}
+		if bal, berr := strconv.ParseFloat(strings.TrimSpace(balStr), 64); berr == nil && bal >= 0 && !math.IsNaN(bal) && !math.IsInf(bal, 0) {
+			if math.Abs(bal-math.Round(bal)) < 0.005 {
+				extraParts = append(extraParts, fmt.Sprintf("积分 %.0f", bal))
+			} else {
+				extraParts = append(extraParts, fmt.Sprintf("积分 %.2f", bal))
+			}
+		}
+	}
+	if parsed.RateLimitResetCredits != nil && parsed.RateLimitResetCredits.AvailableCount != nil && *parsed.RateLimitResetCredits.AvailableCount > 0 {
+		extraParts = append(extraParts, fmt.Sprintf("重置券 %d", *parsed.RateLimitResetCredits.AvailableCount))
+	}
+	if len(extraParts) > 0 {
+		snap.ExtraText = strings.Join(extraParts, " · ")
+	}
 	if parsed.RateLimit != nil && parsed.RateLimit.Allowed != nil && !*parsed.RateLimit.Allowed {
 		snap.Status = "error"
 		snap.Summary = "账号受限或已停用"
@@ -1932,9 +2006,11 @@ func (s *Service) fetchClaudeOfficialQuota(ctx context.Context, client *http.Cli
 	}
 
 	type claudeWin struct {
-		Utilization float64 `json:"utilization"`
-		ResetsAt    any     `json:"resets_at"`
-		IsEnabled   *bool   `json:"is_enabled"`
+		Utilization float64  `json:"utilization"`
+		ResetsAt    any      `json:"resets_at"`
+		IsEnabled   *bool    `json:"is_enabled"`
+		UsedCredits *float64 `json:"used_credits"`
+		Currency    string   `json:"currency"`
 	}
 	var parsed struct {
 		FiveHour       *claudeWin `json:"five_hour"`
@@ -1972,11 +2048,45 @@ func (s *Service) fetchClaudeOfficialQuota(ctx context.Context, client *http.Cli
 	addWin("seven_day_opus", "Opus 7d", parsed.SevenDayOpus)
 	addWin("extra_usage", "扩展额度", parsed.ExtraUsage)
 
+	if parsed.ExtraUsage != nil && parsed.ExtraUsage.IsEnabled != nil && *parsed.ExtraUsage.IsEnabled && parsed.ExtraUsage.UsedCredits != nil && *parsed.ExtraUsage.UsedCredits > 0 {
+		curr := strings.TrimSpace(parsed.ExtraUsage.Currency)
+		if curr == "" {
+			curr = "USD"
+		}
+		snap.ExtraText = fmt.Sprintf("超额已用 %.2f %s", *parsed.ExtraUsage.UsedCredits/100.0, curr)
+	}
+
+	// Best-effort Claude profile lookup for exact plan tier (Pro / Max 5x / Max 20x / Team)
+	detectedTier := ""
+	if profURL := strings.TrimSpace(s.quotaEndpoints().ClaudeProfileURL); profURL != "" {
+		if preq, perr := http.NewRequestWithContext(ctx, http.MethodGet, profURL, nil); perr == nil {
+			preq.Header.Set("Authorization", "Bearer "+strings.TrimSpace(accessTok))
+			preq.Header.Set("anthropic-beta", "oauth-2025-04-20")
+			preq.Header.Set("User-Agent", "claude-code/2.1.0")
+			preq.Header.Set("Accept", "application/json")
+			if presp, perr := client.Do(preq); perr == nil {
+				pbody, _ := io.ReadAll(io.LimitReader(presp.Body, 128*1024))
+				_ = presp.Body.Close()
+				if presp.StatusCode >= 200 && presp.StatusCode < 300 {
+					var prof struct {
+						Organization struct {
+							OrganizationType string `json:"organization_type"`
+							RateLimitTier    string `json:"rate_limit_tier"`
+						} `json:"organization"`
+					}
+					if json.Unmarshal(pbody, &prof) == nil {
+						detectedTier = formatClaudeProfilePlan(prof.Organization.OrganizationType, prof.Organization.RateLimitTier)
+					}
+				}
+			}
+		}
+	}
+
 	snap.Status = "ok"
-	snap.Tier = rec.Plan
+	snap.Tier = textutil.FirstNonEmpty(detectedTier, rec.Plan)
 	snap.Buckets = buckets
 	snap.Summary = buildOfficialQuotaSummary(buckets, "额度正常")
-	return snap, ""
+	return snap, detectedTier
 }
 
 func (s *Service) resolveAntigravityQuotaUserAgent() (ua, ideVer string) {
@@ -2129,24 +2239,63 @@ func parseGoogleCloudCodeProjectAndTier(body []byte) (project, tier string) {
 	return project, tier
 }
 
+var antigravityModelBlacklist = map[string]bool{
+	"MODEL_CHAT_20706":                   true,
+	"MODEL_CHAT_23310":                   true,
+	"MODEL_GOOGLE_GEMINI_2_5_FLASH":      true,
+	"MODEL_GOOGLE_GEMINI_2_5_FLASH_LITE": true,
+	"MODEL_GOOGLE_GEMINI_2_5_PRO":        true,
+	"MODEL_PLACEHOLDER_M19":              true,
+	"MODEL_PLACEHOLDER_M9":               true,
+	"MODEL_PLACEHOLDER_M12":              true,
+}
+
 func parseGoogleQuotaSummary(body []byte, now time.Time) []OfficialQuotaBucket {
-	var parsed struct {
-		Groups []struct {
-			DisplayName string `json:"displayName"`
-			Buckets     []struct {
-				BucketID          string  `json:"bucketId"`
-				DisplayName       string  `json:"displayName"`
-				Window            string  `json:"window"`
-				ResetTime         any     `json:"resetTime"`
-				RemainingFraction float64 `json:"remainingFraction"`
-			} `json:"buckets"`
-		} `json:"groups"`
-	}
-	if json.Unmarshal(body, &parsed) != nil || len(parsed.Groups) == 0 {
+	var root map[string]json.RawMessage
+	if json.Unmarshal(body, &root) != nil || root == nil {
 		return nil
 	}
-	out := make([]OfficialQuotaBucket, 0, 6)
-	for gIdx, g := range parsed.Groups {
+	rawGroups, ok := root["groups"]
+	if !ok {
+		if wrapped, hasResp := root["response"]; hasResp {
+			var inner map[string]json.RawMessage
+			if json.Unmarshal(wrapped, &inner) == nil && inner != nil {
+				rawGroups, ok = inner["groups"]
+			}
+		}
+	}
+	if !ok || len(rawGroups) == 0 {
+		return nil
+	}
+	var groups []struct {
+		DisplayName string `json:"displayName"`
+		Buckets     []struct {
+			BucketID          string   `json:"bucketId"`
+			DisplayName       string   `json:"displayName"`
+			Window            string   `json:"window"`
+			ResetTime         any      `json:"resetTime"`
+			RemainingFraction *float64 `json:"remainingFraction"`
+		} `json:"buckets"`
+	}
+	if json.Unmarshal(rawGroups, &groups) != nil || len(groups) == 0 {
+		return nil
+	}
+
+	// Deterministic 4-bucket priority mapping for canonical Antigravity bucketIds
+	canonicalSpec := map[string]struct {
+		order int
+		label string
+	}{
+		"gemini-5h":     {order: 0, label: "Gemini 5h"},
+		"gemini-weekly": {order: 1, label: "Gemini 周限"},
+		"3p-5h":         {order: 2, label: "Claude 5h"},
+		"3p-weekly":     {order: 3, label: "Claude 周限"},
+	}
+	canonical := make([]*OfficialQuotaBucket, 4)
+	canonicalCount := 0
+	var fallback []OfficialQuotaBucket
+
+	for gIdx, g := range groups {
 		gLow := strings.ToLower(strings.TrimSpace(g.DisplayName))
 		prefix := strings.TrimSpace(g.DisplayName)
 		switch {
@@ -2156,12 +2305,30 @@ func parseGoogleQuotaSummary(body []byte, now time.Time) []OfficialQuotaBucket {
 			prefix = "Gemini"
 		case strings.Contains(gLow, "claude") || strings.Contains(gLow, "anthropic") || strings.Contains(gLow, "third") || strings.Contains(gLow, "3p"):
 			prefix = "Claude"
-		case prefix == "" && len(parsed.Groups) == 1:
+		case prefix == "" && len(groups) == 1:
 			prefix = "额度"
 		case prefix == "":
 			prefix = fmt.Sprintf("分组%d", gIdx+1)
 		}
 		for _, b := range g.Buckets {
+			if b.RemainingFraction == nil {
+				continue
+			}
+			resetAt := parseFlexibleResetUnix(b.ResetTime)
+			pct := clampOfficialPct((*b.RemainingFraction) * 100.0)
+			if spec, isCanon := canonicalSpec[strings.ToLower(strings.TrimSpace(b.BucketID))]; isCanon {
+				if canonical[spec.order] == nil {
+					canonical[spec.order] = &OfficialQuotaBucket{
+						Key:          b.BucketID,
+						Label:        spec.label,
+						RemainingPct: pct,
+						ResetAt:      resetAt,
+						ResetLabel:   formatOfficialResetLabel(resetAt, now),
+					}
+					canonicalCount++
+				}
+				continue
+			}
 			winLow := strings.ToLower(strings.TrimSpace(b.Window))
 			idLow := strings.ToLower(strings.TrimSpace(b.BucketID))
 			winLbl := strings.TrimSpace(b.DisplayName)
@@ -2174,18 +2341,28 @@ func parseGoogleQuotaSummary(body []byte, now time.Time) []OfficialQuotaBucket {
 				winLbl = textutil.FirstNonEmpty(b.Window, b.BucketID, "配额")
 			}
 			label := strings.TrimSpace(prefix + " " + winLbl)
-			resetAt := parseFlexibleResetUnix(b.ResetTime)
 			key := textutil.FirstNonEmpty(b.BucketID, fmt.Sprintf("grp_%d_%s", gIdx, winLow))
-			out = append(out, OfficialQuotaBucket{
+			fallback = append(fallback, OfficialQuotaBucket{
 				Key:          key,
 				Label:        label,
-				RemainingPct: clampOfficialPct(b.RemainingFraction * 100.0),
+				RemainingPct: pct,
 				ResetAt:      resetAt,
 				ResetLabel:   formatOfficialResetLabel(resetAt, now),
 			})
 		}
 	}
-	return out
+
+	if canonicalCount > 0 {
+		out := make([]OfficialQuotaBucket, 0, canonicalCount+len(fallback))
+		for _, item := range canonical {
+			if item != nil {
+				out = append(out, *item)
+			}
+		}
+		out = append(out, fallback...)
+		return out
+	}
+	return fallback
 }
 
 func parseGoogleRetrieveUserQuota(body []byte, includeThirdParty bool, now time.Time) []OfficialQuotaBucket {
@@ -2322,12 +2499,13 @@ func (s *Service) fetchAntigravityOfficialQuotaWithRefresh(ctx context.Context, 
 	}
 
 	ua, ideVer := s.resolveAntigravityQuotaUserAgent()
+	// 优先 daily-cloudcode-pa（支持最新 retrieveUserQuotaSummary 四桶），其次 cloudcode-pa
 	bases := make([]string, 0, 2)
-	if prod := strings.TrimRight(s.quotaEndpoints().AGProdCloudCodeURL, "/"); prod != "" {
-		bases = append(bases, prod)
-	}
-	if daily := strings.TrimRight(s.quotaEndpoints().AGDailyCloudCodeURL, "/"); daily != "" && (len(bases) == 0 || daily != bases[0]) {
+	if daily := strings.TrimRight(s.quotaEndpoints().AGDailyCloudCodeURL, "/"); daily != "" {
 		bases = append(bases, daily)
+	}
+	if prod := strings.TrimRight(s.quotaEndpoints().AGProdCloudCodeURL, "/"); prod != "" && (len(bases) == 0 || prod != bases[0]) {
+		bases = append(bases, prod)
 	}
 
 	callLoadCodeAssist := func() (activeBase, project, tier string, lastCode int, lastErr error) {
@@ -2356,7 +2534,7 @@ func (s *Service) fetchAntigravityOfficialQuotaWithRefresh(ctx context.Context, 
 	}
 
 	activeBase, project, tier, lastCode, lastErr := callLoadCodeAssist()
-	if lastCode == http.StatusUnauthorized && tryRefresh() {
+	if (lastCode == http.StatusUnauthorized || lastCode == http.StatusForbidden) && tryRefresh() {
 		activeBase, project, tier, lastCode, lastErr = callLoadCodeAssist()
 	}
 	if lastCode == http.StatusUnauthorized {
@@ -2433,7 +2611,7 @@ func (s *Service) fetchAntigravityOfficialQuotaWithRefresh(ctx context.Context, 
 						ResetAt           int64
 					}, 0, len(parsed.Models))
 					for mid, info := range parsed.Models {
-						if info.QuotaInfo == nil {
+						if info.QuotaInfo == nil || antigravityModelBlacklist[mid] {
 							continue
 						}
 						entries = append(entries, struct {

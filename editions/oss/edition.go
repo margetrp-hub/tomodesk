@@ -3,8 +3,8 @@ package oss
 import "github.com/margetrp-hub/tomodesk/pkg/edition"
 
 // Version can be overridden at build time via:
-// -ldflags "-X github.com/margetrp-hub/tomodesk/editions/oss.Version=1.5.3"
-var Version = "1.5.3"
+// -ldflags "-X github.com/margetrp-hub/tomodesk/editions/oss.Version=1.5.4"
+var Version = "1.5.4"
 
 // Edition returns the 100% vendor-neutral MIT open-source TomoDesk edition config.
 func Edition() edition.Config {

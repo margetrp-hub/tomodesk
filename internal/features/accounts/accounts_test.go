@@ -73,6 +73,7 @@ func newTestOfficialAccountsService(t *testing.T, srvURL string) *Service {
 		GeminiCloudCodeURL:  srvURL,
 		GeminiTokenURL:      srvURL + "/gemini/token",
 		ClaudeUsageURL:      srvURL + "/claude/usage",
+		ClaudeProfileURL:    srvURL + "/claude/profile",
 		ClaudeTokenURL:      srvURL + "/claude/token",
 		CodexUsageURL:       srvURL + "/codex/usage",
 		CodexTokenURL:       srvURL + "/codex/token",
@@ -422,5 +423,326 @@ func TestClaudeGeminiCodexOAuthExchangeAndAutoRefresh(t *testing.T) {
 		strings.NewReader(`{"sessionId":"`+cxStart.SessionID+`","codeOrUrl":"http://localhost:1455/auth/callback?code=cx-code-1"}`)))
 	if recCxEx.Code != http.StatusOK || !strings.Contains(recCxEx.Body.String(), `"plan":"Plus"`) {
 		t.Fatalf("codex oauth exchange failed: %d %s", recCxEx.Code, recCxEx.Body.String())
+	}
+}
+
+func TestReauthGuardRejectsWrongAccountAndUpdatesMatchingInPlace(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/oauth/token":
+			_ = r.ParseForm()
+			switch r.Form.Get("code") {
+			case "code-wrong":
+				_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "tok-wrong", "refresh_token": "1//rt-wrong", "expires_in": 3600})
+			case "code-right":
+				_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "tok-right-new", "refresh_token": "1//rt-right-new", "expires_in": 3600})
+			default:
+				if r.Form.Get("grant_type") == "refresh_token" && r.Form.Get("refresh_token") == "1//rt-seed" {
+					_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "tok-seed", "expires_in": 3600})
+					return
+				}
+				w.WriteHeader(http.StatusBadRequest)
+			}
+		case "/userinfo":
+			switch r.Header.Get("Authorization") {
+			case "Bearer tok-wrong":
+				_ = json.NewEncoder(w).Encode(map[string]any{"email": "wrong@gmail.com"})
+			case "Bearer tok-right-new", "Bearer tok-seed":
+				_ = json.NewEncoder(w).Encode(map[string]any{"email": "orig@gmail.com"})
+			default:
+				w.WriteHeader(http.StatusUnauthorized)
+			}
+		case "/v1internal:loadCodeAssist":
+			_ = json.NewEncoder(w).Encode(map[string]any{"cloudaicompanionProject": "p1", "paidTier": map[string]any{"id": "g1-pro-tier"}})
+		case "/v1internal:retrieveUserQuotaSummary":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"groups": []map[string]any{{"displayName": "Gemini", "buckets": []map[string]any{{"bucketId": "gemini-5h", "remainingFraction": 0.8}}}},
+			})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	svc := newTestOfficialAccountsService(t, srv.URL)
+
+	// Seed original account with custom label
+	recImp := httptest.NewRecorder()
+	svc.HandleOfficialAccountsImport(recImp, httptest.NewRequest(http.MethodPost, "/api/official-accounts/import",
+		strings.NewReader(`{"platform":"antigravity","label":"主力号","payload":"1//rt-seed"}`)))
+	if recImp.Code != http.StatusOK {
+		t.Fatalf("seed import failed: %d %s", recImp.Code, recImp.Body.String())
+	}
+	var seedResp struct {
+		ID string `json:"id"`
+	}
+	_ = json.Unmarshal(recImp.Body.Bytes(), &seedResp)
+	if seedResp.ID == "" {
+		t.Fatalf("missing seeded account id")
+	}
+
+	// 1. Start re-auth bound to seedResp.ID, then sign in as wrong@gmail.com -> must reject without overwriting
+	recStartWrong := httptest.NewRecorder()
+	svc.HandleOfficialAccountsOAuthStart(recStartWrong, httptest.NewRequest(http.MethodPost, "/api/official-accounts/oauth/start",
+		strings.NewReader(`{"platform":"antigravity","openBrowser":false,"targetAccountId":"`+seedResp.ID+`"}`)))
+	if recStartWrong.Code != http.StatusOK || !strings.Contains(recStartWrong.Body.String(), `"expectedEmail":"orig@gmail.com"`) {
+		t.Fatalf("reauth start failed: %d %s", recStartWrong.Code, recStartWrong.Body.String())
+	}
+	var st1 struct {
+		SessionID string `json:"sessionId"`
+	}
+	_ = json.Unmarshal(recStartWrong.Body.Bytes(), &st1)
+
+	recExWrong := httptest.NewRecorder()
+	svc.HandleOfficialAccountsOAuthExchange(recExWrong, httptest.NewRequest(http.MethodPost, "/api/official-accounts/oauth/exchange",
+		strings.NewReader(`{"sessionId":"`+st1.SessionID+`","codeOrUrl":"code-wrong"}`)))
+	if recExWrong.Code != http.StatusBadRequest || !strings.Contains(recExWrong.Body.String(), "不一致") {
+		t.Fatalf("expected mismatch rejection, got %d %s", recExWrong.Code, recExWrong.Body.String())
+	}
+
+	// Confirm original vault record was untouched
+	views, _ := svc.CollectOfficialAccountsPublicState()
+	if len(views) != 1 || views[0].ID != seedResp.ID || views[0].Email != "orig@gmail.com" || views[0].Label != "主力号" {
+		t.Fatalf("original vault record corrupted after mismatch: %+v", views)
+	}
+
+	// 2. Start re-auth bound to seedResp.ID, sign in as orig@gmail.com -> must update same ID & preserve custom label
+	recStartOK := httptest.NewRecorder()
+	svc.HandleOfficialAccountsOAuthStart(recStartOK, httptest.NewRequest(http.MethodPost, "/api/official-accounts/oauth/start",
+		strings.NewReader(`{"platform":"antigravity","openBrowser":false,"targetAccountId":"`+seedResp.ID+`"}`)))
+	var st2 struct {
+		SessionID string `json:"sessionId"`
+	}
+	_ = json.Unmarshal(recStartOK.Body.Bytes(), &st2)
+
+	recExOK := httptest.NewRecorder()
+	svc.HandleOfficialAccountsOAuthExchange(recExOK, httptest.NewRequest(http.MethodPost, "/api/official-accounts/oauth/exchange",
+		strings.NewReader(`{"sessionId":"`+st2.SessionID+`","codeOrUrl":"code-right"}`)))
+	if recExOK.Code != http.StatusOK {
+		t.Fatalf("matching reauth failed: %d %s", recExOK.Code, recExOK.Body.String())
+	}
+	var exOK struct {
+		ID    string `json:"id"`
+		Label string `json:"label"`
+	}
+	_ = json.Unmarshal(recExOK.Body.Bytes(), &exOK)
+	if exOK.ID != seedResp.ID || exOK.Label != "主力号" {
+		t.Fatalf("expected in-place update preserving ID & label, got %+v", exOK)
+	}
+}
+
+func TestClaudeLoopbackProfileTierExtraUsageAndOAuthCancel(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/claude/token":
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			if body["redirect_uri"] != DefaultClaudeRedirectURI {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"access_token":  "cl-loop-at",
+				"refresh_token": "cl-loop-rt",
+				"expires_in":    3600,
+				"account":       map[string]any{"uuid": "u-max20", "email_address": "max20@example.com"},
+			})
+		case "/claude/usage":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"five_hour":   map[string]any{"utilization": 20.0},
+				"extra_usage": map[string]any{"is_enabled": true, "utilization": 10.0, "used_credits": 420.0, "currency": "USD"},
+			})
+		case "/claude/profile":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"organization": map[string]any{
+					"organization_type": "claude_max",
+					"rate_limit_tier":   "default_claude_max_20x",
+				},
+			})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	svc := newTestOfficialAccountsService(t, srv.URL)
+
+	// Start -> Cancel -> verify session removed
+	rec1 := httptest.NewRecorder()
+	svc.HandleOfficialAccountsOAuthStart(rec1, httptest.NewRequest(http.MethodPost, "/api/official-accounts/oauth/start",
+		strings.NewReader(`{"platform":"claude","openBrowser":false}`)))
+	var st1 struct {
+		SessionID   string `json:"sessionId"`
+		RedirectURI string `json:"redirectUri"`
+	}
+	_ = json.Unmarshal(rec1.Body.Bytes(), &st1)
+	if st1.RedirectURI != DefaultClaudeRedirectURI {
+		t.Fatalf("redirectUri = %q, want %q", st1.RedirectURI, DefaultClaudeRedirectURI)
+	}
+
+	recCancel := httptest.NewRecorder()
+	svc.HandleOfficialAccountsOAuthCancel(recCancel, httptest.NewRequest(http.MethodPost, "/api/official-accounts/oauth/cancel",
+		strings.NewReader(`{"sessionId":"`+st1.SessionID+`","platform":"claude"}`)))
+	if recCancel.Code != http.StatusOK {
+		t.Fatalf("cancel failed: %d", recCancel.Code)
+	}
+	recStatus := httptest.NewRecorder()
+	svc.HandleOfficialAccountsOAuthStatus(recStatus, httptest.NewRequest(http.MethodGet, "/api/official-accounts/oauth/status?sessionId="+st1.SessionID, nil))
+	if recStatus.Code != http.StatusNotFound {
+		t.Fatalf("expected cancelled session 404, got %d", recStatus.Code)
+	}
+
+	// Start fresh session and exchange full localhost:54545 callback URL
+	rec2 := httptest.NewRecorder()
+	svc.HandleOfficialAccountsOAuthStart(rec2, httptest.NewRequest(http.MethodPost, "/api/official-accounts/oauth/start",
+		strings.NewReader(`{"platform":"claude","openBrowser":false}`)))
+	var st2 struct {
+		SessionID string `json:"sessionId"`
+		AuthURL   string `json:"authUrl"`
+	}
+	_ = json.Unmarshal(rec2.Body.Bytes(), &st2)
+	stateIdx := strings.Index(st2.AuthURL, "state=")
+	stVal := st2.AuthURL[stateIdx+len("state="):]
+
+	recEx := httptest.NewRecorder()
+	svc.HandleOfficialAccountsOAuthExchange(recEx, httptest.NewRequest(http.MethodPost, "/api/official-accounts/oauth/exchange",
+		strings.NewReader(`{"sessionId":"`+st2.SessionID+`","codeOrUrl":"http://localhost:54545/callback?code=cl-cb-1&state=`+stVal+`"}`)))
+	if recEx.Code != http.StatusOK || !strings.Contains(recEx.Body.String(), `"plan":"Max 20x"`) || !strings.Contains(recEx.Body.String(), `超额已用 4.20 USD`) {
+		t.Fatalf("claude loopback exchange failed: %d %s", recEx.Code, recEx.Body.String())
+	}
+}
+
+func TestAntigravityWrappedResponseFourBucketsNilFractionAnd403Refresh(t *testing.T) {
+	refreshCalled := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/oauth/token":
+			refreshCalled++
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"access_token": "fresh-after-403",
+				"expires_in":   3600,
+			})
+		case "/v1internal:loadCodeAssist":
+			if r.Header.Get("Authorization") != "Bearer fresh-after-403" {
+				w.WriteHeader(http.StatusForbidden)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"cloudaicompanionProject": "p-wrap",
+				"paidTier":                map[string]any{"id": "g1-ultra-tier"},
+			})
+		case "/v1internal:retrieveUserQuotaSummary":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"response": map[string]any{
+					"groups": []map[string]any{
+						{
+							"displayName": "Third Party",
+							"buckets": []map[string]any{
+								{"bucketId": "3p-weekly", "remainingFraction": 0.45},
+								{"bucketId": "3p-5h", "remainingFraction": 0.72},
+								{"bucketId": "missing-frac"},
+							},
+						},
+						{
+							"displayName": "Gemini",
+							"buckets": []map[string]any{
+								{"bucketId": "gemini-weekly", "remainingFraction": 0.90},
+								{"bucketId": "gemini-5h", "remainingFraction": 1.0},
+							},
+						},
+					},
+				},
+			})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	svc := newTestOfficialAccountsService(t, srv.URL)
+	rec := officialAccountRecord{
+		Platform: "antigravity",
+		Email:    "wrap@gmail.com",
+		Files: map[string][]byte{
+			"antigravity-oauth-token-unified": []byte(`{"id_token_email":"wrap@gmail.com","token":{"access_token":"stale-403","refresh_token":"1//rt-403"}}`),
+		},
+	}
+
+	snap, tier := svc.fetchAntigravityOfficialQuotaWithRefresh(context.Background(), srv.Client(), &rec, time.Now())
+	if snap == nil || snap.Status != "ok" || refreshCalled != 1 || tier != "Ultra" {
+		t.Fatalf("expected 403 refresh + ok, got snap=%+v refresh=%d tier=%q", snap, refreshCalled, tier)
+	}
+	wantLabels := []string{"Gemini 5h", "Gemini 周限", "Claude 5h", "Claude 周限"}
+	wantPcts := []int{100, 90, 72, 45}
+	if len(snap.Buckets) != 4 {
+		t.Fatalf("expected 4 canonical buckets (skipping missing fraction), got %+v", snap.Buckets)
+	}
+	for i := range wantLabels {
+		if snap.Buckets[i].Label != wantLabels[i] || snap.Buckets[i].RemainingPct != wantPcts[i] {
+			t.Fatalf("bucket[%d] = %+v, want %s %d%%", i, snap.Buckets[i], wantLabels[i], wantPcts[i])
+		}
+	}
+}
+
+func TestCodexPlanTiersCreditsExtraTextAnd403Refresh(t *testing.T) {
+	if got := formatCodexPlanLabel("prolite"); got != "Pro 5x" {
+		t.Fatalf("prolite = %q, want Pro 5x", got)
+	}
+	if got := formatCodexPlanLabel("pro"); got != "Pro 20x" {
+		t.Fatalf("pro = %q, want Pro 20x", got)
+	}
+	if got := formatCodexPlanLabel("self_serve_business_prolite"); got != "Business Premium" {
+		t.Fatalf("self_serve_business_prolite = %q, want Business Premium", got)
+	}
+
+	refreshCalled := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/codex/token":
+			refreshCalled++
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"access_token":  "cx-fresh-403",
+				"refresh_token": "rt-cx-403-new",
+				"expires_in":    3600,
+			})
+		case "/codex/usage":
+			if r.Header.Get("Authorization") != "Bearer cx-fresh-403" {
+				w.WriteHeader(http.StatusForbidden)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"plan_type": "prolite",
+				"rate_limit": map[string]any{
+					"primary_window": map[string]any{"used_percent": 12.0, "limit_window_seconds": 18000},
+				},
+				"credits": map[string]any{
+					"has_credits": true,
+					"balance":     "120",
+				},
+				"rate_limit_reset_credits": map[string]any{
+					"available_count": 2,
+				},
+			})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	svc := newTestOfficialAccountsService(t, srv.URL)
+	rec := officialAccountRecord{
+		Platform: "codex",
+		Email:    "prolite@example.com",
+		Files: map[string][]byte{
+			"auth.json": []byte(`{"auth_mode":"chatgpt","tokens":{"access_token":"stale-cx","refresh_token":"rt-cx-403"}}`),
+		},
+	}
+
+	snap, tier := svc.fetchCodexOfficialQuota(context.Background(), srv.Client(), &rec, time.Now())
+	if snap == nil || snap.Status != "ok" || refreshCalled != 1 || tier != "Pro 5x" {
+		t.Fatalf("codex 403 refresh failed: snap=%+v refresh=%d tier=%q", snap, refreshCalled, tier)
+	}
+	if snap.ExtraText != "积分 120 · 重置券 2" {
+		t.Fatalf("extraText = %q, want %q", snap.ExtraText, "积分 120 · 重置券 2")
 	}
 }

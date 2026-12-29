@@ -27,6 +27,8 @@ export interface CostAuditModalState {
 export interface OfficialModalState {
   open: boolean;
   platformId: string;
+  targetAccountId?: string;
+  expectedEmail?: string;
 }
 
 export interface CloudAccountModalState {
@@ -76,7 +78,7 @@ export interface OverlayFeedbackContextValue {
   closeCostAuditModal: () => void;
 
   officialModal: OfficialModalState;
-  openOfficialModal: (platformId?: string) => void;
+  openOfficialModal: (platformId?: string, reauth?: { accountId: string; email?: string }) => void;
   closeOfficialModal: () => void;
 
   cloudAccountModal: CloudAccountModalState;
@@ -175,7 +177,7 @@ export function OverlayFeedbackProvider({ children }: { children: React.ReactNod
   const closeAllPrimaryModals = useCallback(() => {
     setCcsKeyModal((prev) => (prev.open ? { ...prev, open: false } : prev));
     setCostAuditModal((prev) => (prev.open ? { ...prev, open: false } : prev));
-    setOfficialModal((prev) => (prev.open ? { ...prev, open: false } : prev));
+    setOfficialModal((prev) => (prev.open ? { open: false, platformId: prev.platformId } : prev));
     setMcpModal((prev) => (prev.open ? { ...prev, open: false } : prev));
     setCloudAccountModal((prev) => (prev.open ? { ...prev, open: false } : prev));
     setInstallAppsOpen(false);
@@ -229,13 +231,21 @@ export function OverlayFeedbackProvider({ children }: { children: React.ReactNod
   );
 
   const openOfficialModal = useCallback(
-    (platformId?: string) => {
+    (platformId?: string, reauth?: { accountId: string; email?: string }) => {
       closeAllPrimaryModals();
-      setOfficialModal({ open: true, platformId: platformId || 'codex' });
+      setOfficialModal({
+        open: true,
+        platformId: platformId || 'codex',
+        targetAccountId: reauth?.accountId,
+        expectedEmail: reauth?.email,
+      });
     },
     [closeAllPrimaryModals],
   );
-  const closeOfficialModal = useCallback(() => setOfficialModal((prev) => ({ ...prev, open: false })), []);
+  const closeOfficialModal = useCallback(
+    () => setOfficialModal((prev) => ({ open: false, platformId: prev.platformId })),
+    [],
+  );
 
   const openCloudAccountModal = useCallback(
     (tab: 'local' | 'cloud' = 'cloud') => {

@@ -41,10 +41,11 @@ const (
 	DefaultCodexScopes       = "openid profile email offline_access"
 	DefaultCodexRefreshScope = "openid profile email"
 
-	DefaultClaudeAuthorizeURL = "https://claude.com/cai/oauth/authorize"
+	DefaultClaudeAuthorizeURL = "https://claude.ai/oauth/authorize"
 	DefaultClaudeTokenURL     = "https://platform.claude.com/v1/oauth/token"
+	DefaultClaudeProfileURL   = "https://api.anthropic.com/api/oauth/profile"
 	DefaultClaudeClientID     = "9d1c250a-e61b-44d9-88ed-5944d1962f5e"
-	DefaultClaudeRedirectURI  = "https://platform.claude.com/oauth/code/callback"
+	DefaultClaudeRedirectURI  = "http://localhost:54545/callback"
 	DefaultClaudeScopes       = "org:create_api_key user:profile user:inference user:sessions:claude_code user:mcp_servers user:file_upload"
 
 	DefaultGeminiClientID    = "681255809395-oo8ft2oprdrnp9e3aqf6av3hmdib135j.apps.googleusercontent.com"
@@ -68,6 +69,9 @@ type officialOAuthSession struct {
 	RedirectURI       string
 	AuthURL           string
 	CallbackListening bool
+	TargetAccountID   string
+	ExpectedEmail     string
+	ExpectedUID       string
 	Status            string // "pending" | "completed" | "error"
 	Error             string
 	AccountID         string
@@ -967,9 +971,50 @@ func (s *Service) completeOfficialOAuthSession(ctx context.Context, sessionID, c
 		rec.Label = textutil.FirstNonEmpty(rec.Email, strings.ToUpper(cp.Platform[:1])+cp.Platform[1:]+" 官方账号")
 	}
 
+	// Re-authorization same-account guard (prevents overwriting account A with account B)
+	if cp.TargetAccountID != "" {
+		if cp.ExpectedEmail != "" && rec.Email != "" && !strings.EqualFold(cp.ExpectedEmail, rec.Email) {
+			msg := fmt.Sprintf("授权账号（%s）与目标账号（%s）不一致，已拒绝覆盖原凭据", rec.Email, cp.ExpectedEmail)
+			s.markOAuthSessionError(sessionID, msg)
+			return officialAccountRecord{}, errors.New(msg)
+		}
+		if cp.ExpectedEmail == "" && cp.ExpectedUID != "" && rec.AccountUID != "" && !strings.EqualFold(cp.ExpectedUID, rec.AccountUID) {
+			msg := "授权账号与目标账号不一致，已拒绝覆盖原凭据"
+			s.markOAuthSessionError(sessionID, msg)
+			return officialAccountRecord{}, errors.New(msg)
+		}
+		rec.ID = cp.TargetAccountID
+	}
+
 	s.officialAcctMu.Lock()
 	v := s.loadOfficialAccountsVaultLocked()
-	saved := upsertOfficialAccountLocked(v, rec)
+	var saved officialAccountRecord
+	if cp.TargetAccountID != "" {
+		updated := false
+		for i := range v.Accounts {
+			if v.Accounts[i].ID == cp.TargetAccountID {
+				cur := v.Accounts[i]
+				if strings.TrimSpace(label) == "" && cur.Label != "" {
+					rec.Label = cur.Label
+				}
+				if rec.LastUsedAt == 0 {
+					rec.LastUsedAt = cur.LastUsedAt
+				}
+				if rec.Quota == nil {
+					rec.Quota = cloneOfficialQuotaSnapshot(cur.Quota)
+				}
+				v.Accounts[i] = rec
+				saved = rec
+				updated = true
+				break
+			}
+		}
+		if !updated {
+			saved = upsertOfficialAccountLocked(v, rec)
+		}
+	} else {
+		saved = upsertOfficialAccountLocked(v, rec)
+	}
 	saveErr := s.saveOfficialAccountsVaultLocked(v)
 	s.officialAcctMu.Unlock()
 	if saveErr != nil {
@@ -1093,20 +1138,49 @@ func (s *Service) startOAuthLoopbackListener(sess *officialOAuthSession) bool {
 func (s *Service) HandleOfficialAccountsOAuthStart(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("content-type", "application/json; charset=utf-8")
 	var req struct {
-		Platform    string `json:"platform"`
-		OpenBrowser bool   `json:"openBrowser"`
+		Platform        string `json:"platform"`
+		OpenBrowser     bool   `json:"openBrowser"`
+		TargetAccountID string `json:"targetAccountId"`
 	}
 	if r.Body == nil || json.NewDecoder(io.LimitReader(r.Body, 16*1024)).Decode(&req) != nil {
 		w.WriteHeader(http.StatusBadRequest)
 		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "请求 JSON 格式无效"})
 		return
 	}
-	sess, err := s.buildOfficialOAuthSession(req.Platform)
+	var expectedEmail, expectedUID string
+	targetID := strings.TrimSpace(req.TargetAccountID)
+	platform := req.Platform
+	if targetID != "" {
+		s.officialAcctMu.Lock()
+		v := s.loadOfficialAccountsVaultLocked()
+		found := false
+		for _, a := range v.Accounts {
+			if a.ID == targetID {
+				found = true
+				expectedEmail = strings.TrimSpace(a.Email)
+				expectedUID = strings.TrimSpace(a.AccountUID)
+				if strings.TrimSpace(platform) == "" {
+					platform = a.Platform
+				}
+				break
+			}
+		}
+		s.officialAcctMu.Unlock()
+		if !found {
+			w.WriteHeader(http.StatusNotFound)
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "未找到要重新授权的目标账号"})
+			return
+		}
+	}
+	sess, err := s.buildOfficialOAuthSession(platform)
 	if err != nil {
 		w.WriteHeader(http.StatusBadRequest)
 		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": err.Error()})
 		return
 	}
+	sess.TargetAccountID = targetID
+	sess.ExpectedEmail = expectedEmail
+	sess.ExpectedUID = expectedUID
 
 	s.oauthMu.Lock()
 	if s.oauthSessions == nil {
@@ -1134,7 +1208,36 @@ func (s *Service) HandleOfficialAccountsOAuthStart(w http.ResponseWriter, r *htt
 		"authUrl":           sess.AuthURL,
 		"redirectUri":       sess.RedirectURI,
 		"callbackListening": listening,
+		"targetAccountId":   targetID,
+		"expectedEmail":     expectedEmail,
 	})
+}
+
+// HandleOfficialAccountsOAuthCancel POST /api/official-accounts/oauth/cancel
+func (s *Service) HandleOfficialAccountsOAuthCancel(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("content-type", "application/json; charset=utf-8")
+	var req struct {
+		SessionID string `json:"sessionId"`
+		Platform  string `json:"platform"`
+	}
+	if r.Body != nil {
+		_ = json.NewDecoder(io.LimitReader(r.Body, 8*1024)).Decode(&req)
+	}
+	s.oauthMu.Lock()
+	plat := normalizeOfficialPlatform(req.Platform)
+	if sid := strings.TrimSpace(req.SessionID); sid != "" {
+		if sess := s.oauthSessions[sid]; sess != nil {
+			if plat == "" {
+				plat = sess.Platform
+			}
+			delete(s.oauthSessions, sid)
+		}
+	}
+	if plat != "" {
+		s.stopOAuthLoopbackLocked(plat)
+	}
+	s.oauthMu.Unlock()
+	_ = json.NewEncoder(w).Encode(map[string]any{"ok": true})
 }
 
 // HandleOfficialAccountsOAuthStatus GET /api/official-accounts/oauth/status?sessionId=...

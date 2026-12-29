@@ -26,6 +26,7 @@ type QuotaEndpoints struct {
 	CodexUsageURL       string
 	CodexTokenURL       string
 	ClaudeUsageURL      string
+	ClaudeProfileURL    string
 	ClaudeTokenURL      string
 	AGDailyCloudCodeURL string
 	AGProdCloudCodeURL  string
@@ -155,6 +156,9 @@ func (s *Service) quotaEndpoints() QuotaEndpoints {
 		if ov.ClaudeUsageURL != "" {
 			ep.ClaudeUsageURL = ov.ClaudeUsageURL
 		}
+		if ov.ClaudeProfileURL != "" {
+			ep.ClaudeProfileURL = ov.ClaudeProfileURL
+		}
 		if ov.ClaudeTokenURL != "" {
 			ep.ClaudeTokenURL = ov.ClaudeTokenURL
 		}
@@ -182,6 +186,9 @@ func (s *Service) quotaEndpoints() QuotaEndpoints {
 	}
 	if ep.ClaudeTokenURL == "" {
 		ep.ClaudeTokenURL = DefaultClaudeTokenURL
+	}
+	if ep.ClaudeProfileURL == "" {
+		ep.ClaudeProfileURL = DefaultClaudeProfileURL
 	}
 	if ep.AGTokenURL == "" {
 		ep.AGTokenURL = DefaultAGGoogleTokenURL

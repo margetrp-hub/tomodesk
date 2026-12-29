@@ -72,6 +72,7 @@ func getAccountsService() *accounts.Service {
 				return accounts.QuotaEndpoints{
 					CodexUsageURL:       officialCodexUsageURL,
 					ClaudeUsageURL:      officialClaudeUsageURL,
+					ClaudeProfileURL:    officialClaudeProfileURL,
 					AGDailyCloudCodeURL: officialAGDailyCloudCodeURL,
 					AGProdCloudCodeURL:  officialAGProdCloudCodeURL,
 					GeminiCloudCodeURL:  officialGeminiCloudCodeURL,
