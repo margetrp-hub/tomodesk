@@ -8,7 +8,6 @@ import {
   Pencil,
   Play,
   RefreshCw,
-  RotateCw,
   Tag,
   Trash2,
   X,
@@ -463,8 +462,8 @@ export function OfficialAccountCard({
                   title="重启并重新打开客户端应用以立即生效"
                   onClick={onRelaunch}
                 >
-                  <RotateCw size={12} />
-                  <span>{relaunching ? '重开中…' : '重开'}</span>
+                  <Play size={12} />
+                  <span>{relaunching ? '启动中…' : '启动'}</span>
                 </button>
               )}
             </>
@@ -766,18 +765,18 @@ export function ProviderKeyCard({
               <>
                 <span className="ac-active-btn">
                   <Check size={13} />
-                  <span>当前启用</span>
+                  <span>使用中</span>
                 </span>
                 {onRelaunch && (
                   <button
                     type="button"
                     className={`ac-relaunch-btn${relaunching ? ' is-spin' : ''}`}
                     disabled={relaunching}
-                    title="重启并重新打开客户端应用以立即生效"
+                    title="重启并打开对应客户端应用"
                     onClick={onRelaunch}
                   >
-                    <RotateCw size={12} />
-                    <span>{relaunching ? '重开中…' : '重开'}</span>
+                    <Play size={12} />
+                    <span>{relaunching ? '启动中…' : '启动'}</span>
                   </button>
                 )}
               </>
@@ -789,7 +788,7 @@ export function ProviderKeyCard({
                 onClick={onActivate}
               >
                 <Play size={12} />
-                <span>{applying ? '启用中…' : '启用'}</span>
+                <span>{applying ? '切换中…' : '切换'}</span>
               </button>
             )
           ) : (

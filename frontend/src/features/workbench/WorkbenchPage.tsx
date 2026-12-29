@@ -14,7 +14,6 @@ import {
   Play,
   Plus,
   RefreshCw,
-  RotateCw,
   Search,
   UserCheck,
   Wrench,
@@ -35,6 +34,7 @@ import {
   ClientZoneRulesPanel,
 } from './zone/ClientZonePanels';
 import { apiGet, apiPost, cleanHost, openExternalUrl } from '@/lib/api';
+import { loadSavedOrder, moveIdBefore, saveOrder } from '@/lib/mcpFriendly';
 import { getClientCapabilities, sortPlatformsByTier } from '@/lib/platformOrder';
 import { useApp } from '@/store/AppContext';
 import type {
@@ -122,15 +122,8 @@ function billingRespToEntry(b: BillingResponse): ProviderBalanceEntry {
   };
 }
 
-const AUTO_RELAUNCH_STORAGE = 'ohlao_auto_relaunch_on_switch';
-
-function loadAutoRelaunchPref(): boolean {
-  try {
-    return localStorage.getItem(AUTO_RELAUNCH_STORAGE) !== '0';
-  } catch {
-    return true;
-  }
-}
+const KEY_ORDER_STORAGE = 'ohlao_key_custom_order';
+type CredSortMode = 'active' | 'balance' | 'name' | 'custom';
 
 export function WorkbenchPage() {
   const {
@@ -153,7 +146,12 @@ export function WorkbenchPage() {
   const [credTypeFilter, setCredTypeFilter] = useState<'all' | 'official' | 'keys' | 'all_groups'>('all');
   const [providerLayout, setProviderLayout] = useState<'grid' | 'list'>('grid');
   const [protoFilter, setProtoFilter] = useState<string>('all');
-  const [autoRelaunch, setAutoRelaunch] = useState<boolean>(loadAutoRelaunchPref);
+  const [credSort, setCredSort] = useState<CredSortMode>(() =>
+    loadSavedOrder(KEY_ORDER_STORAGE).length > 0 ? 'custom' : 'active',
+  );
+  const [keyOrder, setKeyOrder] = useState<string[]>(() => loadSavedOrder(KEY_ORDER_STORAGE));
+  const [dragKeyId, setDragKeyId] = useState<string>('');
+  const [dragOverKeyId, setDragOverKeyId] = useState<string>('');
   const [addMenuOpen, setAddMenuOpen] = useState(false);
   const [dirMenuOpen, setDirMenuOpen] = useState(false);
   const [busyId, setBusyId] = useState<string>('');
@@ -171,23 +169,6 @@ export function WorkbenchPage() {
   const dirMenuRef = useRef<HTMLDivElement | null>(null);
   const autoFetchedKeysRef = useRef<Set<string>>(new Set());
   const pendingOfficialDeletesRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
-
-  const toggleAutoRelaunch = () => {
-    setAutoRelaunch((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem(AUTO_RELAUNCH_STORAGE, next ? '1' : '0');
-      } catch {
-        // ignore
-      }
-      pushToast({
-        text: next ? '已开启：切换凭证后自动重开对应应用' : '已关闭：切换凭证后仅写配置，不自动重开',
-        tone: 'ok',
-        durationMs: 2200,
-      });
-      return next;
-    });
-  };
 
   useEffect(() => {
     if (!addMenuOpen && !dirMenuOpen) return;
@@ -460,7 +441,7 @@ export function WorkbenchPage() {
         await apiPost('/api/platform/restore', { platform: p.id, sync: true });
         await refreshState();
       }
-      if (autoRelaunch && (p.installed || p.id === 'antigravity')) {
+      if (p.installed || p.id === 'antigravity') {
         const relaunchMsg = await handleRelaunchClient(p, true);
         pushToast({
           text: relaunchMsg
@@ -495,16 +476,16 @@ export function WorkbenchPage() {
         await refreshState();
       }
       const keyName = k.label || k.mask;
-      if (autoRelaunch && (p.installed || p.id === 'antigravity')) {
+      if (p.installed || p.id === 'antigravity') {
         const relaunchMsg = await handleRelaunchClient(p, true);
         pushToast({
           text: relaunchMsg
-            ? `已为 ${p.name} 启用「${keyName}」 · ${relaunchMsg}`
-            : `已为 ${p.name} 启用「${keyName}」`,
+            ? `已为 ${p.name} 切换「${keyName}」 · ${relaunchMsg}`
+            : `已为 ${p.name} 切换「${keyName}」`,
           tone: 'ok',
         });
       } else {
-        pushToast({ text: `已为 ${p.name} 启用「${keyName}」`, tone: 'ok' });
+        pushToast({ text: `已为 ${p.name} 切换「${keyName}」`, tone: 'ok' });
       }
     } catch (err) {
       pushToast({ text: `启用失败：${err instanceof Error ? err.message : String(err)}`, tone: 'err' });
@@ -609,7 +590,7 @@ export function WorkbenchPage() {
   const handleSwitchOfficialAcc = async (acc: OfficialAccount) => {
     setBusyId(`sw:${acc.id}`);
     try {
-      const wantRelaunch = autoRelaunch && Boolean(activePlat?.installed || acc.platform === 'antigravity');
+      const wantRelaunch = Boolean(activePlat?.installed || acc.platform === 'antigravity');
       const res = await apiPost<{ ok?: boolean; message?: string }>('/api/official-accounts/switch', {
         platform: acc.platform,
         id: acc.id,
@@ -880,9 +861,50 @@ export function WorkbenchPage() {
   }, [visibleKeys, activePlat?.requiredGroup]);
 
   const filteredProviderKeys = useMemo(() => {
-    if (protoFilter === 'all') return visibleKeys;
-    return visibleKeys.filter(({ k }) => resolveProtocolLabel(k, activePlat?.requiredGroup) === protoFilter);
-  }, [visibleKeys, protoFilter, activePlat?.requiredGroup]);
+    const base =
+      protoFilter === 'all'
+        ? visibleKeys
+        : visibleKeys.filter(({ k }) => resolveProtocolLabel(k, activePlat?.requiredGroup) === protoFilter);
+    const orderIdx = new Map(keyOrder.map((id, i) => [id, i]));
+    return [...base].sort((a, b) => {
+      if (credSort === 'custom') {
+        const ai = orderIdx.has(a.k.id) ? orderIdx.get(a.k.id)! : 9999;
+        const bi = orderIdx.has(b.k.id) ? orderIdx.get(b.k.id)! : 9999;
+        if (ai !== bi) return ai - bi;
+      } else if (credSort === 'balance') {
+        const balScore = (id: string) => {
+          const entry = billingMap[id];
+          if (!entry?.ok) return -1;
+          if (entry.unlimited) return 1e9;
+          return typeof entry.remainingUsd === 'number' ? entry.remainingUsd : 0;
+        };
+        const diff = balScore(b.k.id) - balScore(a.k.id);
+        if (diff !== 0) return diff;
+      } else if (credSort === 'name') {
+        const an = (a.k.label || a.k.groupName || a.k.mask || '').toLowerCase();
+        const bn = (b.k.label || b.k.groupName || b.k.mask || '').toLowerCase();
+        return an.localeCompare(bn, 'zh-CN');
+      }
+      if (a.active !== b.active) return a.active ? -1 : 1;
+      if (a.mismatch !== b.mismatch) return a.mismatch ? 1 : -1;
+      return 0;
+    });
+  }, [visibleKeys, protoFilter, activePlat?.requiredGroup, credSort, keyOrder, billingMap]);
+
+  const handleDropKeyCard = (targetId: string) => {
+    if (!dragKeyId || dragKeyId === targetId) {
+      setDragKeyId('');
+      setDragOverKeyId('');
+      return;
+    }
+    const baseIds = filteredProviderKeys.map(({ k }) => k.id);
+    const nextOrder = moveIdBefore(baseIds, dragKeyId, targetId);
+    setKeyOrder(nextOrder);
+    saveOrder(KEY_ORDER_STORAGE, nextOrder);
+    setCredSort('custom');
+    setDragKeyId('');
+    setDragOverKeyId('');
+  };
 
   // Auto-fetch balances for visible KEY cards once per key when viewing Credentials tab
   useEffect(() => {
@@ -948,11 +970,6 @@ export function WorkbenchPage() {
                   <span className={`ohlao-dot${platStatus.tone ? ` ${platStatus.tone}` : ''}`} />
                   <span>{!activePlat.installed && !activePlat.configured ? '未安装' : platStatus.text}</span>
                 </span>
-                {activePlat.installed && (
-                  <span className="wb-head-chip">
-                    {activePlat.group === 'cli' ? 'CLI / 桌面' : activePlat.group === 'chat' ? '桌面对话' : '桌面应用'}
-                  </span>
-                )}
                 {activePlat.defaultModel && activePlat.mode !== 'official' && (
                   <span className="wb-head-chip mono" title={`当前默认模型：${activePlat.defaultModel}`}>
                     {activePlat.defaultModel}
@@ -1224,6 +1241,21 @@ export function WorkbenchPage() {
                       )}
                     </select>
 
+                    {/* Sort Dropdown for Credentials */}
+                    {credTypeFilter !== 'official' && visibleKeys.length > 1 && (
+                      <select
+                        className="wb-cat-select"
+                        aria-label="凭证排序方式"
+                        value={credSort}
+                        onChange={(e) => setCredSort(e.target.value as CredSortMode)}
+                      >
+                        <option value="active">排序：当前优先</option>
+                        <option value="balance">排序：余额最高</option>
+                        <option value="name">排序：名称 A–Z</option>
+                        <option value="custom">排序：手动拖拽</option>
+                      </select>
+                    )}
+
                     {/* Protocol Dropdown when multiple protocols exist */}
                     {credTypeFilter !== 'official' && protocolCounts.length > 1 && (
                       <select
@@ -1262,18 +1294,6 @@ export function WorkbenchPage() {
                   </div>
 
                   <div className="wb-toolbar-right">
-                    <button
-                      type="button"
-                      className={`wb-relaunch-toggle${autoRelaunch ? ' on' : ''}`}
-                      aria-pressed={autoRelaunch}
-                      title="切换账号或 API KEY 后自动关闭并重新打开对应客户端应用"
-                      onClick={toggleAutoRelaunch}
-                    >
-                      <RotateCw size={12} />
-                      <span>切后重开</span>
-                      <span className={`wb-relaunch-dot${autoRelaunch ? ' on' : ''}`} aria-hidden="true" />
-                    </button>
-
                     <UiButton
                       variant="outline"
                       size="sm"
@@ -1455,18 +1475,18 @@ export function WorkbenchPage() {
                               <>
                                 <span className="ac-active-btn">
                                   <Check size={13} />
-                                  <span>当前启用</span>
+                                  <span>使用中</span>
                                 </span>
                                 {(activePlat.installed || isAG) && (
                                   <button
                                     type="button"
-                                    className={`ac-relaunch-btn${busyId === `relaunch:${activePlat.id}` ? ' is-spin' : ''}`}
+                                    className="ac-relaunch-btn"
                                     disabled={busyId === `relaunch:${activePlat.id}`}
-                                    title="重启并重新打开客户端应用以立即生效"
+                                    title="重启并打开对应客户端应用"
                                     onClick={() => void handleRelaunchClient(activePlat)}
                                   >
-                                    <RotateCw size={12} />
-                                    <span>{busyId === `relaunch:${activePlat.id}` ? '重开中…' : '重开'}</span>
+                                    <Play size={12} />
+                                    <span>{busyId === `relaunch:${activePlat.id}` ? '启动中…' : '启动'}</span>
                                   </button>
                                 )}
                               </>
@@ -1478,7 +1498,7 @@ export function WorkbenchPage() {
                                 onClick={() => void handleActivateOfficial(activePlat)}
                               >
                                 <Play size={12} />
-                                <span>{busyId === 'official' ? '切换中…' : '切回官方'}</span>
+                                <span>{busyId === 'official' ? '切换中…' : '切换'}</span>
                               </button>
                             )}
                           </div>
@@ -1499,37 +1519,65 @@ export function WorkbenchPage() {
                       </article>
                     ) : null)}
 
-                  {/* 2. API KEY / Model Provider Cards right beside Official Accounts */}
+                  {/* 2. API KEY / Model Provider Cards right beside Official Accounts (drag-to-reorder supported) */}
                   {credTypeFilter !== 'official' &&
-                    filteredProviderKeys.map(({ k, mismatch, active }) => (
-                      <ProviderKeyCard
-                        key={k.id}
-                        entry={k}
-                        active={active}
-                        mismatch={mismatch}
-                        layout={providerLayout}
-                        fallbackEndpoint={state?.endpoint}
-                        defaultModel={active ? activePlat.defaultModel : undefined}
-                        balance={billingMap[k.id]}
-                        audit={auditMap[k.id]}
-                        iqMonitor={monitorMap[k.id]}
-                        applying={busyId === k.id}
-                        relaunching={busyId === `relaunch:${activePlat.id}`}
-                        checkingBalance={busyId === `bal:${k.id}`}
-                        showActivate
-                        onActivate={() => void handleApplyKey(activePlat, k)}
-                        onRelaunch={
-                          activePlat.installed || isAG
-                            ? () => void handleRelaunchClient(activePlat)
-                            : undefined
-                        }
-                        onCheckBalance={() => void handleCheckBalance(k)}
-                        onOpenAudit={() => openCostAuditModal({ keyId: k.id, platformId: activePlat.id })}
-                        onEdit={() => openCcsKeyModal({ mode: 'edit', keyId: k.id, platformId: activePlat.id })}
-                        onDelete={() => handleSoftDeleteKey(k)}
-                        onCopyEndpoint={(u) => void handleCopyPath(u)}
-                      />
-                    ))}
+                    filteredProviderKeys.map(({ k, mismatch, active }) => {
+                      const isDragOver = dragOverKeyId === k.id && dragKeyId !== k.id;
+                      return (
+                        <div
+                          key={k.id}
+                          className={`ac-drag-slot${isDragOver ? ' is-drag-over' : ''}`}
+                          draggable={filteredProviderKeys.length > 1}
+                          onDragStart={(e) => {
+                            setDragKeyId(k.id);
+                            e.dataTransfer.effectAllowed = 'move';
+                          }}
+                          onDragOver={(e) => {
+                            if (!dragKeyId) return;
+                            e.preventDefault();
+                            if (dragOverKeyId !== k.id) setDragOverKeyId(k.id);
+                          }}
+                          onDragLeave={() => {
+                            if (dragOverKeyId === k.id) setDragOverKeyId('');
+                          }}
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            handleDropKeyCard(k.id);
+                          }}
+                          onDragEnd={() => {
+                            setDragKeyId('');
+                            setDragOverKeyId('');
+                          }}
+                        >
+                          <ProviderKeyCard
+                            entry={k}
+                            active={active}
+                            mismatch={mismatch}
+                            layout={providerLayout}
+                            fallbackEndpoint={state?.endpoint}
+                            defaultModel={active ? activePlat.defaultModel : undefined}
+                            balance={billingMap[k.id]}
+                            audit={auditMap[k.id]}
+                            iqMonitor={monitorMap[k.id]}
+                            applying={busyId === k.id}
+                            relaunching={busyId === `relaunch:${activePlat.id}`}
+                            checkingBalance={busyId === `bal:${k.id}`}
+                            showActivate
+                            onActivate={() => void handleApplyKey(activePlat, k)}
+                            onRelaunch={
+                              activePlat.installed || isAG
+                                ? () => void handleRelaunchClient(activePlat)
+                                : undefined
+                            }
+                            onCheckBalance={() => void handleCheckBalance(k)}
+                            onOpenAudit={() => openCostAuditModal({ keyId: k.id, platformId: activePlat.id })}
+                            onEdit={() => openCcsKeyModal({ mode: 'edit', keyId: k.id, platformId: activePlat.id })}
+                            onDelete={() => handleSoftDeleteKey(k)}
+                            onCopyEndpoint={(u) => void handleCopyPath(u)}
+                          />
+                        </div>
+                      );
+                    })}
                 </div>
 
                 {credTypeFilter === 'keys' && filteredProviderKeys.length === 0 && (

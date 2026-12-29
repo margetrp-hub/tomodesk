@@ -3,13 +3,12 @@ import {
   Blocks,
   BookOpen,
   Check,
-  Copy,
   ExternalLink,
   FolderOpen,
   Github,
+  GripVertical,
   Pencil,
   Plus,
-  Power,
   RefreshCw,
   Search,
   Server,
@@ -21,8 +20,9 @@ import {
   Trash2,
   Zap,
 } from 'lucide-react';
-import { UiButton, UiEmptyState } from '@ai-design-system/react/core';
+import { UiButton, UiEmptyState, UiSwitch } from '@ai-design-system/react/core';
 import { apiGet, apiPost, openExternalUrl } from '@/lib/api';
+import { describeMcpServer, loadSavedOrder, moveIdBefore, saveOrder } from '@/lib/mcpFriendly';
 import { useApp } from '@/store/AppContext';
 import type {
   AddonItem,
@@ -49,28 +49,11 @@ import './PluginsPage.css';
 type McpMarketSource = 'presets' | 'official' | 'workshop';
 type SkillMarketSource = 'all' | 'workshop' | 'anthropic' | 'openai';
 type SubPageMode = 'installed' | 'market';
-type SkillSubMode = 'installed' | 'market' | 'plugins';
-type PluginClientFilter = 'all' | 'shared' | 'antigravity' | 'claude' | 'codex' | 'gemini' | 'cursor' | 'opencode';
+type McpSortMode = 'enabled' | 'clients' | 'name' | 'custom';
+type SkillSortMode = 'kind' | 'name' | 'custom';
 
-const PLUGIN_CLIENT_TABS: Array<{ id: PluginClientFilter; label: string }> = [
-  { id: 'all', label: '全部端' },
-  { id: 'shared', label: '全端通用' },
-  { id: 'antigravity', label: 'Antigravity' },
-  { id: 'claude', label: 'Claude Code' },
-  { id: 'codex', label: 'Codex' },
-  { id: 'gemini', label: 'Gemini CLI' },
-  { id: 'cursor', label: 'Cursor' },
-  { id: 'opencode', label: 'OpenCode' },
-];
-
-const PLUGIN_CLIENT_NAME: Record<string, string> = {
-  antigravity: 'Antigravity',
-  claude: 'Claude Code',
-  codex: 'Codex',
-  gemini: 'Gemini CLI',
-  cursor: 'Cursor',
-  opencode: 'OpenCode',
-};
+const MCP_ORDER_STORAGE = 'ohlao_mcp_custom_order';
+const SKILL_ORDER_STORAGE = 'ohlao_skill_custom_order';
 
 const MCP_CLIENT_SHORT: Record<string, string> = {
   claude: 'Claude',
@@ -168,9 +151,22 @@ export function PluginsPage() {
   const [mcpViewTab, setMcpViewTab] = useState<SubPageMode>('installed');
   const [mcpInstalledSearch, setMcpInstalledSearch] = useState('');
   const [mcpStatusFilter, setMcpStatusFilter] = useState<'all' | 'enabled' | 'disabled'>('all');
+  const [mcpSort, setMcpSort] = useState<McpSortMode>(() =>
+    loadSavedOrder(MCP_ORDER_STORAGE).length > 0 ? 'custom' : 'enabled',
+  );
+  const [mcpOrder, setMcpOrder] = useState<string[]>(() => loadSavedOrder(MCP_ORDER_STORAGE));
+  const [dragMcpName, setDragMcpName] = useState<string>('');
+  const [dragOverMcpName, setDragOverMcpName] = useState<string>('');
+
   const [skillViewTab, setSkillViewTab] = useState<'installed' | 'market'>('installed');
   const [skillInstalledSearch, setSkillInstalledSearch] = useState('');
   const [skillInstalledKind, setSkillInstalledKind] = useState<'all' | 'builtin' | 'local'>('all');
+  const [skillSort, setSkillSort] = useState<SkillSortMode>(() =>
+    loadSavedOrder(SKILL_ORDER_STORAGE).length > 0 ? 'custom' : 'kind',
+  );
+  const [skillOrder, setSkillOrder] = useState<string[]>(() => loadSavedOrder(SKILL_ORDER_STORAGE));
+  const [dragSkillId, setDragSkillId] = useState<string>('');
+  const [dragOverSkillId, setDragOverSkillId] = useState<string>('');
   const [ghBarOpen, setGhBarOpen] = useState(false);
 
   useEffect(() => {
@@ -371,19 +367,60 @@ export function PluginsPage() {
     [mcpData?.servers, hiddenServers],
   );
 
+  const presets: McpPresetItem[] = useMemo(() => mcpData?.presets ?? [], [mcpData?.presets]);
+
+  const presetByName = useMemo(() => {
+    const map = new Map<string, McpPresetItem>();
+    for (const p of presets) map.set(p.name.toLowerCase(), p);
+    return map;
+  }, [presets]);
+
   const filteredInstalledServers: McpServerItem[] = useMemo(() => {
     const q = mcpInstalledSearch.trim().toLowerCase();
-    return servers.filter((srv) => {
+    const orderIdx = new Map(mcpOrder.map((id, i) => [id, i]));
+    const list = servers.filter((srv) => {
       const anyOn = mcpClients.some((c) => serverHasClient(srv, c.id));
       if (mcpStatusFilter === 'enabled' && !anyOn) return false;
       if (mcpStatusFilter === 'disabled' && anyOn) return false;
       if (!q) return true;
-      const hay = `${srv.name} ${srv.transport ?? ''} ${serverSummary(srv)}`.toLowerCase();
+      const friendly = describeMcpServer(srv, presetByName.get(srv.name.toLowerCase()));
+      const hay = `${srv.name} ${friendly.title} ${friendly.desc} ${serverSummary(srv)}`.toLowerCase();
       return hay.includes(q);
     });
-  }, [servers, mcpClients, mcpInstalledSearch, mcpStatusFilter]);
+    return [...list].sort((a, b) => {
+      const aCnt = mcpClients.filter((c) => serverHasClient(a, c.id)).length;
+      const bCnt = mcpClients.filter((c) => serverHasClient(b, c.id)).length;
+      if (mcpSort === 'custom') {
+        const ai = orderIdx.has(a.name) ? orderIdx.get(a.name)! : 9999;
+        const bi = orderIdx.has(b.name) ? orderIdx.get(b.name)! : 9999;
+        if (ai !== bi) return ai - bi;
+      }
+      if (mcpSort === 'clients') {
+        if (bCnt !== aCnt) return bCnt - aCnt;
+      } else if (mcpSort === 'enabled') {
+        const aOn = aCnt > 0 ? 1 : 0;
+        const bOn = bCnt > 0 ? 1 : 0;
+        if (bOn !== aOn) return bOn - aOn;
+        if (bCnt !== aCnt) return bCnt - aCnt;
+      }
+      return a.name.localeCompare(b.name);
+    });
+  }, [servers, mcpClients, mcpInstalledSearch, mcpStatusFilter, mcpSort, mcpOrder, presetByName]);
 
-  const presets: McpPresetItem[] = useMemo(() => mcpData?.presets ?? [], [mcpData?.presets]);
+  const handleDropMcpCard = (targetName: string) => {
+    if (!dragMcpName || dragMcpName === targetName) {
+      setDragMcpName('');
+      setDragOverMcpName('');
+      return;
+    }
+    const baseIds = filteredInstalledServers.map((s) => s.name);
+    const nextOrder = moveIdBefore(baseIds, dragMcpName, targetName);
+    setMcpOrder(nextOrder);
+    saveOrder(MCP_ORDER_STORAGE, nextOrder);
+    setMcpSort('custom');
+    setDragMcpName('');
+    setDragOverMcpName('');
+  };
 
   const filteredPresets = useMemo(() => {
     const q = mcpSearchQuery.toLowerCase();
@@ -428,20 +465,49 @@ export function PluginsPage() {
   const filteredInstalledBuiltinSkills = useMemo(() => {
     if (skillInstalledKind === 'local') return [];
     const q = skillInstalledSearch.trim().toLowerCase();
-    if (!q) return installedBuiltinSkills;
-    return installedBuiltinSkills.filter((a) =>
-      `${a.name} ${a.id} ${a.desc ?? ''} ${a.badge ?? ''}`.toLowerCase().includes(q),
-    );
+    const list = q
+      ? installedBuiltinSkills.filter((a) =>
+          `${a.name} ${a.id} ${a.desc ?? ''} ${a.badge ?? ''}`.toLowerCase().includes(q),
+        )
+      : installedBuiltinSkills;
+    return [...list].sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
   }, [installedBuiltinSkills, skillInstalledKind, skillInstalledSearch]);
 
   const filteredInstalledCustomSkills = useMemo(() => {
     if (skillInstalledKind === 'builtin') return [];
     const q = skillInstalledSearch.trim().toLowerCase();
-    if (!q) return customSkills;
-    return customSkills.filter((s) =>
-      `${s.title ?? ''} ${s.name} ${s.desc ?? ''} ${s.description ?? ''} ${s.source ?? ''}`.toLowerCase().includes(q),
-    );
-  }, [customSkills, skillInstalledKind, skillInstalledSearch]);
+    const list = q
+      ? customSkills.filter((s) =>
+          `${s.title ?? ''} ${s.name} ${s.desc ?? ''} ${s.description ?? ''}`.toLowerCase().includes(q),
+        )
+      : customSkills;
+    const orderIdx = new Map(skillOrder.map((id, i) => [id, i]));
+    return [...list].sort((a, b) => {
+      if (skillSort === 'custom') {
+        const ai = orderIdx.has(a.name) ? orderIdx.get(a.name)! : 9999;
+        const bi = orderIdx.has(b.name) ? orderIdx.get(b.name)! : 9999;
+        if (ai !== bi) return ai - bi;
+      }
+      const aName = (a.title || a.name).toLowerCase();
+      const bName = (b.title || b.name).toLowerCase();
+      return aName.localeCompare(bName, 'zh-CN');
+    });
+  }, [customSkills, skillInstalledKind, skillInstalledSearch, skillSort, skillOrder]);
+
+  const handleDropSkillCard = (targetName: string) => {
+    if (!dragSkillId || dragSkillId === targetName) {
+      setDragSkillId('');
+      setDragOverSkillId('');
+      return;
+    }
+    const baseIds = filteredInstalledCustomSkills.map((s) => s.name);
+    const nextOrder = moveIdBefore(baseIds, dragSkillId, targetName);
+    setSkillOrder(nextOrder);
+    saveOrder(SKILL_ORDER_STORAGE, nextOrder);
+    setSkillSort('custom');
+    setDragSkillId('');
+    setDragOverSkillId('');
+  };
 
   const installedSkillNames = useMemo(() => {
     const set = new Set<string>();
@@ -1045,16 +1111,21 @@ export function PluginsPage() {
                       value={mcpStatusFilter}
                       onChange={(e) => setMcpStatusFilter(e.target.value as 'all' | 'enabled' | 'disabled')}
                     >
-                      <option value="all">全部状态 ({servers.length})</option>
-                      <option value="enabled">已启用 ({enabledServerCount})</option>
-                      <option value="disabled">未启用 ({Math.max(0, servers.length - enabledServerCount)})</option>
+                      <option value="all">全部 ({servers.length})</option>
+                      <option value="enabled">已开启 ({enabledServerCount})</option>
+                      <option value="disabled">未开启 ({Math.max(0, servers.length - enabledServerCount)})</option>
                     </select>
-                    {totalEstTokens > 0 && (
-                      <span className={`plg-token-pill${totalEstTokens > 12000 ? ' warn' : ''}`} title="已启用 MCP 预估工具定义上下文开销">
-                        <Zap size={11} />
-                        <span>{fmtTok(totalEstTokens)}</span>
-                      </span>
-                    )}
+                    <select
+                      className="plg-cat-select"
+                      aria-label="MCP 排序方式"
+                      value={mcpSort}
+                      onChange={(e) => setMcpSort(e.target.value as McpSortMode)}
+                    >
+                      <option value="enabled">排序：已开启优先</option>
+                      <option value="clients">排序：启用端最多</option>
+                      <option value="name">排序：名称 A–Z</option>
+                      <option value="custom">排序：手动拖拽</option>
+                    </select>
                   </>
                 ) : (
                   <select
@@ -1186,71 +1257,75 @@ export function PluginsPage() {
                     </div>
                   </div>
                 ) : (
-                  <div className="plg-srv-list" role="list" aria-label="已配置 MCP 服务器">
+                  <div className="plg-srv-grid" role="list" aria-label="已配置 MCP 服务器">
                     {filteredInstalledServers.map((srv) => {
                       const activeCount = mcpClients.filter((c) => serverHasClient(srv, c.id)).length;
                       const anyEnabled = activeCount > 0;
-                      const summary = serverSummary(srv);
-                      const envCount = srv.envKeys?.length ?? Object.keys(srv.envMasked ?? {}).length;
+                      const friendly = describeMcpServer(srv, presetByName.get(srv.name.toLowerCase()));
                       const isAllBusy = busyKey === `all:${srv.name}`;
+                      const isDragOver = dragOverMcpName === srv.name && dragMcpName !== srv.name;
 
                       return (
                         <article
                           key={srv.name}
-                          className={`plg-srv-card${anyEnabled ? ' is-active' : ''}`}
+                          className={`plg-srv-card${anyEnabled ? ' is-active' : ''}${isDragOver ? ' is-drag-over' : ''}`}
                           role="listitem"
                           data-mcp-server={srv.name}
+                          draggable
+                          onDragStart={(e) => {
+                            setDragMcpName(srv.name);
+                            e.dataTransfer.effectAllowed = 'move';
+                          }}
+                          onDragOver={(e) => {
+                            e.preventDefault();
+                            if (dragOverMcpName !== srv.name) setDragOverMcpName(srv.name);
+                          }}
+                          onDragLeave={() => {
+                            if (dragOverMcpName === srv.name) setDragOverMcpName('');
+                          }}
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            handleDropMcpCard(srv.name);
+                          }}
+                          onDragEnd={() => {
+                            setDragMcpName('');
+                            setDragOverMcpName('');
+                          }}
                         >
                           <div className="plg-srv-head">
                             <div className="plg-srv-title-row">
-                              <span className={`ohlao-dot${anyEnabled ? ' ok' : ''}`} />
-                              <span className="plg-row-title">{srv.name}</span>
-                              <span className="plg-badge accent plg-mono">{transportBadge(srv.transport)}</span>
-                              <span className={`plg-badge${anyEnabled ? ' ok' : ''}`}>
-                                {activeCount} / {mcpClients.length} 端
+                              <span className="plg-drag-handle" title="按住拖拽调整排序" aria-hidden="true">
+                                <GripVertical size={13} />
                               </span>
-                              {Number(srv.estTokens ?? 0) > 0 && (
-                                <span className="plg-badge plg-mono">{fmtTok(srv.estTokens)}</span>
-                              )}
-                              {envCount > 0 && <span className="plg-badge warn">含 {envCount} 项变量</span>}
+                              <span className={`ohlao-dot${anyEnabled ? ' ok' : ''}`} />
+                              <span className="plg-row-title" title={friendly.title}>
+                                {friendly.title}
+                              </span>
+                              <span className="plg-badge">{friendly.kindLabel}</span>
                             </div>
 
                             <div className="plg-srv-acts">
-                              <button
-                                type="button"
-                                className={`plg-card-btn${anyEnabled ? ' is-on' : ''}`}
+                              <UiSwitch
+                                label=""
+                                checked={anyEnabled}
                                 disabled={isAllBusy}
-                                title={anyEnabled ? '一键停用全部客户端' : '一键同步启用到已装客户端'}
-                                onClick={() => void handleToggleAllClients(srv)}
-                              >
-                                <Power size={12} />
-                                <span>{anyEnabled ? '全停' : '全开'}</span>
-                              </button>
-                              {summary && (
-                                <button
-                                  type="button"
-                                  className="plg-ico-btn"
-                                  title="复制启动命令或地址"
-                                  aria-label={`复制 ${srv.name} 命令`}
-                                  onClick={() => void handleCopyText(summary, '启动命令')}
-                                >
-                                  <Copy size={13} />
-                                </button>
-                              )}
+                                aria-label={anyEnabled ? `停用 ${friendly.title}` : `启用 ${friendly.title}`}
+                                onCheckedChange={() => void handleToggleAllClients(srv)}
+                              />
                               <button
                                 type="button"
-                                className="plg-card-btn"
-                                title="编辑 MCP 配置"
+                                className="plg-ico-btn"
+                                title="查看或编辑详细配置"
+                                aria-label={`编辑 ${friendly.title}`}
                                 onClick={() => openMcpModal({ mode: 'edit', server: srv })}
                               >
-                                <Pencil size={12} />
-                                <span>编辑</span>
+                                <Pencil size={13} />
                               </button>
                               <button
                                 type="button"
                                 className="plg-ico-btn danger"
-                                title="移除该 MCP"
-                                aria-label={`删除 ${srv.name}`}
+                                title="移除该扩展"
+                                aria-label={`删除 ${friendly.title}`}
                                 onClick={() => handleSoftDeleteMcp(srv)}
                               >
                                 <Trash2 size={13} />
@@ -1258,21 +1333,12 @@ export function PluginsPage() {
                             </div>
                           </div>
 
-                          {summary && (
-                            <button
-                              type="button"
-                              className="plg-cmd-pill"
-                              title={`点击复制：${summary}`}
-                              onClick={() => void handleCopyText(summary, '启动命令')}
-                            >
-                              <Terminal size={12} className="plg-cmd-ico" />
-                              <span className="plg-cmd-text">{summary}</span>
-                            </button>
-                          )}
+                          <div className="plg-srv-desc" title={friendly.desc}>
+                            {friendly.desc}
+                          </div>
 
                           <div className="plg-clients-row">
-                            <span className="plg-clients-lbl">生效客户端</span>
-                            <div className="plg-client-chips" role="group" aria-label={`${srv.name} 客户端开关`}>
+                            <div className="plg-client-chips" role="group" aria-label={`${friendly.title} 客户端开关`}>
                               {mcpClients.map((client) => {
                                 const on = serverHasClient(srv, client.id);
                                 return (
@@ -1281,7 +1347,7 @@ export function PluginsPage() {
                                     type="button"
                                     className={`plg-client-chip${on ? ' on' : ''}`}
                                     aria-pressed={on}
-                                    title={`${on ? '停用' : '启用'} ${client.name} 中的 ${srv.name}`}
+                                    title={`${on ? '关闭' : '开启'} ${client.name} 中的 ${friendly.title}`}
                                     onClick={() => void handleToggleMcpClient(srv, client.id)}
                                   >
                                     {on && <Check size={11} strokeWidth={2.4} />}
@@ -1290,6 +1356,7 @@ export function PluginsPage() {
                                 );
                               })}
                             </div>
+                            <span className="plg-clients-cnt">{activeCount}/{mcpClients.length} 端</span>
                           </div>
                         </article>
                       );
@@ -1561,16 +1628,28 @@ export function PluginsPage() {
                 </div>
 
                 {skillViewTab === 'installed' ? (
-                  <select
-                    className="plg-cat-select"
-                    aria-label="筛选已装技能来源"
-                    value={skillInstalledKind}
-                    onChange={(e) => setSkillInstalledKind(e.target.value as 'all' | 'builtin' | 'local')}
-                  >
-                    <option value="all">全部来源 ({realInstalledSkillsCount})</option>
-                    <option value="builtin">内置精选包 ({installedBuiltinSkills.length})</option>
-                    <option value="local">本机 Skills ({customSkills.length})</option>
-                  </select>
+                  <>
+                    <select
+                      className="plg-cat-select"
+                      aria-label="筛选已装技能来源"
+                      value={skillInstalledKind}
+                      onChange={(e) => setSkillInstalledKind(e.target.value as 'all' | 'builtin' | 'local')}
+                    >
+                      <option value="all">全部来源 ({realInstalledSkillsCount})</option>
+                      <option value="builtin">内置精选 ({installedBuiltinSkills.length})</option>
+                      <option value="local">本机技能 ({customSkills.length})</option>
+                    </select>
+                    <select
+                      className="plg-cat-select"
+                      aria-label="技能排序方式"
+                      value={skillSort}
+                      onChange={(e) => setSkillSort(e.target.value as SkillSortMode)}
+                    >
+                      <option value="kind">排序：默认顺序</option>
+                      <option value="name">排序：名称 A–Z</option>
+                      <option value="custom">排序：手动拖拽</option>
+                    </select>
+                  </>
                 ) : (
                   <select
                     className="plg-cat-select"
@@ -1795,15 +1874,43 @@ export function PluginsPage() {
                           const isBusy = busyKey === `cskill:${skill.name}`;
                           const desc = skill.desc || skill.description;
                           const src = skill.sourceUrl || skill.source;
+                          const isDragOver = dragOverSkillId === skill.name && dragSkillId !== skill.name;
                           return (
-                            <article key={skill.name} className="plg-srv-card" role="listitem">
+                            <article
+                              key={skill.name}
+                              className={`plg-srv-card${isDragOver ? ' is-drag-over' : ''}`}
+                              role="listitem"
+                              draggable
+                              onDragStart={(e) => {
+                                setDragSkillId(skill.name);
+                                e.dataTransfer.effectAllowed = 'move';
+                              }}
+                              onDragOver={(e) => {
+                                e.preventDefault();
+                                if (dragOverSkillId !== skill.name) setDragOverSkillId(skill.name);
+                              }}
+                              onDragLeave={() => {
+                                if (dragOverSkillId === skill.name) setDragOverSkillId('');
+                              }}
+                              onDrop={(e) => {
+                                e.preventDefault();
+                                handleDropSkillCard(skill.name);
+                              }}
+                              onDragEnd={() => {
+                                setDragSkillId('');
+                                setDragOverSkillId('');
+                              }}
+                            >
                               <div className="plg-srv-head">
                                 <div className="plg-srv-title-row">
+                                  <span className="plg-drag-handle" title="按住拖拽调整排序" aria-hidden="true">
+                                    <GripVertical size={13} />
+                                  </span>
                                   <span className="ohlao-dot ok" />
                                   <span className="plg-row-title" title={skill.title || skill.name}>
                                     {skill.title || skill.name}
                                   </span>
-                                  <span className="plg-badge plg-mono">{skill.name}</span>
+                                  <span className="plg-badge">本机</span>
                                 </div>
                                 <div className="plg-srv-acts">
                                   {src && src.startsWith('https://') && (
@@ -1830,16 +1937,16 @@ export function PluginsPage() {
                                 </div>
                               </div>
                               {desc && <div className="plg-preset-desc">{desc}</div>}
-                              <div className="plg-preset-tags">
-                                <span className="plg-badge accent">SKILL.md</span>
-                                {skill.syncedClients && skill.syncedClients.length > 0 &&
-                                  skill.syncedClients.map((c) => (
+                              {skill.syncedClients && skill.syncedClients.length > 0 && (
+                                <div className="plg-preset-tags">
+                                  {skill.syncedClients.map((c) => (
                                     <span key={c} className="plg-badge ok">
                                       <Check size={10} strokeWidth={2.5} />
                                       <span>{c}</span>
                                     </span>
                                   ))}
-                              </div>
+                                </div>
+                              )}
                             </article>
                           );
                         })}

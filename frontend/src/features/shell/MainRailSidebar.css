@@ -44,10 +44,34 @@
   background: color-mix(in srgb, var(--ui-accent) 72%, transparent);
 }
 
+.rail-side-head {
+  gap: 4px;
+  min-width: 0;
+}
+
+.rail-title-wrap {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  gap: 5px;
+}
+
+.rail-title-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.rail-count-badge {
+  flex-shrink: 0;
+}
+
 .rail-head-acts {
   display: inline-flex;
   align-items: center;
   gap: 2px;
+  flex-shrink: 0;
 }
 
 .rail-tools-scroll {

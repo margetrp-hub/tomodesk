@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { UiButton, UiEmptyState, UiSwitch } from '@ai-design-system/react/core';
 import { apiGet, apiPost } from '@/lib/api';
+import { describeMcpServer } from '@/lib/mcpFriendly';
 import { useApp } from '@/store/AppContext';
 import type {
   GuardStateResponse,
@@ -124,41 +125,45 @@ export function ClientZoneMcpPanel({ platform }: { platform: PlatformInfo }) {
         </UiEmptyState>
       ) : (
         <div className="wb-list">
-          {servers.map((srv) => {
-            const on = isEnabledForThis(srv);
-            const envCount = srv.envKeys?.length ?? Object.keys(srv.envMasked ?? {}).length;
-            return (
-              <div key={srv.name} className={`wb-row${on ? ' is-active' : ''}`}>
-                <div className="wb-row-main">
-                  <div className="wb-row-top">
-                    <span className={`ohlao-dot${on ? ' ok' : ''}`} />
-                    <span className="wb-row-title">{srv.name}</span>
-                    <span className="wb-inline-pill wb-mono">{srv.transport || 'stdio'}</span>
-                    {envCount > 0 && <span className="wb-inline-pill warn">含 {envCount} 项变量</span>}
+          {[...servers]
+            .sort((a, b) => {
+              const aOn = isEnabledForThis(a) ? 1 : 0;
+              const bOn = isEnabledForThis(b) ? 1 : 0;
+              if (bOn !== aOn) return bOn - aOn;
+              return a.name.localeCompare(b.name);
+            })
+            .map((srv) => {
+              const on = isEnabledForThis(srv);
+              const friendly = describeMcpServer(srv);
+              return (
+                <div key={srv.name} className={`wb-row${on ? ' is-active' : ''}`}>
+                  <div className="wb-row-main">
+                    <div className="wb-row-top">
+                      <span className={`ohlao-dot${on ? ' ok' : ''}`} />
+                      <span className="wb-row-title">{friendly.title}</span>
+                      <span className="wb-inline-pill">{friendly.kindLabel}</span>
+                    </div>
+                    <div className="wb-row-meta">{friendly.desc}</div>
                   </div>
-                  <div className="wb-row-meta wb-mono">
-                    {srv.url || [srv.command, ...(srv.args ?? [])].filter(Boolean).join(' ')}
+                  <div className="wb-row-acts">
+                    <UiButton
+                      variant="outline"
+                      size="sm"
+                      onClick={() => openMcpModal({ mode: 'edit', server: srv })}
+                    >
+                      编辑
+                    </UiButton>
+                    <UiSwitch
+                      label={on ? '已开启' : '未开启'}
+                      checked={on}
+                      disabled={busyName === srv.name}
+                      onCheckedChange={(checked) => void handleToggle(srv, checked)}
+                      aria-label={`切换 ${friendly.title}`}
+                    />
                   </div>
                 </div>
-                <div className="wb-row-acts">
-                  <UiButton
-                    variant="outline"
-                    size="sm"
-                    onClick={() => openMcpModal({ mode: 'edit', server: srv })}
-                  >
-                    编辑
-                  </UiButton>
-                  <UiSwitch
-                    label={on ? '已启用' : '未启用'}
-                    checked={on}
-                    disabled={busyName === srv.name}
-                    onCheckedChange={(checked) => void handleToggle(srv, checked)}
-                    aria-label={`切换 ${srv.name}`}
-                  />
-                </div>
-              </div>
-            );
-          })}
+              );
+            })}
         </div>
       )}
     </div>

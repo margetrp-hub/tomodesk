@@ -210,11 +210,11 @@ export function MainRailSidebar() {
       style={sidebarCollapsed ? undefined : { width: railWidth }}
       aria-label="我的 AI 工具导航"
     >
-      <div className="ohlao-side-head">
+      <div className="ohlao-side-head rail-side-head">
         {!sidebarCollapsed && (
-          <div className="ohlao-side-title-wrap">
-            <span>我的 AI 工具</span>
-            <span className="ohlao-side-count">{installedCount} 款</span>
+          <div className="ohlao-side-title-wrap rail-title-wrap">
+            <span className="rail-title-text">AI 工具</span>
+            <span className="ohlao-side-count rail-count-badge">{installedCount}</span>
           </div>
         )}
         <div className="rail-head-acts">
@@ -222,7 +222,7 @@ export function MainRailSidebar() {
             <button
               type="button"
               className="ohlao-icon-btn"
-              style={{ width: 26, height: 26 }}
+              style={{ width: 24, height: 24 }}
               title="恢复默认排序（已安装优先）"
               aria-label="恢复默认排序"
               onClick={() => {
@@ -237,7 +237,7 @@ export function MainRailSidebar() {
             <button
               type="button"
               className="ohlao-icon-btn"
-              style={{ width: 26, height: 26 }}
+              style={{ width: 24, height: 24 }}
               title="重新扫描已安装工具 (Alt+R)"
               aria-label="重新扫描"
               onClick={() => void refreshState()}
@@ -248,7 +248,7 @@ export function MainRailSidebar() {
           <button
             type="button"
             className="ohlao-icon-btn"
-            style={{ width: 26, height: 26 }}
+            style={{ width: 24, height: 24 }}
             title={sidebarCollapsed ? '展开侧栏 (Ctrl+B)' : '收起侧栏 (Ctrl+B)'}
             aria-label={sidebarCollapsed ? '展开侧栏' : '收起侧栏'}
             aria-expanded={!sidebarCollapsed}

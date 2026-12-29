@@ -2,7 +2,7 @@
 
 .ac-card-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 305px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 324px), 1fr));
   gap: 12px;
   width: 100%;
   min-width: 0;
@@ -35,6 +35,21 @@
 .ac-card.is-active {
   border-color: var(--ui-accent);
   box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--ui-accent) 45%, transparent);
+}
+
+.ac-drag-slot {
+  display: flex;
+  min-width: 0;
+  border-radius: 12px;
+}
+
+.ac-drag-slot > .ac-card {
+  width: 100%;
+}
+
+.ac-drag-slot.is-drag-over > .ac-card {
+  border-color: var(--ui-accent);
+  background: color-mix(in srgb, var(--ui-accent) 6%, var(--ui-surface));
 }
 
 .ac-card-head {
@@ -580,23 +595,25 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
   padding-top: 10px;
   border-top: 1px solid color-mix(in srgb, var(--ui-border) 62%, transparent);
   margin-top: auto;
+  flex-wrap: wrap;
 }
 
 .ac-foot-primary {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   min-width: 0;
+  flex-shrink: 0;
 }
 
 .ac-relaunch-btn {
-  height: 30px;
-  padding: 0 10px;
-  border-radius: 8px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 7px;
   border: 1px solid var(--ui-border);
   background: var(--ui-surface);
   color: var(--ui-text);
@@ -608,6 +625,7 @@
   gap: 4px;
   cursor: pointer;
   white-space: nowrap;
+  flex-shrink: 0;
   transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
 }
 
@@ -655,30 +673,32 @@
 }
 
 .ac-active-btn {
-  height: 30px;
-  padding: 0 11px;
-  border-radius: 8px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 7px;
   border: 1px solid var(--ui-success-border);
   background: color-mix(in srgb, var(--ui-success-soft) 72%, var(--ui-surface));
   color: var(--ui-success);
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 600;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .ac-foot-icons {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
+  flex-shrink: 0;
 }
 
 .ac-ico-btn {
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
   border: 1px solid var(--ui-border);
   background: var(--ui-surface);
   color: var(--ui-muted);

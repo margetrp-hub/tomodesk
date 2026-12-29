@@ -141,7 +141,19 @@
   font-weight: 550;
 }
 
-/* Polished MCP & Installed Skills Cards */
+/* Polished 2-Column Draggable MCP & Installed Skills Cards */
+.plg-srv-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 860px) {
+  .plg-srv-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .plg-srv-list {
   display: flex;
   flex-direction: column;
@@ -177,8 +189,44 @@
 }
 
 .plg-srv-card.is-active {
-  border-color: color-mix(in srgb, var(--ui-success) 38%, var(--ui-border));
-  box-shadow: inset 3px 0 0 var(--ui-success);
+  border-color: color-mix(in srgb, var(--ui-success) 34%, var(--ui-border));
+}
+
+.plg-srv-card.is-drag-over {
+  border-color: var(--ui-accent);
+  background: color-mix(in srgb, var(--ui-accent) 6%, var(--ui-surface));
+}
+
+.plg-drag-handle {
+  display: inline-flex;
+  align-items: center;
+  color: var(--ui-muted);
+  opacity: 0.45;
+  cursor: grab;
+  flex-shrink: 0;
+  margin-left: -3px;
+  transition: opacity 140ms ease;
+}
+
+.plg-srv-card:hover .plg-drag-handle {
+  opacity: 0.9;
+}
+
+.plg-srv-desc {
+  font-size: 12.5px;
+  color: var(--ui-muted);
+  line-height: 1.48;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.plg-clients-cnt {
+  font-size: 11.5px;
+  color: var(--ui-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  margin-left: auto;
 }
 
 .plg-srv-head {
