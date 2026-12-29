@@ -2,6 +2,7 @@ package accounts
 
 import (
 	"errors"
+	"net/http"
 	neturl "net/url"
 	"os"
 	"path/filepath"
@@ -23,10 +24,20 @@ type PlatformMeta struct {
 // QuotaEndpoints holds the upstream official quota query base URLs.
 type QuotaEndpoints struct {
 	CodexUsageURL       string
+	CodexTokenURL       string
 	ClaudeUsageURL      string
 	AGDailyCloudCodeURL string
 	AGProdCloudCodeURL  string
+	AGTokenURL          string
+	AGUserInfoURL       string
 	GeminiCloudCodeURL  string
+}
+
+// OAuthClientConfig holds native desktop OAuth client parameters injected by an edition or env.
+type OAuthClientConfig struct {
+	ClientID     string
+	ClientSecret string
+	RedirectURI  string
 }
 
 // Deps injects the platform-layer callbacks required by the Accounts & Official Auth feature
@@ -47,6 +58,7 @@ type Deps struct {
 	// Optional hooks used by tests or runtime adapters.
 	IsTestURLAllowed func(norm string) bool
 	QuotaEndpoints   func() QuotaEndpoints
+	AntigravityOAuth func() OAuthClientConfig
 }
 
 // Service manages cloud site account auth, API key lifecycle sync, and official multi-account vaulting.
@@ -75,6 +87,11 @@ type Service struct {
 	// Service-local quota endpoint overrides (unit tests only).
 	quotaMu        sync.RWMutex
 	quotaOverrides *QuotaEndpoints
+
+	// Official OAuth session store & loopback callback listeners.
+	oauthMu       sync.Mutex
+	oauthSessions map[string]*officialOAuthSession
+	oauthServers  map[string]*http.Server
 }
 
 // NewService constructs an isolated Accounts & Official Auth service backed by host and deps.
@@ -129,6 +146,9 @@ func (s *Service) quotaEndpoints() QuotaEndpoints {
 		if ov.CodexUsageURL != "" {
 			ep.CodexUsageURL = ov.CodexUsageURL
 		}
+		if ov.CodexTokenURL != "" {
+			ep.CodexTokenURL = ov.CodexTokenURL
+		}
 		if ov.ClaudeUsageURL != "" {
 			ep.ClaudeUsageURL = ov.ClaudeUsageURL
 		}
@@ -138,9 +158,24 @@ func (s *Service) quotaEndpoints() QuotaEndpoints {
 		if ov.AGProdCloudCodeURL != "" {
 			ep.AGProdCloudCodeURL = ov.AGProdCloudCodeURL
 		}
+		if ov.AGTokenURL != "" {
+			ep.AGTokenURL = ov.AGTokenURL
+		}
+		if ov.AGUserInfoURL != "" {
+			ep.AGUserInfoURL = ov.AGUserInfoURL
+		}
 		if ov.GeminiCloudCodeURL != "" {
 			ep.GeminiCloudCodeURL = ov.GeminiCloudCodeURL
 		}
+	}
+	if ep.CodexTokenURL == "" {
+		ep.CodexTokenURL = DefaultCodexTokenURL
+	}
+	if ep.AGTokenURL == "" {
+		ep.AGTokenURL = DefaultAGGoogleTokenURL
+	}
+	if ep.AGUserInfoURL == "" {
+		ep.AGUserInfoURL = DefaultAGGoogleUserInfoURL
 	}
 	s.quotaMu.RUnlock()
 	return ep

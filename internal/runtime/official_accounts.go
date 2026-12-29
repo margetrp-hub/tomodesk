@@ -59,3 +59,12 @@ func apiOfficialAccountsDelete(w http.ResponseWriter, r *http.Request) {
 func apiOfficialAccountsQuota(w http.ResponseWriter, r *http.Request) {
 	getAccountsService().HandleOfficialAccountsQuota(w, r)
 }
+func apiOfficialAccountsOAuthStart(w http.ResponseWriter, r *http.Request) {
+	getAccountsService().HandleOfficialAccountsOAuthStart(w, r)
+}
+func apiOfficialAccountsOAuthStatus(w http.ResponseWriter, r *http.Request) {
+	getAccountsService().HandleOfficialAccountsOAuthStatus(w, r)
+}
+func apiOfficialAccountsOAuthExchange(w http.ResponseWriter, r *http.Request) {
+	getAccountsService().HandleOfficialAccountsOAuthExchange(w, r)
+}

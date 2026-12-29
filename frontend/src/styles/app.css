@@ -600,7 +600,10 @@ body,
 
 .ohlao-page-shell {
   flex: 1;
+  width: 100%;
+  min-width: 0;
   min-height: 0;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   padding: 12px 16px 10px;
@@ -610,6 +613,8 @@ body,
 
 .ohlao-page-scroll {
   flex: 1;
+  width: 100%;
+  min-width: 0;
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;

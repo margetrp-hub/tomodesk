@@ -301,7 +301,7 @@ export function QuotaBoardPage({ embedded = false }: { embedded?: boolean }) {
           <UiButton
             variant="primary"
             size="sm"
-            onClick={() => openOfficialModal(filterPlat === 'all' ? 'codex' : filterPlat)}
+            onClick={() => openOfficialModal(filterPlat === 'all' ? 'antigravity' : filterPlat)}
           >
             <Plus size={13} />
             <span>添加官方账号</span>
@@ -348,7 +348,7 @@ export function QuotaBoardPage({ embedded = false }: { embedded?: boolean }) {
             <UiButton
               variant="primary"
               size="sm"
-              onClick={() => openOfficialModal(filterPlat === 'all' ? 'codex' : filterPlat)}
+              onClick={() => openOfficialModal(filterPlat === 'all' ? 'antigravity' : filterPlat)}
             >
               添加官方账号
             </UiButton>
@@ -427,10 +427,10 @@ export function QuotaBoardPage({ embedded = false }: { embedded?: boolean }) {
                     )}
                   </div>
 
-                  {/* Multi-bucket live quota bars */}
+                  {/* Multi-bucket live quota bars (5h & Weekly windows) */}
                   <div className="qt-buckets">
                     {q?.status === 'ok' && q.buckets && q.buckets.length > 0 ? (
-                      q.buckets.slice(0, 3).map((b) => {
+                      q.buckets.slice(0, 4).map((b) => {
                         const pct = Math.max(0, Math.min(100, Math.round(Number(b.remainingPct ?? 0))));
                         const lv = pct >= 50 ? 'ok' : pct >= 20 ? 'warn' : 'err';
                         return (
@@ -448,10 +448,16 @@ export function QuotaBoardPage({ embedded = false }: { embedded?: boolean }) {
                       })
                     ) : q?.status === 'expired' ? (
                       <div className="qt-status-msg">
-                        <span className="qt-warn-pill" title={q.error || '请重新登录并捕获刷新凭据'}>
+                        <span className="qt-warn-pill" title={q.error || '令牌已过期'}>
                           令牌已过期
                         </span>
-                        <span>请重新登录后捕获刷新凭据</span>
+                        <UiButton
+                          variant="outline"
+                          size="sm"
+                          onClick={() => openOfficialModal(acc.platform)}
+                        >
+                          重新授权
+                        </UiButton>
                       </div>
                     ) : q?.status === 'rate_limited' || q?.status === 'error' ? (
                       <div className="qt-status-msg">

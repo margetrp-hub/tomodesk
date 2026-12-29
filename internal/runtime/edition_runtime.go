@@ -43,6 +43,7 @@ var (
 
 	defaultConfigJSON           = []byte("{}")
 	editionOfficialAccountSites []string
+	editionAntigravityOAuth     edition.OAuthClientConfig
 	shimGz                      []byte
 	addonsFS                    fs.FS
 	addonCatalog                []addonPack
@@ -120,6 +121,7 @@ func ApplyEdition(ed edition.Config) {
 	}
 
 	editionOfficialAccountSites = append([]string(nil), ed.OfficialAccountSites...)
+	editionAntigravityOAuth = ed.AntigravityOAuth
 	accountOfficialSites = append([]string(nil), editionOfficialAccountSites...)
 	hosts := map[string]bool{}
 	for _, raw := range editionOfficialAccountSites {

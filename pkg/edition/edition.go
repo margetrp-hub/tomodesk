@@ -29,6 +29,14 @@ type SponsorConfig struct {
 	Endpoint string
 }
 
+// OAuthClientConfig configures an optional native desktop OAuth client for
+// authorizing and refreshing official accounts without embedding secrets in OSS core.
+type OAuthClientConfig struct {
+	ClientID     string
+	ClientSecret string
+	RedirectURI  string
+}
+
 // Config is the single, strict contract injected by any distribution (OSS TomoDesk
 // or downstream commercial distributions like OHLAO Assistant) into TomoDesk Core.
 type Config struct {
@@ -57,6 +65,8 @@ type Config struct {
 	DefaultRepoURL          string
 
 	Sponsor SponsorConfig
+
+	AntigravityOAuth OAuthClientConfig
 
 	HasEmbeddedShim      bool
 	LockOfficialSite     bool

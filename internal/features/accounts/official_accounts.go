@@ -897,13 +897,23 @@ func (s *Service) HandleOfficialAccountsImport(w http.ResponseWriter, r *http.Re
 		return
 	}
 	pid := normalizeOfficialPlatform(req.Platform)
-	if pid != "codex" && pid != "claude" && pid != "gemini" {
+	if pid != "antigravity" && pid != "codex" && pid != "claude" && pid != "gemini" {
 		w.WriteHeader(http.StatusBadRequest)
-		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "仅支持导入 codex / claude / gemini 官方凭证 JSON"})
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "仅支持导入 antigravity / codex / claude / gemini 官方凭证"})
 		return
 	}
-	payloadRaw := []byte(strings.TrimSpace(req.Payload))
-	if len(payloadRaw) == 0 || !json.Valid(payloadRaw) {
+	trimmedPayload := strings.TrimSpace(req.Payload)
+	if trimmedPayload == "" {
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "凭证内容不能为空"})
+		return
+	}
+	if pid == "antigravity" {
+		s.handleImportAntigravityAccounts(w, r, trimmedPayload, strings.TrimSpace(req.Email), strings.TrimSpace(req.Label))
+		return
+	}
+	payloadRaw := []byte(trimmedPayload)
+	if !json.Valid(payloadRaw) {
 		w.WriteHeader(http.StatusBadRequest)
 		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "凭证 JSON 内容为空或格式无效"})
 		return
@@ -1263,7 +1273,7 @@ func (s *Service) HandleOfficialAccountsDelete(w http.ResponseWriter, r *http.Re
 
 // ---------- 四端官方账号实时额度同步引擎（零第三方 client_secret、12s 超时、竞态安全） ----------
 
-const officialQuotaHTTPTimeout = 12 * time.Second
+const officialQuotaHTTPTimeout = 18 * time.Second
 
 func extractAGOAuthEmail(raw []byte) string {
 	var doc map[string]any
@@ -1420,18 +1430,18 @@ func (s *Service) refreshActiveOfficialRecordFromDisk(rec officialAccountRecord)
 	return rec
 }
 
-func (s *Service) fetchOfficialQuotaForRecord(ctx context.Context, rec officialAccountRecord) (*OfficialQuotaSnapshot, string) {
+func (s *Service) fetchOfficialQuotaForRecord(ctx context.Context, rec *officialAccountRecord) (*OfficialQuotaSnapshot, string) {
 	now := time.Now()
 	client := &http.Client{Timeout: officialQuotaHTTPTimeout}
 	switch rec.Platform {
 	case "codex":
 		return s.fetchCodexOfficialQuota(ctx, client, rec, now)
 	case "claude":
-		return s.fetchClaudeOfficialQuota(ctx, client, rec, now)
+		return s.fetchClaudeOfficialQuota(ctx, client, *rec, now)
 	case "antigravity":
-		return s.fetchAntigravityOfficialQuota(ctx, client, rec, now)
+		return s.fetchAntigravityOfficialQuotaWithRefresh(ctx, client, rec, now)
 	case "gemini":
-		return s.fetchGeminiOfficialQuota(ctx, client, rec, now)
+		return s.fetchGeminiOfficialQuota(ctx, client, *rec, now)
 	default:
 		return &OfficialQuotaSnapshot{
 			Status:    "error",
@@ -1442,7 +1452,7 @@ func (s *Service) fetchOfficialQuotaForRecord(ctx context.Context, rec officialA
 	}
 }
 
-func (s *Service) fetchCodexOfficialQuota(ctx context.Context, client *http.Client, rec officialAccountRecord, now time.Time) (*OfficialQuotaSnapshot, string) {
+func (s *Service) fetchCodexOfficialQuota(ctx context.Context, client *http.Client, rec *officialAccountRecord, now time.Time) (*OfficialQuotaSnapshot, string) {
 	snap := &OfficialQuotaSnapshot{FetchedAt: now.Unix()}
 	raw := rec.Files["auth.json"]
 	var doc map[string]any
@@ -1454,6 +1464,7 @@ func (s *Service) fetchCodexOfficialQuota(ctx context.Context, client *http.Clie
 	}
 	tokens, _ := doc["tokens"].(map[string]any)
 	accessTok, _ := tokens["access_token"].(string)
+	refreshTok, _ := tokens["refresh_token"].(string)
 	accountID, _ := tokens["account_id"].(string)
 	if strings.TrimSpace(accountID) == "" {
 		if idTok, _ := tokens["id_token"].(string); idTok != "" {
@@ -1464,35 +1475,75 @@ func (s *Service) fetchCodexOfficialQuota(ctx context.Context, client *http.Clie
 			}
 		}
 	}
-	if strings.TrimSpace(accessTok) == "" {
+	tryRefreshCodex := func() bool {
+		if strings.TrimSpace(refreshTok) == "" {
+			return false
+		}
+		ref, rerr := s.refreshCodexAccessToken(ctx, client, refreshTok)
+		if rerr != nil || ref == nil || strings.TrimSpace(ref.AccessToken) == "" {
+			return false
+		}
+		accessTok = strings.TrimSpace(ref.AccessToken)
+		if strings.TrimSpace(ref.RefreshToken) != "" {
+			refreshTok = strings.TrimSpace(ref.RefreshToken)
+		}
+		if tokens == nil {
+			tokens = map[string]any{}
+			doc["tokens"] = tokens
+		}
+		tokens["access_token"] = accessTok
+		tokens["refresh_token"] = refreshTok
+		if strings.TrimSpace(ref.IDToken) != "" {
+			tokens["id_token"] = strings.TrimSpace(ref.IDToken)
+		}
+		doc["last_refresh"] = time.Now().UTC().Format(time.RFC3339)
+		if updatedRaw, merr := json.MarshalIndent(doc, "", "  "); merr == nil {
+			if rec.Files == nil {
+				rec.Files = map[string][]byte{}
+			}
+			rec.Files["auth.json"] = updatedRaw
+		}
+		return true
+	}
+
+	if strings.TrimSpace(accessTok) == "" && !tryRefreshCodex() {
 		snap.Status = "expired"
 		snap.Summary = "令牌已过期，请重新登录捕获"
 		snap.Error = "缺少 access_token"
 		return snap, ""
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.quotaEndpoints().CodexUsageURL, nil)
-	if err != nil {
-		snap.Status = "error"
-		snap.Summary = "构造请求失败"
-		snap.Error = textutil.SanitizeErrorSnippet(err.Error())
-		return snap, ""
-	}
-	req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(accessTok))
-	req.Header.Set("Accept", "application/json")
-	if strings.TrimSpace(accountID) != "" {
-		req.Header.Set("ChatGPT-Account-Id", strings.TrimSpace(accountID))
+	doCodexReq := func() (*http.Response, []byte, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.quotaEndpoints().CodexUsageURL, nil)
+		if err != nil {
+			return nil, nil, err
+		}
+		req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(accessTok))
+		req.Header.Set("Accept", "application/json")
+		if strings.TrimSpace(accountID) != "" {
+			req.Header.Set("ChatGPT-Account-Id", strings.TrimSpace(accountID))
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			return nil, nil, err
+		}
+		defer resp.Body.Close()
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512*1024))
+		return resp, body, nil
 	}
 
-	resp, err := client.Do(req)
+	resp, body, err := doCodexReq()
 	if err != nil {
 		snap.Status = "error"
 		snap.Summary = "连接 Codex 官方接口失败"
 		snap.Error = textutil.SanitizeErrorSnippet(err.Error())
 		return snap, ""
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(io.LimitReader(resp.Body, 512*1024))
+	if resp.StatusCode == http.StatusUnauthorized && tryRefreshCodex() {
+		if resp2, body2, err2 := doCodexReq(); err2 == nil {
+			resp, body = resp2, body2
+		}
+	}
 
 	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
 		snap.Status = "expired"
@@ -1799,13 +1850,33 @@ func aggregateGoogleQuotaBuckets(entries []struct {
 	return out
 }
 
+func mapGoogleTierLabel(id, name string) string {
+	low := strings.ToLower(strings.TrimSpace(id))
+	switch {
+	case strings.HasPrefix(low, "g1-ultra"):
+		return "Ultra"
+	case strings.HasPrefix(low, "g1-pro"):
+		return "Pro"
+	case strings.HasPrefix(low, "g1-plus"):
+		return "Plus"
+	case low == "free-tier":
+		return "Free"
+	}
+	if strings.TrimSpace(name) != "" {
+		return strings.TrimSpace(name)
+	}
+	return strings.TrimSpace(id)
+}
+
 func parseGoogleCloudCodeProjectAndTier(body []byte) (project, tier string) {
 	var parsed struct {
 		Project  any `json:"cloudaicompanionProject"`
 		PaidTier *struct {
+			ID   string `json:"id"`
 			Name string `json:"name"`
 		} `json:"paidTier"`
 		CurrentTier *struct {
+			ID   string `json:"id"`
 			Name string `json:"name"`
 		} `json:"currentTier"`
 	}
@@ -1820,12 +1891,72 @@ func parseGoogleCloudCodeProjectAndTier(body []byte) (project, tier string) {
 			project = strings.TrimSpace(id)
 		}
 	}
-	if parsed.PaidTier != nil && strings.TrimSpace(parsed.PaidTier.Name) != "" {
-		tier = strings.TrimSpace(parsed.PaidTier.Name)
-	} else if parsed.CurrentTier != nil && strings.TrimSpace(parsed.CurrentTier.Name) != "" {
-		tier = strings.TrimSpace(parsed.CurrentTier.Name)
+	if parsed.PaidTier != nil {
+		tier = mapGoogleTierLabel(parsed.PaidTier.ID, parsed.PaidTier.Name)
+	}
+	if tier == "" && parsed.CurrentTier != nil {
+		tier = mapGoogleTierLabel(parsed.CurrentTier.ID, parsed.CurrentTier.Name)
 	}
 	return project, tier
+}
+
+func parseGoogleQuotaSummary(body []byte, now time.Time) []OfficialQuotaBucket {
+	var parsed struct {
+		Groups []struct {
+			DisplayName string `json:"displayName"`
+			Buckets     []struct {
+				BucketID          string  `json:"bucketId"`
+				DisplayName       string  `json:"displayName"`
+				Window            string  `json:"window"`
+				ResetTime         any     `json:"resetTime"`
+				RemainingFraction float64 `json:"remainingFraction"`
+			} `json:"buckets"`
+		} `json:"groups"`
+	}
+	if json.Unmarshal(body, &parsed) != nil || len(parsed.Groups) == 0 {
+		return nil
+	}
+	out := make([]OfficialQuotaBucket, 0, 6)
+	for gIdx, g := range parsed.Groups {
+		gLow := strings.ToLower(strings.TrimSpace(g.DisplayName))
+		prefix := strings.TrimSpace(g.DisplayName)
+		switch {
+		case strings.Contains(gLow, "flash"):
+			prefix = "Flash"
+		case strings.Contains(gLow, "gemini"):
+			prefix = "Gemini"
+		case strings.Contains(gLow, "claude") || strings.Contains(gLow, "anthropic") || strings.Contains(gLow, "third") || strings.Contains(gLow, "3p"):
+			prefix = "Claude"
+		case prefix == "" && len(parsed.Groups) == 1:
+			prefix = "额度"
+		case prefix == "":
+			prefix = fmt.Sprintf("分组%d", gIdx+1)
+		}
+		for _, b := range g.Buckets {
+			winLow := strings.ToLower(strings.TrimSpace(b.Window))
+			idLow := strings.ToLower(strings.TrimSpace(b.BucketID))
+			winLbl := strings.TrimSpace(b.DisplayName)
+			switch {
+			case winLow == "5h" || strings.Contains(idLow, "5h"):
+				winLbl = "5h"
+			case winLow == "weekly" || strings.Contains(idLow, "weekly") || strings.Contains(idLow, "7d"):
+				winLbl = "周限"
+			case winLbl == "":
+				winLbl = textutil.FirstNonEmpty(b.Window, b.BucketID, "配额")
+			}
+			label := strings.TrimSpace(prefix + " " + winLbl)
+			resetAt := parseFlexibleResetUnix(b.ResetTime)
+			key := textutil.FirstNonEmpty(b.BucketID, fmt.Sprintf("grp_%d_%s", gIdx, winLow))
+			out = append(out, OfficialQuotaBucket{
+				Key:          key,
+				Label:        label,
+				RemainingPct: clampOfficialPct(b.RemainingFraction * 100.0),
+				ResetAt:      resetAt,
+				ResetLabel:   formatOfficialResetLabel(resetAt, now),
+			})
+		}
+	}
+	return out
 }
 
 func parseGoogleRetrieveUserQuota(body []byte, includeThirdParty bool, now time.Time) []OfficialQuotaBucket {
@@ -1863,47 +1994,105 @@ type OfficialAccountRecord = officialAccountRecord
 
 // FetchAntigravityOfficialQuota queries Antigravity quota for one account record.
 func (s *Service) FetchAntigravityOfficialQuota(ctx context.Context, client *http.Client, rec OfficialAccountRecord, now time.Time) (*OfficialQuotaSnapshot, string) {
-	return s.fetchAntigravityOfficialQuota(ctx, client, rec, now)
+	cp := rec
+	return s.fetchAntigravityOfficialQuotaWithRefresh(ctx, client, &cp, now)
 }
 
-func (s *Service) fetchAntigravityOfficialQuota(ctx context.Context, client *http.Client, rec officialAccountRecord, now time.Time) (*OfficialQuotaSnapshot, string) {
+func (s *Service) fetchAntigravityOfficialQuotaWithRefresh(ctx context.Context, client *http.Client, rec *officialAccountRecord, now time.Time) (*OfficialQuotaSnapshot, string) {
 	snap := &OfficialQuotaSnapshot{FetchedAt: now.Unix()}
-	var accessTok string
+	var accessTok, refreshTok string
+	var expiry time.Time
+	var sourceFileKey string
+	var sourceRaw []byte
+
 	// 优先精确匹配与当前账号邮箱一致的 token 文件，避免 unified/legacy 双账号混淆
-	if strings.TrimSpace(rec.Email) != "" {
+	pickSource := func(matchEmail bool) {
 		for _, name := range []string{"antigravity-oauth-token-unified", "antigravity-oauth-token"} {
-			if b := rec.Files[name]; len(b) > 0 {
-				if em := extractAGOAuthEmail(b); em != "" && strings.EqualFold(em, rec.Email) {
-					if tok := extractAGOAuthAccessToken(b); tok != "" {
-						accessTok = tok
-						break
-					}
-				}
+			b := rec.Files[name]
+			if len(b) == 0 {
+				continue
+			}
+			at, rt, exp, em := extractAGOAuthTokens(b)
+			if matchEmail && (strings.TrimSpace(rec.Email) == "" || em == "" || !strings.EqualFold(em, rec.Email)) {
+				continue
+			}
+			if at != "" || rt != "" {
+				accessTok, refreshTok, expiry = at, rt, exp
+				sourceFileKey, sourceRaw = name, b
+				return
 			}
 		}
 	}
-	if accessTok == "" {
-		for _, name := range []string{"antigravity-oauth-token-unified", "antigravity-oauth-token"} {
-			if b := rec.Files[name]; len(b) > 0 {
-				if tok := extractAGOAuthAccessToken(b); tok != "" {
-					accessTok = tok
-					break
-				}
+	pickSource(true)
+	if accessTok == "" && refreshTok == "" {
+		pickSource(false)
+	}
+	if accessTok == "" && refreshTok == "" && len(rec.WinCredBlob) > 0 {
+		accessTok, refreshTok, expiry, _ = extractAGOAuthTokens(rec.WinCredBlob)
+		sourceRaw = rec.WinCredBlob
+	}
+
+	refreshed := false
+	var refreshErr error
+	tryRefresh := func() bool {
+		if refreshed || refreshTok == "" {
+			return false
+		}
+		refreshed = true
+		tok, err := s.refreshAntigravityAccessToken(ctx, client, refreshTok)
+		if err != nil {
+			refreshErr = err
+			return false
+		}
+		accessTok = strings.TrimSpace(tok.AccessToken)
+		if strings.TrimSpace(tok.RefreshToken) != "" {
+			refreshTok = strings.TrimSpace(tok.RefreshToken)
+		}
+		if rec.Email == "" {
+			if em := s.fetchGoogleUserEmail(ctx, client, accessTok); em != "" {
+				rec.Email = em
+				rec.AccountUID = strings.ToLower(em)
 			}
 		}
+		updated := updateAGOAuthTokenJSON(sourceRaw, rec.Email, accessTok, refreshTok, tok.IDToken, tok.ExpiresIn)
+		if rec.Files == nil {
+			rec.Files = map[string][]byte{}
+		}
+		targetKey := sourceFileKey
+		if targetKey == "" {
+			targetKey = "antigravity-oauth-token-unified"
+		}
+		rec.Files[targetKey] = updated
+		rec.Files["antigravity-oauth-token-unified"] = updated
+		s.syncActiveAntigravityTokenToDisk(rec.Email, updated)
+		return true
 	}
-	if accessTok == "" && len(rec.WinCredBlob) > 0 {
-		accessTok = extractAGOAuthAccessToken(rec.WinCredBlob)
+
+	// 若 access_token 缺失或已过期/2分钟内过期，先通过 refresh_token 自动续期
+	if refreshTok != "" && (accessTok == "" || (!expiry.IsZero() && expiry.Before(now.Add(2*time.Minute)))) {
+		_ = tryRefresh()
 	}
+
 	if accessTok == "" {
+		if errors.Is(refreshErr, errOAuthClientNotConfigured) {
+			snap.Status = "expired"
+			snap.Summary = "访问令牌已过期（未配置 OAuth 刷新客户端）"
+			snap.Error = refreshErr.Error()
+			return snap, ""
+		}
+		if refreshErr != nil {
+			snap.Status = "expired"
+			snap.Summary = "登录令牌已过期，请点击「重新授权」"
+			snap.Error = textutil.SanitizeErrorSnippet(refreshErr.Error())
+			return snap, ""
+		}
 		snap.Status = "expired"
-		snap.Summary = "缺少 Antigravity OAuth 令牌，请重新登录捕获"
+		snap.Summary = "缺少 Antigravity OAuth 令牌，请点击「重新授权」"
 		snap.Error = "缺少 access_token"
 		return snap, ""
 	}
 
 	ua, ideVer := s.resolveAntigravityQuotaUserAgent()
-	// 优先 prod 端点，其次 daily 端点（均携带 Antigravity 官方 User-Agent，避免 Google 返回 HTTP 403）
 	bases := make([]string, 0, 2)
 	if prod := strings.TrimRight(s.quotaEndpoints().AGProdCloudCodeURL, "/"); prod != "" {
 		bases = append(bases, prod)
@@ -1912,39 +2101,50 @@ func (s *Service) fetchAntigravityOfficialQuota(ctx context.Context, client *htt
 		bases = append(bases, daily)
 	}
 
-	var activeBase, project, tier string
-	var lastCode int
-	var lastErr error
-	for _, base := range bases {
-		code, body, err := postGoogleCloudCodeJSON(ctx, client, base+"/v1internal:loadCodeAssist", accessTok, ua, map[string]any{
-			"metadata": map[string]any{
-				"ideType":    "ANTIGRAVITY",
-				"ideVersion": ideVer,
-				"ideName":    "antigravity",
-			},
-		})
-		if err != nil {
-			lastErr = err
-			continue
+	callLoadCodeAssist := func() (activeBase, project, tier string, lastCode int, lastErr error) {
+		for _, base := range bases {
+			code, body, err := postGoogleCloudCodeJSON(ctx, client, base+"/v1internal:loadCodeAssist", accessTok, ua, map[string]any{
+				"metadata": map[string]any{
+					"ideType":    "ANTIGRAVITY",
+					"ideVersion": ideVer,
+					"ideName":    "antigravity",
+				},
+			})
+			if err != nil {
+				lastErr = err
+				continue
+			}
+			lastCode = code
+			if code == http.StatusUnauthorized || code == http.StatusTooManyRequests {
+				return "", "", "", code, nil
+			}
+			if code >= 200 && code < 300 {
+				project, tier = parseGoogleCloudCodeProjectAndTier(body)
+				return base, project, tier, code, nil
+			}
 		}
-		lastCode = code
-		if code == http.StatusUnauthorized {
-			snap.Status = "expired"
-			snap.Summary = "登录令牌已过期，请重新登录捕获"
+		return "", "", "", lastCode, lastErr
+	}
+
+	activeBase, project, tier, lastCode, lastErr := callLoadCodeAssist()
+	if lastCode == http.StatusUnauthorized && tryRefresh() {
+		activeBase, project, tier, lastCode, lastErr = callLoadCodeAssist()
+	}
+	if lastCode == http.StatusUnauthorized {
+		snap.Status = "expired"
+		snap.Summary = "登录令牌已过期，请点击「重新授权」"
+		if refreshErr != nil {
+			snap.Error = textutil.SanitizeErrorSnippet(refreshErr.Error())
+		} else {
 			snap.Error = "HTTP 401"
-			return snap, ""
 		}
-		if code == http.StatusTooManyRequests {
-			snap.Status = "rate_limited"
-			snap.Summary = "请求过于频繁，请稍后重试"
-			snap.Error = "HTTP 429"
-			return snap, ""
-		}
-		if code >= 200 && code < 300 {
-			activeBase = base
-			project, tier = parseGoogleCloudCodeProjectAndTier(body)
-			break
-		}
+		return snap, ""
+	}
+	if lastCode == http.StatusTooManyRequests {
+		snap.Status = "rate_limited"
+		snap.Summary = "请求过于频繁，请稍后重试"
+		snap.Error = "HTTP 429"
+		return snap, ""
 	}
 	if activeBase == "" {
 		snap.Status = "error"
@@ -1966,62 +2166,73 @@ func (s *Service) fetchAntigravityOfficialQuota(ctx context.Context, client *htt
 		reqPayload["project"] = project
 	}
 	var buckets []OfficialQuotaBucket
-	code, body, err := postGoogleCloudCodeJSON(ctx, client, activeBase+"/v1internal:fetchAvailableModels", accessTok, ua, reqPayload)
-	if err == nil {
-		if code == http.StatusUnauthorized {
-			snap.Status = "expired"
-			snap.Summary = "登录令牌已过期，请重新登录捕获"
-			snap.Error = "HTTP 401"
-			return snap, tier
-		}
-		if code == http.StatusTooManyRequests {
-			snap.Status = "rate_limited"
-			snap.Summary = "请求过于频繁，请稍后重试"
-			snap.Error = "HTTP 429"
-			return snap, tier
-		}
-		if code >= 200 && code < 300 {
-			var parsed struct {
-				Models map[string]struct {
-					QuotaInfo *struct {
-						RemainingFraction float64 `json:"remainingFraction"`
-						ResetTime         any     `json:"resetTime"`
-					} `json:"quotaInfo"`
-				} `json:"models"`
+
+	// 1. 优先拉取 retrieveUserQuotaSummary（同时提供 5h 窗口与 Weekly 周限）
+	if sumCode, sumBody, sumErr := postGoogleCloudCodeJSON(ctx, client, activeBase+"/v1internal:retrieveUserQuotaSummary", accessTok, ua, reqPayload); sumErr == nil && sumCode >= 200 && sumCode < 300 {
+		buckets = parseGoogleQuotaSummary(sumBody, now)
+	}
+
+	// 2. 若未返回分组窗口，则回退 fetchAvailableModels
+	if len(buckets) == 0 {
+		code, body, err := postGoogleCloudCodeJSON(ctx, client, activeBase+"/v1internal:fetchAvailableModels", accessTok, ua, reqPayload)
+		if err == nil {
+			if code == http.StatusUnauthorized {
+				snap.Status = "expired"
+				snap.Summary = "登录令牌已过期，请点击「重新授权」"
+				snap.Error = "HTTP 401"
+				return snap, tier
 			}
-			if json.Unmarshal(body, &parsed) == nil && len(parsed.Models) > 0 {
-				entries := make([]struct {
-					ModelID           string
-					RemainingFraction float64
-					ResetAt           int64
-				}, 0, len(parsed.Models))
-				for mid, info := range parsed.Models {
-					if info.QuotaInfo == nil {
-						continue
-					}
-					entries = append(entries, struct {
+			if code == http.StatusTooManyRequests {
+				snap.Status = "rate_limited"
+				snap.Summary = "请求过于频繁，请稍后重试"
+				snap.Error = "HTTP 429"
+				return snap, tier
+			}
+			if code >= 200 && code < 300 {
+				var parsed struct {
+					Models map[string]struct {
+						QuotaInfo *struct {
+							RemainingFraction float64 `json:"remainingFraction"`
+							ResetTime         any     `json:"resetTime"`
+						} `json:"quotaInfo"`
+					} `json:"models"`
+				}
+				if json.Unmarshal(body, &parsed) == nil && len(parsed.Models) > 0 {
+					entries := make([]struct {
 						ModelID           string
 						RemainingFraction float64
 						ResetAt           int64
-					}{
-						ModelID:           mid,
-						RemainingFraction: info.QuotaInfo.RemainingFraction,
-						ResetAt:           parseFlexibleResetUnix(info.QuotaInfo.ResetTime),
-					})
+					}, 0, len(parsed.Models))
+					for mid, info := range parsed.Models {
+						if info.QuotaInfo == nil {
+							continue
+						}
+						entries = append(entries, struct {
+							ModelID           string
+							RemainingFraction float64
+							ResetAt           int64
+						}{
+							ModelID:           mid,
+							RemainingFraction: info.QuotaInfo.RemainingFraction,
+							ResetAt:           parseFlexibleResetUnix(info.QuotaInfo.ResetTime),
+						})
+					}
+					buckets = aggregateGoogleQuotaBuckets(entries, true, now)
 				}
-				buckets = aggregateGoogleQuotaBuckets(entries, true, now)
+			} else if code == http.StatusForbidden {
+				lastCode = code
 			}
-		} else if code == http.StatusForbidden {
-			lastCode = code
 		}
 	}
+
+	// 3. 兜底 retrieveUserQuota
 	if len(buckets) == 0 {
 		code2, body2, err2 := postGoogleCloudCodeJSON(ctx, client, activeBase+"/v1internal:retrieveUserQuota", accessTok, ua, reqPayload)
 		if err2 == nil && code2 >= 200 && code2 < 300 {
 			buckets = parseGoogleRetrieveUserQuota(body2, true, now)
 		} else if err2 == nil && code2 == http.StatusUnauthorized {
 			snap.Status = "expired"
-			snap.Summary = "登录令牌已过期，请重新登录捕获"
+			snap.Summary = "登录令牌已过期，请点击「重新授权」"
 			snap.Error = "HTTP 401"
 			return snap, tier
 		} else if err2 == nil && code2 == http.StatusTooManyRequests {
@@ -2042,6 +2253,178 @@ func (s *Service) fetchAntigravityOfficialQuota(ctx context.Context, client *htt
 	snap.Buckets = buckets
 	snap.Summary = buildOfficialQuotaSummary(buckets, "额度正常")
 	return snap, tier
+}
+
+func (s *Service) handleImportAntigravityAccounts(w http.ResponseWriter, r *http.Request, payload, fallbackEmail, fallbackLabel string) {
+	type rawImportItem struct {
+		Email        string
+		Label        string
+		AccessToken  string
+		RefreshToken string
+		IDToken      string
+		RawJSON      []byte
+	}
+	var items []rawImportItem
+
+	extractFromMap := func(m map[string]any, raw []byte) (rawImportItem, bool) {
+		at, rt, _, em := extractAGOAuthTokens(raw)
+		if em == "" {
+			if v, _ := m["email"].(string); strings.TrimSpace(v) != "" {
+				em = strings.TrimSpace(v)
+			}
+		}
+		lbl, _ := m["label"].(string)
+		if lbl == "" {
+			lbl, _ = m["name"].(string)
+		}
+		idTok, _ := m["id_token"].(string)
+		if at == "" && rt == "" {
+			return rawImportItem{}, false
+		}
+		return rawImportItem{
+			Email:        strings.TrimSpace(em),
+			Label:        strings.TrimSpace(lbl),
+			AccessToken:  at,
+			RefreshToken: rt,
+			IDToken:      strings.TrimSpace(idTok),
+			RawJSON:      raw,
+		}, true
+	}
+
+	if strings.HasPrefix(payload, "[") {
+		var arr []json.RawMessage
+		if json.Unmarshal([]byte(payload), &arr) != nil || len(arr) == 0 {
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "JSON 数组格式无效或为空"})
+			return
+		}
+		for _, elem := range arr {
+			var m map[string]any
+			if json.Unmarshal(elem, &m) == nil && m != nil {
+				if it, ok := extractFromMap(m, elem); ok {
+					items = append(items, it)
+				}
+			}
+		}
+	} else if strings.HasPrefix(payload, "{") {
+		var m map[string]any
+		if json.Unmarshal([]byte(payload), &m) != nil || m == nil {
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "JSON 格式无效"})
+			return
+		}
+		if it, ok := extractFromMap(m, []byte(payload)); ok {
+			items = append(items, it)
+		}
+	} else {
+		// 支持直接粘贴单个 refresh_token（每行一个也可批量导入）
+		for _, line := range strings.Split(strings.ReplaceAll(payload, "\r\n", "\n"), "\n") {
+			tok := strings.TrimSpace(line)
+			if tok == "" {
+				continue
+			}
+			if strings.HasPrefix(tok, "1//") {
+				items = append(items, rawImportItem{RefreshToken: tok})
+			} else if strings.HasPrefix(tok, "ya29.") {
+				items = append(items, rawImportItem{AccessToken: tok})
+			}
+		}
+	}
+
+	if len(items) == 0 {
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "未识别到有效的 refresh_token（1//...）或 Antigravity 凭证 JSON"})
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+	defer cancel()
+	client := &http.Client{Timeout: officialQuotaHTTPTimeout}
+
+	var savedIDs []string
+	var firstSaved officialAccountRecord
+	for idx, it := range items {
+		em := textutil.FirstNonEmpty(it.Email, func() string {
+			if idx == 0 {
+				return fallbackEmail
+			}
+			return ""
+		}())
+		lbl := textutil.FirstNonEmpty(it.Label, func() string {
+			if idx == 0 {
+				return fallbackLabel
+			}
+			return ""
+		}())
+		at, rt, idTok := it.AccessToken, it.RefreshToken, it.IDToken
+		var expIn int64 = 3600
+		if rt != "" {
+			if ref, rerr := s.refreshAntigravityAccessToken(ctx, client, rt); rerr == nil && ref != nil {
+				at = ref.AccessToken
+				rt = ref.RefreshToken
+				if ref.IDToken != "" {
+					idTok = ref.IDToken
+				}
+				if ref.ExpiresIn > 0 {
+					expIn = ref.ExpiresIn
+				}
+			}
+		}
+		if em == "" && at != "" {
+			em = s.fetchGoogleUserEmail(ctx, client, at)
+		}
+		unified := updateAGOAuthTokenJSON(it.RawJSON, em, at, rt, idTok, expIn)
+		rec := officialAccountRecord{
+			Platform:   "antigravity",
+			Email:      em,
+			Label:      textutil.FirstNonEmpty(lbl, em, "Antigravity 官方账号"),
+			Plan:       "Google",
+			AccountUID: strings.ToLower(em),
+			CapturedAt: time.Now().Unix(),
+			Files: map[string][]byte{
+				"antigravity-oauth-token-unified": unified,
+			},
+		}
+		if em != "" {
+			rec.Files["lastLoginUsername"] = []byte(em)
+		}
+		if at != "" || rt != "" {
+			q, tier := s.fetchAntigravityOfficialQuotaWithRefresh(ctx, client, &rec, time.Now())
+			if q != nil {
+				rec.Quota = q
+			}
+			if tier != "" {
+				rec.Plan = tier
+			}
+		}
+		s.officialAcctMu.Lock()
+		v := s.loadOfficialAccountsVaultLocked()
+		saved := upsertOfficialAccountLocked(v, rec)
+		saveErr := s.saveOfficialAccountsVaultLocked(v)
+		s.officialAcctMu.Unlock()
+		if saveErr != nil {
+			w.WriteHeader(http.StatusInternalServerError)
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": saveErr.Error()})
+			return
+		}
+		if len(savedIDs) == 0 {
+			firstSaved = saved
+		}
+		savedIDs = append(savedIDs, saved.ID)
+	}
+
+	views, liveMap := s.CollectOfficialAccountsPublicState()
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"ok":       true,
+		"id":       firstSaved.ID,
+		"count":    len(savedIDs),
+		"platform": "antigravity",
+		"email":    firstSaved.Email,
+		"label":    firstSaved.Label,
+		"plan":     firstSaved.Plan,
+		"accounts": views,
+		"live":     liveMap,
+	})
 }
 
 func (s *Service) fetchGeminiOfficialQuota(ctx context.Context, client *http.Client, rec officialAccountRecord, now time.Time) (*OfficialQuotaSnapshot, string) {
@@ -2196,7 +2579,7 @@ func (s *Service) HandleOfficialAccountsQuota(w http.ResponseWriter, r *http.Req
 			rFresh := s.refreshActiveOfficialRecordFromDisk(r0)
 			ctx, cancel := context.WithTimeout(r.Context(), officialQuotaHTTPTimeout)
 			defer cancel()
-			q, tier := s.fetchOfficialQuotaForRecord(ctx, rFresh)
+			q, tier := s.fetchOfficialQuotaForRecord(ctx, &rFresh)
 			results[idx] = quotaResult{
 				id:    r0.ID,
 				rec:   rFresh,

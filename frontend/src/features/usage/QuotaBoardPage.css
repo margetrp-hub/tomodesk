@@ -32,6 +32,8 @@
   border-radius: 9px;
   background: var(--ui-soft);
   border: 1px solid var(--ui-border);
+  flex-wrap: wrap;
+  max-width: 100%;
 }
 
 .qt-filter-tab {
@@ -114,20 +116,10 @@
 
 .qt-card-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
   gap: 12px;
-}
-
-@media (min-width: 1500px) {
-  .qt-card-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 860px) {
-  .qt-card-grid {
-    grid-template-columns: 1fr;
-  }
+  width: 100%;
+  min-width: 0;
 }
 
 .qt-card {
@@ -233,7 +225,7 @@
 
 .qt-bucket-row {
   display: grid;
-  grid-template-columns: 76px minmax(0, 1fr) 44px auto;
+  grid-template-columns: 84px minmax(0, 1fr) 42px auto;
   align-items: center;
   gap: 10px;
   font-size: 12.5px;
