@@ -358,18 +358,6 @@
   box-shadow: none;
 }
 
-.ohlao-pet-dock.is-overlay-mode .ohlao-pet-hover-pill {
-  left: auto;
-  right: 0;
-  bottom: -10px;
-  transform: none;
-  background: var(--ui-surface);
-  backdrop-filter: none;
-  box-shadow: none;
-  border-width: 1.5px;
-  opacity: 1;
-}
-
 .ohlao-pet-dock.is-overlay-mode .ohlao-pet-collapsed-pill,
 .ohlao-pet-dock.is-overlay-mode .ohlao-pet-picker {
   background: var(--ui-surface);
@@ -380,7 +368,7 @@
   transform: none;
 }
 
-/* Bottom floating dock pill: ✦ AI 天团 | 💬 | — (zero layout shift on hover) */
+/* Bottom floating dock pill: ✦ AI 天团 | 💬 | — (auto-hides when not hovered; zero layout shift) */
 .ohlao-pet-hover-pill {
   position: absolute;
   left: 50%;
@@ -396,19 +384,20 @@
   backdrop-filter: blur(12px);
   box-shadow: var(--ui-shadow-sm);
   transform: translateX(-50%);
-  opacity: 0.96;
-  transition: opacity 140ms ease, border-color 140ms ease;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms ease, border-color 140ms ease;
 }
 
 .ohlao-pet-stage:hover .ohlao-pet-hover-pill,
+.ohlao-pet-stage:has(:focus-visible) .ohlao-pet-hover-pill,
 .ohlao-pet-dock.is-picker-open .ohlao-pet-hover-pill {
   opacity: 1;
+  pointer-events: auto;
   border-color: color-mix(in srgb, var(--pet-accent, var(--ui-accent)) 42%, var(--ui-border));
 }
 
-.ohlao-pet-dock.is-overlay-mode .ohlao-pet-hover-pill,
-.ohlao-pet-dock.is-overlay-mode .ohlao-pet-stage:hover .ohlao-pet-hover-pill,
-.ohlao-pet-dock.is-overlay-mode.is-picker-open .ohlao-pet-hover-pill {
+.ohlao-pet-dock.is-overlay-mode .ohlao-pet-hover-pill {
   left: auto;
   right: 0;
   bottom: -10px;
@@ -417,7 +406,15 @@
   backdrop-filter: none;
   box-shadow: none;
   border-width: 1.5px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ohlao-pet-dock.is-overlay-mode .ohlao-pet-stage:hover .ohlao-pet-hover-pill,
+.ohlao-pet-dock.is-overlay-mode .ohlao-pet-stage:has(:focus-visible) .ohlao-pet-hover-pill,
+.ohlao-pet-dock.is-overlay-mode.is-picker-open .ohlao-pet-hover-pill {
   opacity: 1;
+  pointer-events: auto;
 }
 
 .ohlao-pet-pill-btn,
