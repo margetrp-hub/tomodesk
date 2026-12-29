@@ -50,6 +50,7 @@ export interface McpServerItem {
   envHints?: string[];
   clients?: Record<string, boolean>;
   enabledClients?: string[];
+  lastEnabledClients?: string[];
   anyEnabled?: boolean;
   estTokens?: number;
   desc?: string;

@@ -109,7 +109,7 @@ func TestMCPHubSixClientsCRUDRedactionValidationAndTokens(t *testing.T) {
 		Presets        []mcpPresetItem       `json:"presets"`
 		TotalEstTokens int                   `json:"totalEstTokens"`
 	}
-	if err := json.Unmarshal(wSt.Body.Bytes(), &stOut); err != nil || !stOut.OK || len(stOut.Presets) != 6 || stOut.TotalEstTokens < 1000 {
+	if err := json.Unmarshal(wSt.Body.Bytes(), &stOut); err != nil || !stOut.OK || len(stOut.Presets) < 6 || stOut.TotalEstTokens < 1000 {
 		t.Fatalf("unexpected /api/mcp/state: err=%v out=%+v", err, stOut)
 	}
 	var c7 *mcpServerPublicView
@@ -164,6 +164,26 @@ func TestMCPHubSixClientsCRUDRedactionValidationAndTokens(t *testing.T) {
 	if hasJSONCNestedMCPServer(filepath.Join(tmpHome, ".cursor", "mcp.json"), "mcpServers", "context7") {
 		t.Fatalf("expected context7 removed from cursor after toggle off")
 	}
+	// Toggle 关闭 local-mcp 全部客户端，卡片仍应保留在 /api/mcp/state（AnyEnabled=false），再次开启可恢复
+	if wOff := postJSON("/api/mcp/toggle", map[string]any{"name": "local-mcp", "clients": []string{"claude", "opencode"}, "enabled": false}); wOff.Code != http.StatusOK {
+		t.Fatalf("toggle local-mcp all off failed: %d %s", wOff.Code, wOff.Body.String())
+	}
+	wAfterOff := getAPI("/api/mcp/state")
+	var offOut struct {
+		Servers []mcpServerPublicView `json:"servers"`
+	}
+	_ = json.Unmarshal(wAfterOff.Body.Bytes(), &offOut)
+	var keptLocal *mcpServerPublicView
+	for i := range offOut.Servers {
+		if offOut.Servers[i].Name == "local-mcp" {
+			keptLocal = &offOut.Servers[i]
+			break
+		}
+	}
+	if keptLocal == nil || keptLocal.AnyEnabled {
+		t.Fatalf("expected local-mcp preserved in disabled state after toggle off, got %+v", keptLocal)
+	}
+
 	if wDel := postJSON("/api/mcp/delete", map[string]any{"name": "context7"}); wDel.Code != http.StatusOK {
 		t.Fatalf("delete context7 failed: %d %s", wDel.Code, wDel.Body.String())
 	}

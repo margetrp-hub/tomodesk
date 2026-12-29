@@ -847,7 +847,7 @@ export function MemoryPage({ embeddedSection }: { embeddedSection?: 'rules' | 'r
     return inspectDraft;
   }, [inspectViewMode, inspectData?.userContent, inspectData?.syncedBlock, inspectDraft]);
 
-  const isFullHeightView = !embeddedSection && activeSection === 'graph';
+  const isFullHeightView = !embeddedSection && (activeSection === 'graph' || activeSection === 'vault');
   const showGuardView = !embeddedSection && activeSection === 'guard';
   const showRulesView = embeddedSection === 'rules' || (activeSection === 'rules' && rulesSubTab !== 'rehydrate');
   const showRehydrateEngineView =

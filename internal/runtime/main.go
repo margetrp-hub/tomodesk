@@ -248,6 +248,7 @@ func buildMux() *http.ServeMux {
 	mux.HandleFunc("/api/memory/vault/distill", apiMemoryVaultDistill)
 	mux.HandleFunc("/api/memory/vault/sync-pinned", apiMemoryVaultSyncPinned)
 	mux.HandleFunc("/api/memory/vault/open", apiMemoryVaultOpen)
+	mux.HandleFunc("/api/memory/vault/translate", apiMemoryVaultTranslate)
 	mux.HandleFunc("/api/knowledge/graph", apiKnowledgeGraph)
 	mux.HandleFunc("/api/knowledge/node", apiKnowledgeNodeDetail)
 	mux.HandleFunc("/api/knowledge/vaults", apiKnowledgeVaults)

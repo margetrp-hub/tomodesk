@@ -3,6 +3,7 @@ package runtime
 import (
 	"net/http"
 	"os"
+	"strings"
 	"sync"
 
 	"github.com/margetrp-hub/tomodesk/internal/features/memory"
@@ -39,8 +40,62 @@ func ensureMemoryConfigured() {
 			ExeResolver: func() (string, error) {
 				return statuslineExeResolver()
 			},
+			ResolveTranslateCredentials: resolveMemoryTranslateCredentials,
 		})
 	})
+}
+
+func resolveMemoryTranslateCredentials() []memory.TranslateCredential {
+	setMu.Lock()
+	curID := strings.TrimSpace(cfg.CurrentID)
+	keysCopy := append([]keyEntry(nil), cfg.Keys...)
+	setMu.Unlock()
+
+	seen := map[string]bool{}
+	out := make([]memory.TranslateCredential, 0, len(keysCopy))
+	addEntry := func(k keyEntry) {
+		apiKey := strings.TrimSpace(k.Key)
+		if apiKey == "" {
+			return
+		}
+		ep := strings.TrimSpace(endpointForKeyEntry(k))
+		if ep == "" {
+			return
+		}
+		dedupKey := ep + "|" + apiKey
+		if seen[dedupKey] {
+			return
+		}
+		seen[dedupKey] = true
+		proto := strings.TrimSpace(k.Protocol)
+		if proto == "" && strings.EqualFold(strings.TrimSpace(k.GroupPlatform), "anthropic") {
+			proto = "anthropic"
+		}
+		out = append(out, memory.TranslateCredential{
+			BaseURL:  ep,
+			APIKey:   apiKey,
+			Protocol: proto,
+			Model:    strings.TrimSpace(k.Model),
+		})
+	}
+
+	if curID != "" {
+		for _, k := range keysCopy {
+			if k.ID == curID {
+				addEntry(k)
+				break
+			}
+		}
+	}
+	for _, k := range keysCopy {
+		if strings.TrimSpace(k.Model) != "" {
+			addEntry(k)
+		}
+	}
+	for _, k := range keysCopy {
+		addEntry(k)
+	}
+	return out
 }
 
 func collectMemoryRuleTargets() []memoryRuleTargetInfo {
@@ -168,4 +223,8 @@ func apiMemoryVaultSyncPinned(w http.ResponseWriter, r *http.Request) {
 func apiMemoryVaultOpen(w http.ResponseWriter, r *http.Request) {
 	ensureMemoryConfigured()
 	memory.HandleMemoryVaultOpen(w, r)
+}
+func apiMemoryVaultTranslate(w http.ResponseWriter, r *http.Request) {
+	ensureMemoryConfigured()
+	memory.HandleMemoryVaultTranslate(w, r)
 }

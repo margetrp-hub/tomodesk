@@ -14,12 +14,21 @@ type (
 	HealthClientSummary = memoryHealthClientSummary
 )
 
+// TranslateCredential describes an API key credential usable for memory note translation.
+type TranslateCredential struct {
+	BaseURL  string
+	APIKey   string
+	Protocol string // "anthropic" | "responses" | "openai" | ""
+	Model    string
+}
+
 // Deps injects minimal callbacks from peer features into the memory & statusline domain.
 type Deps struct {
-	DetectPlatformInstalled    func(id string) bool
-	ConfiguredExtraSessionDirs func() []string
-	BillingFetcher             func(ep, key string) billing.Summary
-	ExeResolver                func() (string, error)
+	DetectPlatformInstalled     func(id string) bool
+	ConfiguredExtraSessionDirs  func() []string
+	BillingFetcher              func(ep, key string) billing.Summary
+	ExeResolver                 func() (string, error)
+	ResolveTranslateCredentials func() []TranslateCredential
 }
 
 var (

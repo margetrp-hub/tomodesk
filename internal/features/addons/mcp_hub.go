@@ -49,16 +49,17 @@ type MCPServerSpec struct {
 }
 
 type MCPServerPublicView struct {
-	Name       string            `json:"name"`
-	Transport  string            `json:"transport"`
-	Command    string            `json:"command,omitempty"`
-	Args       []string          `json:"args,omitempty"`
-	URL        string            `json:"url,omitempty"`
-	EnvMasked  map[string]string `json:"envMasked,omitempty"`
-	EnvKeys    []string          `json:"envKeys,omitempty"`
-	EstTokens  int               `json:"estTokens"`
-	Clients    map[string]bool   `json:"clients"` // clientID -> enabled
-	AnyEnabled bool              `json:"anyEnabled"`
+	Name               string            `json:"name"`
+	Transport          string            `json:"transport"`
+	Command            string            `json:"command,omitempty"`
+	Args               []string          `json:"args,omitempty"`
+	URL                string            `json:"url,omitempty"`
+	EnvMasked          map[string]string `json:"envMasked,omitempty"`
+	EnvKeys            []string          `json:"envKeys,omitempty"`
+	EstTokens          int               `json:"estTokens"`
+	Clients            map[string]bool   `json:"clients"` // clientID -> enabled
+	LastEnabledClients []string          `json:"lastEnabledClients,omitempty"`
+	AnyEnabled         bool              `json:"anyEnabled"`
 }
 
 type MCPPresetItem struct {
@@ -335,7 +336,8 @@ func MCPClientInstalled(clientID string) bool {
 	case "codex":
 		return fsutil.Exists(clientpaths.CodexHomeDir())
 	case "antigravity":
-		return fsutil.Exists(filepath.Join(clientpaths.HomeDir(), ".gemini", "antigravity")) || host.ResolveAGDir() != ""
+		return fsutil.Exists(filepath.Join(clientpaths.HomeDir(), ".gemini", "antigravity")) ||
+			(host != nil && host.ResolveAGDir != nil && host.ResolveAGDir() != "")
 	case "gemini":
 		return fsutil.Exists(clientpaths.GeminiDir())
 	case "cursor":
@@ -808,8 +810,12 @@ func RemoveClientMCPServer(clientID, name string) bool {
 
 func collectMCPHubState() ([]MCPServerPublicView, []MCPClientMeta, int) {
 	clients := CollectMCPClientsMeta()
+	reg := loadMCPRegistry()
+	regDirty := false
+
 	byName := map[string]*MCPServerPublicView{}
 	rawEnvByName := map[string]map[string]string{}
+	liveActiveByName := map[string][]string{}
 
 	for _, cid := range MCPClientOrder {
 		servers := ReadClientMCPServers(cid)
@@ -830,6 +836,7 @@ func collectMCPHubState() ([]MCPServerPublicView, []MCPClientMeta, int) {
 			view.Clients[cid] = spec.Enabled
 			if spec.Enabled {
 				view.AnyEnabled = true
+				liveActiveByName[name] = append(liveActiveByName[name], cid)
 			}
 			if len(spec.Env) > 0 {
 				if rawEnvByName[name] == nil {
@@ -842,6 +849,67 @@ func collectMCPHubState() ([]MCPServerPublicView, []MCPClientMeta, int) {
 				}
 			}
 		}
+	}
+
+	// Sync every live discovered MCP into local managed registry so turning off all clients
+	// never loses the server definition or its previously enabled client list.
+	now := time.Now().Unix()
+	for name, view := range byName {
+		prev, existed := reg[name]
+		mergedEnv := mergeMCPEnv(prev.Spec.Env, rawEnvByName[name])
+		if len(mergedEnv) > 0 {
+			rawEnvByName[name] = mergedEnv
+		}
+		lastClients := normalizeMCPClientList(liveActiveByName[name])
+		if len(lastClients) == 0 {
+			lastClients = prev.LastEnabledClients
+		}
+		nextRec := mcpRegistryRecord{
+			Spec: MCPServerSpec{
+				Name:      name,
+				Transport: view.Transport,
+				Command:   view.Command,
+				Args:      append([]string(nil), view.Args...),
+				URL:       view.URL,
+				Env:       mergedEnv,
+				Enabled:   true,
+			},
+			LastEnabledClients: lastClients,
+			UpdatedAt:          now,
+		}
+		if !existed || !mcpRegistryRecordEqual(prev, nextRec) {
+			reg[name] = nextRec
+			regDirty = true
+		}
+		if len(nextRec.LastEnabledClients) > 0 {
+			view.LastEnabledClients = append([]string(nil), nextRec.LastEnabledClients...)
+		}
+	}
+
+	// Include disabled servers stored in the local registry (0 active clients).
+	for name, rec := range reg {
+		if _, present := byName[name]; present {
+			continue
+		}
+		view := &MCPServerPublicView{
+			Name:               name,
+			Transport:          rec.Spec.Transport,
+			Command:            rec.Spec.Command,
+			Args:               append([]string(nil), rec.Spec.Args...),
+			URL:                rec.Spec.URL,
+			EstTokens:          estimateMCPTokens(name, rec.Spec.Transport),
+			Clients:            map[string]bool{},
+			LastEnabledClients: append([]string(nil), rec.LastEnabledClients...),
+			AnyEnabled:         false,
+		}
+		byName[name] = view
+		if len(rec.Spec.Env) > 0 {
+			rawEnvByName[name] = cloneStringMap(rec.Spec.Env)
+		}
+	}
+
+	if regDirty {
+		_ = saveMCPRegistry(reg)
 	}
 
 	list := make([]MCPServerPublicView, 0, len(byName))
@@ -946,8 +1014,14 @@ func HandleMCPUpsert(w http.ResponseWriter, r *http.Request) {
 	MCPHubMu.Lock()
 	defer MCPHubMu.Unlock()
 
-	// 收集已有 env，编辑时留空敏感键保留原值
+	// 收集已有 env（包含本地停用快照），编辑时留空敏感键保留原值
+	reg := loadMCPRegistry()
 	existingEnv := map[string]string{}
+	if prevRec, ok := reg[name]; ok {
+		for k, v := range prevRec.Spec.Env {
+			existingEnv[k] = v
+		}
+	}
 	for _, cid := range MCPClientOrder {
 		if prev, ok := ReadClientMCPServers(cid)[name]; ok {
 			for k, v := range prev.Env {
@@ -1008,8 +1082,17 @@ func HandleMCPUpsert(w http.ResponseWriter, r *http.Request) {
 		synced = append(synced, cid)
 	}
 
+	reg[name] = mcpRegistryRecord{
+		Spec:               spec,
+		LastEnabledClients: normalizeMCPClientList(synced),
+		UpdatedAt:          time.Now().Unix(),
+	}
+	_ = saveMCPRegistry(reg)
+
 	servers, clients, totalEst := collectMCPHubState()
-	host.EmitLog("已同步 MCP "+name+" 至 "+strings.Join(synced, "、"), "ok")
+	if host != nil && host.EmitLog != nil {
+		host.EmitLog("已同步 MCP "+name+" 至 "+strings.Join(synced, "、"), "ok")
+	}
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"ok":             true,
 		"name":           name,
@@ -1024,9 +1107,10 @@ func HandleMCPUpsert(w http.ResponseWriter, r *http.Request) {
 func HandleMCPToggle(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("content-type", "application/json; charset=utf-8")
 	var req struct {
-		Name    string `json:"name"`
-		Client  string `json:"client"`
-		Enabled bool   `json:"enabled"`
+		Name    string   `json:"name"`
+		Client  string   `json:"client"`
+		Clients []string `json:"clients"`
+		Enabled bool     `json:"enabled"`
 	}
 	if r.Body == nil || json.NewDecoder(io.LimitReader(r.Body, 16*1024)).Decode(&req) != nil {
 		w.WriteHeader(http.StatusBadRequest)
@@ -1043,14 +1127,38 @@ func HandleMCPToggle(w http.ResponseWriter, r *http.Request) {
 	MCPHubMu.Lock()
 	defer MCPHubMu.Unlock()
 
-	// 查找该 MCP 的基准定义（用于给尚未写入该 MCP 的客户端开启时复制定义）
+	reg := loadMCPRegistry()
+
+	// 查找该 MCP 的基准定义（live 配置 > 本地托管快照 > 预置模板）
 	var templateSpec MCPServerSpec
 	hasTemplate := false
+	mergedEnv := map[string]string{}
+	activeBefore := make([]string, 0, len(MCPClientOrder))
+	presentBefore := make([]string, 0, len(MCPClientOrder))
+	if rec, ok := reg[name]; ok {
+		for k, v := range rec.Spec.Env {
+			mergedEnv[k] = v
+		}
+	}
 	for _, cid := range MCPClientOrder {
 		if s, ok := ReadClientMCPServers(cid)[name]; ok {
-			templateSpec = s
+			presentBefore = append(presentBefore, cid)
+			if s.Enabled {
+				activeBefore = append(activeBefore, cid)
+			}
+			if !hasTemplate {
+				templateSpec = s
+				hasTemplate = true
+			}
+			for k, v := range s.Env {
+				mergedEnv[k] = v
+			}
+		}
+	}
+	if !hasTemplate {
+		if rec, ok := reg[name]; ok {
+			templateSpec = rec.Spec
 			hasTemplate = true
-			break
 		}
 	}
 	if !hasTemplate {
@@ -1073,36 +1181,102 @@ func HandleMCPToggle(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "未找到对应的 MCP 服务器"})
 		return
 	}
+	if len(mergedEnv) > 0 {
+		templateSpec.Env = mergedEnv
+	}
 
-	cid := strings.ToLower(strings.TrimSpace(req.Client))
-	if cid != "" {
+	// 确定目标客户端列表（支持单端 client、批量 clients，或总开关留空）
+	var targets []string
+	if len(req.Clients) > 0 {
+		for _, rawC := range req.Clients {
+			c := strings.ToLower(strings.TrimSpace(rawC))
+			if !IsValidMCPClientID(c) {
+				w.WriteHeader(http.StatusBadRequest)
+				_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "不支持的客户端: " + c})
+				return
+			}
+			targets = append(targets, c)
+		}
+		targets = normalizeMCPClientList(targets)
+	} else if cid := strings.ToLower(strings.TrimSpace(req.Client)); cid != "" {
 		if !IsValidMCPClientID(cid) {
 			w.WriteHeader(http.StatusBadRequest)
 			_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "不支持的客户端: " + cid})
 			return
 		}
-		if req.Enabled {
+		targets = []string{cid}
+	} else if req.Enabled {
+		if rec, ok := reg[name]; ok && len(rec.LastEnabledClients) > 0 {
+			targets = append([]string(nil), rec.LastEnabledClients...)
+		} else {
+			for _, c := range MCPClientOrder {
+				if MCPClientInstalled(c) {
+					targets = append(targets, c)
+				}
+			}
+			if len(targets) == 0 {
+				targets = append([]string(nil), MCPClientOrder...)
+			}
+		}
+	} else {
+		if len(presentBefore) > 0 {
+			targets = presentBefore
+		} else {
+			targets = activeBefore
+		}
+	}
+
+	// 在停用前将完整定义持久化到本地注册表，防止关闭后卡片消失且配置丢失
+	remembered := reg[name].LastEnabledClients
+	if len(activeBefore) > 0 {
+		remembered = normalizeMCPClientList(activeBefore)
+	}
+	reg[name] = mcpRegistryRecord{
+		Spec:               templateSpec,
+		LastEnabledClients: remembered,
+		UpdatedAt:          time.Now().Unix(),
+	}
+	_ = saveMCPRegistry(reg)
+
+	if req.Enabled {
+		for _, c := range targets {
 			cur := templateSpec
-			if existing, ok := ReadClientMCPServers(cid)[name]; ok {
+			if existing, ok := ReadClientMCPServers(c)[name]; ok {
 				cur = existing
+				if len(templateSpec.Env) > 0 && len(cur.Env) == 0 {
+					cur.Env = cloneStringMap(templateSpec.Env)
+				}
 			}
 			cur.Enabled = true
-			if err := WriteClientMCPServer(cid, cur); err != nil {
+			if err := WriteClientMCPServer(c, cur); err != nil {
 				w.WriteHeader(http.StatusInternalServerError)
 				_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": err.Error()})
 				return
 			}
-		} else {
-			RemoveClientMCPServer(cid, name)
 		}
 	} else {
-		for _, c := range MCPClientOrder {
-			if existing, ok := ReadClientMCPServers(c)[name]; ok {
-				existing.Enabled = req.Enabled
-				_ = WriteClientMCPServer(c, existing)
-			}
+		for _, c := range targets {
+			RemoveClientMCPServer(c, name)
 		}
 	}
+
+	// 刷新 LastEnabledClients：仍有开启端则记录当前开启端；若已全部停用，则保留关闭前的开启端列表以便一键恢复
+	activeAfter := make([]string, 0, len(MCPClientOrder))
+	for _, c := range MCPClientOrder {
+		if s, ok := ReadClientMCPServers(c)[name]; ok && s.Enabled {
+			activeAfter = append(activeAfter, c)
+		}
+	}
+	finalRemembered := remembered
+	if len(activeAfter) > 0 {
+		finalRemembered = normalizeMCPClientList(activeAfter)
+	}
+	reg[name] = mcpRegistryRecord{
+		Spec:               templateSpec,
+		LastEnabledClients: finalRemembered,
+		UpdatedAt:          time.Now().Unix(),
+	}
+	_ = saveMCPRegistry(reg)
 
 	servers, clients, totalEst := collectMCPHubState()
 	_ = json.NewEncoder(w).Encode(map[string]any{
@@ -1151,6 +1325,26 @@ func HandleMCPDelete(w http.ResponseWriter, r *http.Request) {
 		if RemoveClientMCPServer(cid, name) {
 			removedFrom = append(removedFrom, cid)
 		}
+	}
+
+	// 仅显式删除时从本地托管注册表彻底移除（若只是按端移除且仍有其他端开启，则更新快照）
+	reg := loadMCPRegistry()
+	if _, inReg := reg[name]; inReg {
+		remainingActive := make([]string, 0, len(MCPClientOrder))
+		for _, c := range MCPClientOrder {
+			if s, ok := ReadClientMCPServers(c)[name]; ok && s.Enabled {
+				remainingActive = append(remainingActive, c)
+			}
+		}
+		if len(req.Clients) == 0 || len(remainingActive) == 0 {
+			delete(reg, name)
+		} else {
+			rec := reg[name]
+			rec.LastEnabledClients = normalizeMCPClientList(remainingActive)
+			rec.UpdatedAt = time.Now().Unix()
+			reg[name] = rec
+		}
+		_ = saveMCPRegistry(reg)
 	}
 
 	servers, clients, totalEst := collectMCPHubState()

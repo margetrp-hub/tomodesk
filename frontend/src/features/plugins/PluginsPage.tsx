@@ -634,12 +634,16 @@ export function PluginsPage() {
     });
 
     try {
-      await apiPost('/api/mcp/toggle', {
+      const res = await apiPost<McpStateResponse>('/api/mcp/toggle', {
         name: srv.name,
         client: clientId,
         enabled: nextEnabled,
       });
-      void loadMcpState(true);
+      if (res && Array.isArray(res.servers)) {
+        setMcpData(res);
+      } else {
+        void loadMcpState(true);
+      }
     } catch (err) {
       setMcpData(prevSnapshot);
       pushToast({
@@ -651,11 +655,17 @@ export function PluginsPage() {
 
   // One-click enable-all / disable-all across installed clients for an MCP server
   const handleToggleAllClients = async (srv: McpServerItem) => {
-    const anyOn = mcpClients.some((c) => serverHasClient(srv, c.id));
+    const activeIds = mcpClients.filter((c) => serverHasClient(srv, c.id)).map((c) => c.id);
+    const anyOn = activeIds.length > 0;
     const nextEnabled = !anyOn;
+    const rememberedIds = (srv.lastEnabledClients ?? []).filter((id) =>
+      mcpClients.some((c) => c.id === id),
+    );
     const idsToToggle = anyOn
-      ? mcpClients.filter((c) => serverHasClient(srv, c.id)).map((c) => c.id)
-      : targetClientIds;
+      ? activeIds
+      : rememberedIds.length > 0
+        ? rememberedIds
+        : targetClientIds;
     if (idsToToggle.length === 0) return;
 
     const prevSnapshot = mcpData;
@@ -669,28 +679,34 @@ export function PluginsPage() {
         const nextEnabledList = Object.entries(nextClients)
           .filter(([, v]) => v)
           .map(([k]) => k);
-        return { ...item, clients: nextClients, enabledClients: nextEnabledList };
+        return {
+          ...item,
+          clients: nextClients,
+          enabledClients: nextEnabledList,
+          lastEnabledClients: anyOn ? activeIds : item.lastEnabledClients,
+          anyEnabled: nextEnabledList.length > 0,
+        };
       });
       return { ...cur, servers: nextServers };
     });
 
     try {
-      await Promise.all(
-        idsToToggle.map((cid) =>
-          apiPost('/api/mcp/toggle', {
-            name: srv.name,
-            client: cid,
-            enabled: nextEnabled,
-          }),
-        ),
-      );
-      void loadMcpState(true);
+      const res = await apiPost<McpStateResponse>('/api/mcp/toggle', {
+        name: srv.name,
+        clients: idsToToggle,
+        enabled: nextEnabled,
+      });
+      if (res && Array.isArray(res.servers)) {
+        setMcpData(res);
+      } else {
+        void loadMcpState(true);
+      }
       pushToast({
         text: nextEnabled
-          ? `已为 ${idsToToggle.length} 个客户端启用「${srv.name}」`
-          : `已停用全部客户端中的「${srv.name}」`,
+          ? `已为 ${idsToToggle.length} 个客户端恢复启用「${srv.name}」`
+          : `已停用「${srv.name}」（配置已保留，可随时重新开启）`,
         tone: 'ok',
-        durationMs: 2200,
+        durationMs: 2400,
       });
     } catch (err) {
       setMcpData(prevSnapshot);

@@ -1,13 +1,17 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookMarked,
+  Check,
   Download,
   FolderOpen,
+  Languages,
   Link2,
+  Loader2,
   Pin,
   PinOff,
   Plus,
   RefreshCw,
+  RotateCcw,
   Save,
   Search,
   Send,
@@ -39,6 +43,22 @@ interface VaultListResponse {
   count?: number;
   pinnedCount?: number;
   totalTokens?: number;
+}
+
+interface TranslatedVaultNote {
+  title: string;
+  content: string;
+  targetLang: 'zh-CN' | 'en';
+  model: string;
+}
+
+interface VaultTranslateResponse {
+  ok?: boolean;
+  title?: string;
+  content?: string;
+  targetLang?: string;
+  model?: string;
+  error?: string;
 }
 
 const CATEGORIES = [
@@ -120,6 +140,21 @@ function firstSnippet(content: string): string {
   return '';
 }
 
+function detectTranslateTarget(title: string, content: string): 'zh-CN' | 'en' {
+  const sample = `${title}\n${content}`;
+  let cjk = 0;
+  let latin = 0;
+  for (const ch of sample) {
+    const code = ch.codePointAt(0) ?? 0;
+    if (code >= 0x4e00 && code <= 0x9fff) cjk++;
+    else if ((code >= 0x41 && code <= 0x5a) || (code >= 0x61 && code <= 0x7a)) latin++;
+  }
+  if (cjk >= 16 && cjk / Math.max(1, cjk + latin) >= 0.35) {
+    return 'en';
+  }
+  return 'zh-CN';
+}
+
 export function MemoryVaultPanel() {
   const { pushToast, appendLog } = useApp();
 
@@ -142,6 +177,9 @@ export function MemoryVaultPanel() {
   const [saving, setSaving] = useState(false);
   const [distilling, setDistilling] = useState(false);
   const [syncingPinned, setSyncingPinned] = useState(false);
+  const [translating, setTranslating] = useState(false);
+  const [showingTranslation, setShowingTranslation] = useState(false);
+  const [translationCache, setTranslationCache] = useState<Record<string, TranslatedVaultNote>>({});
 
   const titleInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -154,6 +192,7 @@ export function MemoryVaultPanel() {
     setDraftTagsText((it.tags ?? []).join(', '));
     setDraftPinned(Boolean(it.pinned));
     setDraftContent(it.content ?? '');
+    setShowingTranslation(false);
   }, []);
 
   const loadVault = useCallback(
@@ -208,7 +247,21 @@ export function MemoryVaultPanel() {
     [isCreating, items, selectedId],
   );
 
-  const liveStats = useMemo(() => estimateTokens(draftContent), [draftContent]);
+  const targetLang = useMemo(
+    () => detectTranslateTarget(draftTitle, draftContent),
+    [draftContent, draftTitle],
+  );
+  const translationCacheKey = useMemo(
+    () =>
+      `${isCreating ? '__new__' : selectedId}:${targetLang}:${draftTitle.length}:${draftContent.length}:${draftContent.slice(0, 48)}`,
+    [draftContent, draftTitle.length, isCreating, selectedId, targetLang],
+  );
+  const activeTranslation = translationCache[translationCacheKey] ?? null;
+
+  const liveStats = useMemo(
+    () => estimateTokens(showingTranslation && activeTranslation ? activeTranslation.content : draftContent),
+    [activeTranslation, draftContent, showingTranslation],
+  );
 
   const startNewNote = useCallback(() => {
     setIsCreating(true);
@@ -219,8 +272,73 @@ export function MemoryVaultPanel() {
     setDraftTagsText('');
     setDraftPinned(true);
     setDraftContent('');
+    setShowingTranslation(false);
     setTimeout(() => titleInputRef.current?.focus(), 20);
   }, [catFilter]);
+
+  const handleTranslate = useCallback(
+    async (force = false) => {
+      if (!force && showingTranslation) {
+        setShowingTranslation(false);
+        return;
+      }
+      if (!force && activeTranslation) {
+        setShowingTranslation(true);
+        return;
+      }
+      if (!draftTitle.trim() && !draftContent.trim()) {
+        pushToast({ text: '当前记忆为空，无需翻译', tone: 'warn' });
+        return;
+      }
+      setTranslating(true);
+      try {
+        const res = await apiPost<VaultTranslateResponse>('/api/memory/vault/translate', {
+          title: draftTitle,
+          content: draftContent,
+          targetLang,
+        });
+        if (!res?.ok) {
+          throw new Error(res?.error || '翻译失败');
+        }
+        const entry: TranslatedVaultNote = {
+          title: res.title ?? draftTitle,
+          content: res.content ?? '',
+          targetLang: res.targetLang === 'en' ? 'en' : 'zh-CN',
+          model: res.model ?? '',
+        };
+        setTranslationCache((prev) => ({ ...prev, [translationCacheKey]: entry }));
+        setShowingTranslation(true);
+      } catch (e) {
+        pushToast({
+          text: e instanceof Error ? e.message : String(e),
+          tone: 'err',
+          durationMs: 4200,
+        });
+      } finally {
+        setTranslating(false);
+      }
+    },
+    [activeTranslation, draftContent, draftTitle, pushToast, showingTranslation, targetLang, translationCacheKey],
+  );
+
+  const handleApplyTranslation = useCallback(() => {
+    if (!activeTranslation) return;
+    const prevTitle = draftTitle;
+    const prevContent = draftContent;
+    setDraftTitle(activeTranslation.title);
+    setDraftContent(activeTranslation.content);
+    setShowingTranslation(false);
+    pushToast({
+      text: '已将译文填入编辑器，点击「保存记忆」即可落盘',
+      tone: 'ok',
+      durationMs: 5000,
+      undoLabel: '撤回原文',
+      onUndo: () => {
+        setDraftTitle(prevTitle);
+        setDraftContent(prevContent);
+      },
+    });
+  }, [activeTranslation, draftContent, draftTitle, pushToast]);
 
   const handleSave = useCallback(async () => {
     const title = draftTitle.trim();
@@ -593,9 +711,37 @@ export function MemoryVaultPanel() {
                       type="text"
                       className="mem-inline-input mem-vault-title-inp"
                       placeholder="记忆标题（如：本机开发约定与踩坑记录）"
-                      value={draftTitle}
-                      onChange={(e) => setDraftTitle(e.target.value)}
+                      readOnly={showingTranslation && Boolean(activeTranslation)}
+                      value={showingTranslation && activeTranslation ? activeTranslation.title : draftTitle}
+                      onChange={(e) => {
+                        if (showingTranslation) return;
+                        setDraftTitle(e.target.value);
+                      }}
                     />
+                    <button
+                      type="button"
+                      className={`mem-client-chip mem-vault-translate-btn${showingTranslation ? ' on' : ''}`}
+                      disabled={translating || (!draftTitle.trim() && !draftContent.trim())}
+                      onClick={() => void handleTranslate(false)}
+                      title={
+                        showingTranslation
+                          ? '切回原文继续编辑'
+                          : targetLang === 'zh-CN'
+                            ? '使用已配置的 API KEY 一键译为中文'
+                            : '使用已配置的 API KEY 一键译为英文'
+                      }
+                    >
+                      {translating ? <Loader2 size={12} className="mem-spin" /> : <Languages size={12} />}
+                      <span>
+                        {translating
+                          ? '翻译中…'
+                          : showingTranslation
+                            ? '查看原文'
+                            : targetLang === 'zh-CN'
+                              ? '译为中文'
+                              : '译为英文'}
+                      </span>
+                    </button>
                     <select
                       className="mem-inline-input mem-vault-select"
                       aria-label="记忆分类"
@@ -657,21 +803,61 @@ export function MemoryVaultPanel() {
                   )}
                 </div>
 
-                <textarea
-                  className="mem-textarea mem-vault-textarea"
-                  aria-label="持久记忆正文"
-                  placeholder={
-                    '支持标准 Markdown、[[双向链接]] 与 #标签\n\n示例：\n- 本机为 Windows PowerShell 5.1，不使用 && 串联命令\n- 优先复用现有组件与 token，不做无关重构\n- 关联文档：[[项目架构约定]]'
-                  }
-                  value={draftContent}
-                  onChange={(e) => setDraftContent(e.target.value)}
-                  onKeyDown={(e) => {
-                    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
-                      e.preventDefault();
-                      void handleSave();
+                {showingTranslation && activeTranslation && (
+                  <div className="mem-vault-trans-bar">
+                    <div className="mem-vault-trans-meta">
+                      <UiBadge variant="quiet" tone="accent">
+                        {activeTranslation.targetLang === 'en' ? '英文译文' : '中文译文'}
+                      </UiBadge>
+                      {activeTranslation.model && (
+                        <span className="mem-token-stat">{activeTranslation.model}</span>
+                      )}
+                    </div>
+                    <div className="mem-vault-trans-acts">
+                      <UiButton variant="outline" size="sm" onClick={handleApplyTranslation}>
+                        <Check size={12} />
+                        <span>采用译文</span>
+                      </UiButton>
+                      <UiButton
+                        variant="ghost"
+                        size="sm"
+                        loading={translating}
+                        onClick={() => void handleTranslate(true)}
+                      >
+                        {!translating && <RotateCcw size={12} />}
+                        <span>重译</span>
+                      </UiButton>
+                      <UiButton variant="ghost" size="sm" onClick={() => setShowingTranslation(false)}>
+                        <span>返回原文</span>
+                      </UiButton>
+                    </div>
+                  </div>
+                )}
+
+                {showingTranslation && activeTranslation ? (
+                  <textarea
+                    readOnly
+                    className="mem-textarea mem-vault-textarea mem-vault-translated-view"
+                    aria-label="持久记忆译文预览"
+                    value={activeTranslation.content}
+                  />
+                ) : (
+                  <textarea
+                    className="mem-textarea mem-vault-textarea"
+                    aria-label="持久记忆正文"
+                    placeholder={
+                      '支持标准 Markdown、[[双向链接]] 与 #标签\n\n示例：\n- 本机为 Windows PowerShell 5.1，不使用 && 串联命令\n- 优先复用现有组件与 token，不做无关重构\n- 关联文档：[[项目架构约定]]'
                     }
-                  }}
-                />
+                    value={draftContent}
+                    onChange={(e) => setDraftContent(e.target.value)}
+                    onKeyDown={(e) => {
+                      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+                        e.preventDefault();
+                        void handleSave();
+                      }
+                    }}
+                  />
+                )}
 
                 <div className="mem-editor-foot">
                   <span className="mem-safe-note">
