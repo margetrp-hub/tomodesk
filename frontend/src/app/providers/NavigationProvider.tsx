@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
 import type {
+  AgentViewMode,
   AppearanceViewMode,
   ClientZoneTabId,
   GuardSubTabId,
@@ -12,6 +13,9 @@ import type {
 export interface NavigationContextValue {
   activeTab: TopTabId;
   setActiveTab: (tab: TopTabId) => void;
+  agentView: AgentViewMode;
+  setAgentView: (view: AgentViewMode) => void;
+  openAgentHome: () => void;
   usageSubTab: UsageSubTab;
   setUsageSubTab: (sub: UsageSubTab) => void;
   openUsageTab: (sub: UsageSubTab) => void;
@@ -71,6 +75,7 @@ const NavigationContext = createContext<NavigationContextValue | null>(null);
 
 export function NavigationProvider({ children }: { children: React.ReactNode }) {
   const [activeTab, setActiveTab] = useState<TopTabId>('main');
+  const [agentView, setAgentView] = useState<AgentViewMode>('home');
   const [usageSubTab, setUsageSubTab] = useState<UsageSubTab>('insights');
   const [clientZoneTab, setClientZoneTab] = useState<ClientZoneTabId>('keys');
   const [appearanceView, setAppearanceViewState] = useState<AppearanceViewMode>('themes');
@@ -101,8 +106,13 @@ export function NavigationProvider({ children }: { children: React.ReactNode }) 
     });
   }, []);
 
+  const openAgentHome = useCallback(() => {
+    setAgentView('home');
+    setActiveTab('main');
+  }, []);
+
   const openUsageTab = useCallback((sub: UsageSubTab) => {
-    setUsageSubTab(sub === 'audit' ? 'audit' : 'insights');
+    setUsageSubTab(sub === 'audit' || sub === 'relay' ? sub : 'insights');
     setActiveTab('usage');
   }, []);
 
@@ -165,6 +175,7 @@ export function NavigationProvider({ children }: { children: React.ReactNode }) 
   const value = useMemo<NavigationContextValue>(
     () => ({
       activeTab, setActiveTab,
+      agentView, setAgentView, openAgentHome,
       usageSubTab, setUsageSubTab, openUsageTab,
       clientZoneTab, setClientZoneTab,
       diyItem, setDiyItem, openDiyItem,
@@ -175,7 +186,7 @@ export function NavigationProvider({ children }: { children: React.ReactNode }) 
       sidebarCollapsed, toggleSidebarCollapsed, setSidebarCollapsed,
     }),
     [
-      activeTab, usageSubTab, openUsageTab, clientZoneTab,
+      activeTab, agentView, openAgentHome, usageSubTab, openUsageTab, clientZoneTab,
       diyItem, setDiyItem, openDiyItem, appearanceView, setAppearanceView,
       memorySection, openMemorySection, pluginSection, openPluginSection,
       guardSubTab,

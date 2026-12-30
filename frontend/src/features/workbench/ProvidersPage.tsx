@@ -1,0 +1,705 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ChevronDown,
+  Cloud,
+  Download,
+  KeyRound,
+  Plus,
+  RefreshCw,
+  Search,
+  UserCheck,
+} from 'lucide-react';
+import { UiButton, UiEmptyState } from '@ai-design-system/react/core';
+import {
+  formatPlatformName,
+  formatTimeShort,
+  OfficialAccountCard,
+  ProviderKeyCard,
+  type ProviderBalanceEntry,
+} from '@/shared/ui/AccountCards';
+import { apiGet, apiPost, cleanHost } from '@/lib/api';
+import { useApp } from '@/store/AppContext';
+import type {
+  AccountState,
+  AuditReport,
+  BillingResponse,
+  CostAuditStateResponse,
+  IQMonitorEntry,
+  KeyEntry,
+  OfficialAccount,
+} from '@/shared/types';
+import './ProvidersPage.css';
+
+interface ExternalToolsScanResp {
+  ok?: boolean;
+  totalNew?: number;
+  sources?: Array<{ id: string; name: string; newCount: number }>;
+}
+
+function billingRespToEntry(b: BillingResponse): ProviderBalanceEntry {
+  if (!b.ok) {
+    return { ok: false, text: b.error || '查询失败', checkedAt: formatTimeShort() };
+  }
+  return {
+    ok: true,
+    needsTopup: b.needsTopup,
+    text: `${b.primary || '可用'}${b.detail ? ` · ${b.detail}` : ''}`,
+    planName: b.planName || b.plan,
+    mode: b.mode,
+    primary: b.primary,
+    detail: b.detail,
+    remainingUsd: typeof b.remainingUsd === 'number' ? b.remainingUsd : undefined,
+    limitUsd: typeof b.limitUsd === 'number' ? b.limitUsd : undefined,
+    usedUsd: typeof b.usedUsd === 'number' ? b.usedUsd : undefined,
+    todayCost: typeof b.todayCost === 'number' ? b.todayCost : undefined,
+    todayRequests: typeof b.todayRequests === 'number' ? b.todayRequests : undefined,
+    totalCost: typeof b.totalCost === 'number' ? b.totalCost : undefined,
+    cacheHitRate: typeof b.cacheHitRate === 'number' ? b.cacheHitRate : undefined,
+    hasCacheStat: Boolean(b.hasCacheStat),
+    unlimited: Boolean(b.unlimited),
+    currency: b.currency || 'USD',
+    checkedAt: formatTimeShort(),
+  };
+}
+
+export function ProvidersPage() {
+  const {
+    state,
+    refreshState,
+    openCcsKeyModal,
+    openOfficialModal,
+    openCloudAccountModal,
+    openCostAuditModal,
+    openClientZone,
+    costAuditModal,
+    pushToast,
+  } = useApp();
+
+  const [filter, setFilter] = useState<'all' | 'official' | 'keys'>('all');
+  const [search, setSearch] = useState('');
+  const [addMenuOpen, setAddMenuOpen] = useState(false);
+  const [busyId, setBusyId] = useState('');
+  const [refreshingAll, setRefreshingAll] = useState(false);
+  const [cloudAcct, setCloudAcct] = useState<AccountState | null>(null);
+  const [extScan, setExtScan] = useState<ExternalToolsScanResp | null>(null);
+  const [importingExt, setImportingExt] = useState(false);
+  const [billingMap, setBillingMap] = useState<Record<string, ProviderBalanceEntry>>({});
+  const [auditMap, setAuditMap] = useState<Record<string, AuditReport>>({});
+  const [monitorMap, setMonitorMap] = useState<Record<string, IQMonitorEntry>>({});
+  const [hiddenOfficialIds, setHiddenOfficialIds] = useState<Set<string>>(() => new Set());
+  const [hiddenKeyIds, setHiddenKeyIds] = useState<Set<string>>(() => new Set());
+  const [editingOfficialId, setEditingOfficialId] = useState('');
+  const [editingOfficialLabel, setEditingOfficialLabel] = useState('');
+
+  const addMenuRef = useRef<HTMLDivElement | null>(null);
+  const searchRef = useRef<HTMLInputElement | null>(null);
+  const autoFetchedRef = useRef<Set<string>>(new Set());
+  const pendingDeletesRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+
+  useEffect(() => {
+    if (!addMenuOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (addMenuRef.current && !addMenuRef.current.contains(e.target as Node)) {
+        setAddMenuOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setAddMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [addMenuOpen]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.key !== '/') return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toUpperCase() ?? '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) return;
+      if (searchRef.current) {
+        e.preventDefault();
+        searchRef.current.focus();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void apiGet<AccountState>('/api/account/state')
+      .then((res) => {
+        if (!cancelled) setCloudAcct(res);
+      })
+      .catch(() => {});
+    void apiGet<ExternalToolsScanResp>('/api/accounts/external-tools')
+      .then((res) => {
+        if (!cancelled && res?.ok) setExtScan(res);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [state?.officialAccounts?.length, state?.keys?.length]);
+
+  useEffect(() => {
+    if (costAuditModal.open) return;
+    let cancelled = false;
+    void apiGet<CostAuditStateResponse>('/api/cost-audit/state')
+      .then((res) => {
+        if (cancelled) return;
+        const aMap: Record<string, AuditReport> = {};
+        for (const r of res.reports ?? []) {
+          if (r.keyId && !aMap[r.keyId]) aMap[r.keyId] = r;
+        }
+        const mMap: Record<string, IQMonitorEntry> = {};
+        for (const m of res.monitors ?? []) {
+          if (m.keyId) mMap[m.keyId] = m;
+        }
+        setAuditMap(aMap);
+        setMonitorMap(mMap);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [costAuditModal.open, state?.keys?.length]);
+
+  useEffect(() => {
+    const timers = pendingDeletesRef.current;
+    return () => {
+      timers.forEach((timer, key) => {
+        clearTimeout(timer);
+        const [kind, id] = key.split(':');
+        const url = kind === 'off' ? '/api/official-accounts/delete' : '/api/key/delete';
+        void apiPost(url, { id }, { keepalive: true }).catch(() => {});
+      });
+      timers.clear();
+    };
+  }, []);
+
+  const officialAccounts = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const activeMap = state?.activeOfficialAccounts ?? {};
+    return (state?.officialAccounts ?? [])
+      .filter((a) => !hiddenOfficialIds.has(a.id))
+      .filter((a) => {
+        if (!q) return true;
+        return `${a.email ?? ''} ${a.label ?? ''} ${a.plan ?? ''} ${a.platform}`.toLowerCase().includes(q);
+      })
+      .sort((a, b) => {
+        const aAct = activeMap[a.platform] === a.id || Boolean(a.active);
+        const bAct = activeMap[b.platform] === b.id || Boolean(b.active);
+        if (aAct !== bAct) return aAct ? -1 : 1;
+        return a.platform.localeCompare(b.platform);
+      });
+  }, [state?.officialAccounts, state?.activeOfficialAccounts, hiddenOfficialIds, search]);
+
+  const apiKeys = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return (state?.keys ?? [])
+      .filter((k) => !hiddenKeyIds.has(k.id))
+      .filter((k) => {
+        if (!q) return true;
+        return `${k.label ?? ''} ${k.mask ?? ''} ${k.baseUrl ?? ''} ${k.groupName ?? ''} ${k.model ?? ''}`
+          .toLowerCase()
+          .includes(q);
+      });
+  }, [state?.keys, hiddenKeyIds, search]);
+
+  // Auto-load balances for visible keys once
+  useEffect(() => {
+    const toFetch = apiKeys.filter((k) => !autoFetchedRef.current.has(k.id)).slice(0, 8);
+    if (toFetch.length === 0) return;
+    let cancelled = false;
+    for (const k of toFetch) {
+      autoFetchedRef.current.add(k.id);
+      setBillingMap((prev) => ({
+        ...prev,
+        [k.id]: { ...(prev[k.id] ?? { ok: false, text: '' }), loading: true },
+      }));
+      void apiGet<BillingResponse>(`/api/billing?keyId=${encodeURIComponent(k.id)}`)
+        .then((res) => {
+          if (cancelled) return;
+          setBillingMap((prev) => ({ ...prev, [k.id]: billingRespToEntry(res) }));
+        })
+        .catch(() => {
+          if (cancelled) return;
+          setBillingMap((prev) => ({
+            ...prev,
+            [k.id]: { ok: false, text: '读取失败', checkedAt: formatTimeShort() },
+          }));
+        });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [apiKeys]);
+
+  const isOfficialActive = (acc: OfficialAccount): boolean => {
+    const activeId = state?.activeOfficialAccounts?.[acc.platform] || '';
+    return activeId ? activeId === acc.id : Boolean(acc.active);
+  };
+
+  const handleRefreshAll = async () => {
+    if (refreshingAll) return;
+    setRefreshingAll(true);
+    try {
+      const tasks: Promise<unknown>[] = [];
+      if (officialAccounts.length > 0) {
+        tasks.push(apiPost('/api/official-accounts/quota', {}).catch(() => {}));
+      }
+      for (const k of apiKeys.slice(0, 8)) {
+        tasks.push(
+          apiGet<BillingResponse>(`/api/billing?keyId=${encodeURIComponent(k.id)}`)
+            .then((res) => {
+              setBillingMap((prev) => ({ ...prev, [k.id]: billingRespToEntry(res) }));
+            })
+            .catch(() => {}),
+        );
+      }
+      await Promise.allSettled(tasks);
+      await refreshState();
+      pushToast({ text: '已刷新全部额度与余额', tone: 'ok' });
+    } finally {
+      setRefreshingAll(false);
+    }
+  };
+
+  const handleImportExternal = async () => {
+    if (importingExt) return;
+    setImportingExt(true);
+    try {
+      const res = await apiPost<{
+        ok?: boolean;
+        importedOfficial?: number;
+        importedKeys?: number;
+        totalNew?: number;
+        error?: string;
+      }>('/api/accounts/external-tools/import', {});
+      if (!res?.ok) throw new Error(res?.error || '导入失败');
+      await refreshState();
+      setExtScan((prev) => (prev ? { ...prev, totalNew: res.totalNew ?? 0 } : prev));
+      const parts: string[] = [];
+      if (res.importedOfficial) parts.push(`${res.importedOfficial} 个官方账号`);
+      if (res.importedKeys) parts.push(`${res.importedKeys} 个 API Key`);
+      pushToast({
+        text: parts.length > 0 ? `已导入 ${parts.join('、')}` : '无新增可导入账号',
+        tone: 'ok',
+      });
+    } catch (err) {
+      pushToast({ text: err instanceof Error ? err.message : '导入失败', tone: 'err' });
+    } finally {
+      setImportingExt(false);
+    }
+  };
+
+  const handleSwitchOfficial = async (acc: OfficialAccount) => {
+    setBusyId(`sw:${acc.id}`);
+    try {
+      await apiPost('/api/official-accounts/switch', { id: acc.id, platform: acc.platform });
+      await refreshState();
+      pushToast({
+        text: `已将 ${formatPlatformName(acc.platform)} 切至 ${acc.email || acc.label || '官方账号'}`,
+        tone: 'ok',
+      });
+    } catch (err) {
+      pushToast({ text: err instanceof Error ? err.message : '切换失败', tone: 'err' });
+    } finally {
+      setBusyId('');
+    }
+  };
+
+  const handleRefreshOfficial = async (acc: OfficialAccount) => {
+    setBusyId(`ref:${acc.id}`);
+    try {
+      await apiPost('/api/official-accounts/quota', { id: acc.id, platform: acc.platform });
+      await refreshState();
+      pushToast({ text: '已刷新账号额度', tone: 'ok' });
+    } catch (err) {
+      pushToast({ text: err instanceof Error ? err.message : '刷新失败', tone: 'err' });
+    } finally {
+      setBusyId('');
+    }
+  };
+
+  const handleSaveOfficialEdit = async (acc: OfficialAccount) => {
+    try {
+      await apiPost('/api/official-accounts/update', {
+        id: acc.id,
+        label: editingOfficialLabel.trim(),
+      });
+      setEditingOfficialId('');
+      await refreshState();
+      pushToast({ text: '已更新备注', tone: 'ok' });
+    } catch (err) {
+      pushToast({ text: err instanceof Error ? err.message : '保存失败', tone: 'err' });
+    }
+  };
+
+  const handleUpdateOfficialPlan = async (acc: OfficialAccount, plan: string) => {
+    try {
+      await apiPost('/api/official-accounts/update', { id: acc.id, plan });
+      await refreshState();
+    } catch (err) {
+      pushToast({ text: err instanceof Error ? err.message : '更新订阅等级失败', tone: 'err' });
+    }
+  };
+
+  const handleDeleteOfficial = (acc: OfficialAccount) => {
+    const key = `off:${acc.id}`;
+    setHiddenOfficialIds((prev) => new Set(prev).add(acc.id));
+    const timer = setTimeout(() => {
+      pendingDeletesRef.current.delete(key);
+      void apiPost('/api/official-accounts/delete', { id: acc.id })
+        .then(() => refreshState())
+        .catch(() => {
+          setHiddenOfficialIds((prev) => {
+            const next = new Set(prev);
+            next.delete(acc.id);
+            return next;
+          });
+        });
+    }, 5000);
+    pendingDeletesRef.current.set(key, timer);
+    pushToast({
+      text: `已删除 ${acc.email || acc.label || '官方账号'}`,
+      tone: 'default',
+      undoLabel: '撤销',
+      onUndo: () => {
+        clearTimeout(timer);
+        pendingDeletesRef.current.delete(key);
+        setHiddenOfficialIds((prev) => {
+          const next = new Set(prev);
+          next.delete(acc.id);
+          return next;
+        });
+      },
+    });
+  };
+
+  const handleCheckKeyBalance = async (k: KeyEntry) => {
+    setBillingMap((prev) => ({
+      ...prev,
+      [k.id]: { ...(prev[k.id] ?? { ok: false, text: '' }), loading: true },
+    }));
+    try {
+      const res = await apiGet<BillingResponse>(`/api/billing?keyId=${encodeURIComponent(k.id)}`);
+      setBillingMap((prev) => ({ ...prev, [k.id]: billingRespToEntry(res) }));
+    } catch {
+      setBillingMap((prev) => ({
+        ...prev,
+        [k.id]: { ok: false, text: '查询失败', checkedAt: formatTimeShort() },
+      }));
+    }
+  };
+
+  const handleDeleteKey = (k: KeyEntry) => {
+    const key = `key:${k.id}`;
+    setHiddenKeyIds((prev) => new Set(prev).add(k.id));
+    const timer = setTimeout(() => {
+      pendingDeletesRef.current.delete(key);
+      void apiPost('/api/key/delete', { id: k.id })
+        .then(() => refreshState())
+        .catch(() => {
+          setHiddenKeyIds((prev) => {
+            const next = new Set(prev);
+            next.delete(k.id);
+            return next;
+          });
+        });
+    }, 5000);
+    pendingDeletesRef.current.set(key, timer);
+    pushToast({
+      text: `已删除 ${k.label || k.mask || 'API Key'}`,
+      tone: 'default',
+      undoLabel: '撤销',
+      onUndo: () => {
+        clearTimeout(timer);
+        pendingDeletesRef.current.delete(key);
+        setHiddenKeyIds((prev) => {
+          const next = new Set(prev);
+          next.delete(k.id);
+          return next;
+        });
+      },
+    });
+  };
+
+  const handleCopyEndpoint = async (url: string) => {
+    try {
+      await navigator.clipboard.writeText(url);
+      pushToast({ text: '已复制接口地址', tone: 'ok', durationMs: 1800 });
+    } catch {
+      pushToast({ text: '复制失败', tone: 'warn' });
+    }
+  };
+
+  const showOfficial = filter === 'all' || filter === 'official';
+  const showKeys = filter === 'all' || filter === 'keys';
+  const totalVisible = (showOfficial ? officialAccounts.length : 0) + (showKeys ? apiKeys.length : 0);
+
+  return (
+    <main className="ohlao-inset-pane pv-pane" aria-label="供应商与账号">
+      <div className="pv-container">
+        {/* Clean Single-Row Header */}
+        <header className="pv-header">
+          <div className="pv-header-left">
+            <h2 className="pv-title">供应商</h2>
+            <div className="pv-tabs" role="tablist" aria-label="筛选账号类型">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={filter === 'all'}
+                className={`pv-tab${filter === 'all' ? ' active' : ''}`}
+                onClick={() => setFilter('all')}
+              >
+                全部 ({officialAccounts.length + apiKeys.length})
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={filter === 'official'}
+                className={`pv-tab${filter === 'official' ? ' active' : ''}`}
+                onClick={() => setFilter('official')}
+              >
+                官方订阅 ({officialAccounts.length})
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={filter === 'keys'}
+                className={`pv-tab${filter === 'keys' ? ' active' : ''}`}
+                onClick={() => setFilter('keys')}
+              >
+                API Key ({apiKeys.length})
+              </button>
+            </div>
+          </div>
+
+          <div className="pv-header-right">
+            <div className="pv-search-wrap">
+              <Search size={13} className="pv-search-ico" />
+              <input
+                ref={searchRef}
+                type="search"
+                className="pv-search-inp"
+                placeholder="搜索账号或地址…"
+                aria-label="搜索供应商或账号"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+            <UiButton
+              variant="outline"
+              size="sm"
+              loading={refreshingAll}
+              onClick={() => void handleRefreshAll()}
+            >
+              {!refreshingAll && <RefreshCw size={13} />}
+              <span>刷新</span>
+            </UiButton>
+            <div className="pv-add-wrap" ref={addMenuRef}>
+              <UiButton
+                variant="primary"
+                size="sm"
+                aria-expanded={addMenuOpen}
+                aria-haspopup="menu"
+                onClick={() => setAddMenuOpen((v) => !v)}
+              >
+                <Plus size={13} />
+                <span>添加</span>
+                <ChevronDown size={12} />
+              </UiButton>
+              {addMenuOpen && (
+                <div className="pv-add-menu" role="menu">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="pv-add-item"
+                    onClick={() => {
+                      setAddMenuOpen(false);
+                      openOfficialModal('antigravity');
+                    }}
+                  >
+                    <UserCheck size={13} />
+                    <span>添加官方订阅账号</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="pv-add-item"
+                    onClick={() => {
+                      setAddMenuOpen(false);
+                      openCcsKeyModal({ mode: 'add' });
+                    }}
+                  >
+                    <KeyRound size={13} />
+                    <span>添加 API Key</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="pv-add-item"
+                    onClick={() => {
+                      setAddMenuOpen(false);
+                      openCloudAccountModal('cloud');
+                    }}
+                  >
+                    <Cloud size={13} />
+                    <span>云端账号 / 建 Key</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="pv-add-item"
+                    disabled={importingExt}
+                    onClick={() => {
+                      setAddMenuOpen(false);
+                      void handleImportExternal();
+                    }}
+                  >
+                    <Download size={13} />
+                    <span>
+                      导入外部账号
+                      {(extScan?.totalNew ?? 0) > 0 ? ` (${extScan?.totalNew})` : ''}
+                    </span>
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </header>
+
+        {/* External Tool Import Banner (only when unimported items exist) */}
+        {(extScan?.totalNew ?? 0) > 0 && (
+          <div className="pv-banner">
+            <span className="pv-banner-text">
+              检测到 Cockpit / CC-Switch 中有 {extScan?.totalNew} 个可导入账号
+            </span>
+            <UiButton
+              variant="outline"
+              size="sm"
+              loading={importingExt}
+              onClick={() => void handleImportExternal()}
+            >
+              一键导入
+            </UiButton>
+          </div>
+        )}
+
+        {/* Quiet Cloud Account Row */}
+        <div className="pv-cloud-row">
+          <div className="pv-cloud-left">
+            <Cloud size={14} className={cloudAcct?.loggedIn ? 'pv-ico-ok' : 'pv-ico-muted'} />
+            <span className="pv-cloud-name">
+              {cloudAcct?.loggedIn
+                ? cloudAcct.email || cloudAcct.username || '已登录云端账号'
+                : '云端账号未登录'}
+            </span>
+            {cloudAcct?.loggedIn && cloudAcct.siteUrl && (
+              <span className="pv-cloud-meta">{cleanHost(cloudAcct.siteUrl)}</span>
+            )}
+            {cloudAcct?.loggedIn && typeof cloudAcct.balance === 'number' && (
+              <span className="pv-cloud-meta">余额 ${cloudAcct.balance.toFixed(2)}</span>
+            )}
+          </div>
+          <button
+            type="button"
+            className="ah-text-link"
+            onClick={() => openCloudAccountModal('cloud')}
+          >
+            {cloudAcct?.loggedIn ? '管理云端 Key' : '登录云端'}
+          </button>
+        </div>
+
+        {/* Empty State */}
+        {totalVisible === 0 && (
+          <UiEmptyState title={search ? `未找到包含「${search}」的账号` : '还没有添加供应商或账号'}>
+            <div style={{ display: 'inline-flex', gap: 8 }}>
+              <UiButton variant="primary" size="sm" onClick={() => openOfficialModal('antigravity')}>
+                添加官方账号
+              </UiButton>
+              <UiButton variant="outline" size="sm" onClick={() => openCcsKeyModal({ mode: 'add' })}>
+                添加 API Key
+              </UiButton>
+            </div>
+          </UiEmptyState>
+        )}
+
+        {/* Official Subscription Accounts */}
+        {showOfficial && officialAccounts.length > 0 && (
+          <section className="pv-section" aria-label="官方订阅">
+            <div className="pv-sec-head">
+              <span className="pv-sec-title">官方订阅</span>
+              <span className="pv-sec-count">{officialAccounts.length}</span>
+            </div>
+            <div className="pv-card-grid">
+              {officialAccounts.map((acc) => (
+                <OfficialAccountCard
+                  key={acc.id}
+                  account={acc}
+                  active={isOfficialActive(acc)}
+                  showPlatformBadge
+                  isEditing={editingOfficialId === acc.id}
+                  editingLabel={editingOfficialLabel}
+                  switching={busyId === `sw:${acc.id}`}
+                  refreshing={busyId === `ref:${acc.id}`}
+                  onEditingLabelChange={setEditingOfficialLabel}
+                  onStartEdit={() => {
+                    setEditingOfficialId(acc.id);
+                    setEditingOfficialLabel(acc.label || '');
+                  }}
+                  onSaveEdit={() => void handleSaveOfficialEdit(acc)}
+                  onCancelEdit={() => setEditingOfficialId('')}
+                  onSwitch={() => void handleSwitchOfficial(acc)}
+                  onRelaunch={() => openClientZone(acc.platform)}
+                  onUpdatePlan={(plan) => void handleUpdateOfficialPlan(acc, plan)}
+                  onRefresh={() => void handleRefreshOfficial(acc)}
+                  onReauth={() =>
+                    openOfficialModal(acc.platform, { accountId: acc.id, email: acc.email })
+                  }
+                  onDelete={() => handleDeleteOfficial(acc)}
+                />
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* API Keys */}
+        {showKeys && apiKeys.length > 0 && (
+          <section className="pv-section" aria-label="API Key">
+            <div className="pv-sec-head">
+              <span className="pv-sec-title">API Key</span>
+              <span className="pv-sec-count">{apiKeys.length}</span>
+            </div>
+            <div className="pv-card-grid">
+              {apiKeys.map((k) => (
+                <ProviderKeyCard
+                  key={k.id}
+                  entry={k}
+                  active={false}
+                  showActivate={false}
+                  fallbackEndpoint={state?.endpoint}
+                  balance={billingMap[k.id]}
+                  audit={auditMap[k.id]}
+                  iqMonitor={monitorMap[k.id]}
+                  checkingBalance={Boolean(billingMap[k.id]?.loading)}
+                  onCheckBalance={() => void handleCheckKeyBalance(k)}
+                  onOpenAudit={() => openCostAuditModal({ keyId: k.id })}
+                  onEdit={() => openCcsKeyModal({ mode: 'edit', keyId: k.id })}
+                  onDelete={() => handleDeleteKey(k)}
+                  onCopyEndpoint={(u) => void handleCopyEndpoint(u)}
+                />
+              ))}
+            </div>
+          </section>
+        )}
+      </div>
+    </main>
+  );
+}

@@ -20,14 +20,16 @@ import {
   UpdatePromptModal,
 } from '@/features/shell';
 import {
+  AgentHomePage,
   CcsKeyModal,
   CloudAccountModal,
   InstallAppsModal,
   OfficialAccountModal,
+  ProvidersPage,
   WorkbenchPage,
 } from '@/features/workbench';
 import { CostAuditModal } from '@/features/costaudit';
-import { SessionReplayModal, UsageQuotaPage } from '@/features/usage';
+import { LocalProxyDrawer, SessionReplayModal, UsageQuotaPage } from '@/features/usage';
 import { McpServerModal, PluginsPage } from '@/features/plugins';
 import { MemoryPage } from '@/features/memory';
 import {
@@ -36,12 +38,12 @@ import {
   WorkshopPublishModal,
 } from '@/features/appearance';
 
-// Same IA as desktop sidebar: 工具 / 用量 / 扩展 / 外观 / 设置
+// Same IA as desktop sidebar: Agent / 供应商 / 用量 / 扩展 / 设置
 const COMPACT_NAV_ITEMS: ReadonlyArray<BottomNavItem> = [
-  { id: 'main', label: '工具', icon: 'home' },
+  { id: 'main', label: 'Agent', icon: 'home' },
+  { id: 'providers', label: '供应商', icon: 'sparkles' },
   { id: 'usage', label: '用量', icon: 'chart' },
   { id: 'plugins', label: '扩展', icon: 'layers' },
-  { id: 'enhance', label: '外观', icon: 'sparkles' },
   { id: 'settings', label: '设置', icon: 'settings' },
 ];
 
@@ -63,6 +65,8 @@ function ShellView() {
   const {
     activeTab,
     setActiveTab,
+    agentView,
+    openAgentHome,
     usageSubTab,
     memorySection,
     appearanceView,
@@ -135,7 +139,8 @@ function ShellView() {
           <div className="ohlao-split ohlao-shell-split">
             <MainRailSidebar />
             <div className="ohlao-shell-content">
-              {activeTab === 'main' && <WorkbenchPage />}
+              {activeTab === 'main' && (agentView === 'home' ? <AgentHomePage /> : <WorkbenchPage />)}
+              {activeTab === 'providers' && <ProvidersPage />}
               {activeTab === 'usage' && <UsageQuotaPage />}
               {activeTab === 'plugins' && <PluginsPage />}
               {activeTab === 'memory' && <MemoryPage />}
@@ -154,6 +159,10 @@ function ShellView() {
                 return;
               }
               const tab = next as TopTabId;
+              if (tab === 'main') {
+                openAgentHome();
+                return;
+              }
               if (tab === 'enhance') setAppearanceView('themes');
               setActiveTab(tab);
             }}
@@ -180,6 +189,7 @@ function ShellView() {
         <WorkshopPublishModal />
         <UpdatePromptModal />
         <DeeplinkModal />
+        <LocalProxyDrawer />
       </UiToastProvider>
     </UiTheme>
   );

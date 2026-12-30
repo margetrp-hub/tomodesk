@@ -321,7 +321,7 @@ export function RelayUsagePanel({ headerSlot = null }: { headerSlot?: HTMLDivEle
                   <div className="ru-card-id">
                     <span className={`ohlao-dot${b.ok ? ' ok' : ' warn'}`} />
                     <span className="ru-card-title" title={it.label || it.mask}>
-                      {it.label || it.groupName || it.siteHost || '未命名凭证'}
+                      {it.label || it.groupName || it.siteHost || '未命名 API Key'}
                     </span>
                   </div>
                   <div className="ru-card-badges">

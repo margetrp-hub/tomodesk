@@ -41,6 +41,7 @@ const AppDataContext = createContext<AppDataContextValue | null>(null);
 export function AppDataProvider({ children }: { children: React.ReactNode }) {
   const {
     setActiveTab,
+    setAgentView,
     setClientZoneTab,
     setAppearanceView,
     toggleSidebarCollapsed,
@@ -127,10 +128,11 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       initialPlatformPickedRef.current = true;
       setSelectedPlatform(platformId);
       setClientZoneTab(zoneTab ?? 'keys');
+      setAgentView('detail');
       setActiveTab('main');
       void apiPost('/api/platform/active', { platform: platformId }).catch(() => {});
     },
-    [setActiveTab, setClientZoneTab],
+    [setActiveTab, setAgentView, setClientZoneTab],
   );
 
   const reorderPlatforms = useCallback((nextOrder: string[]) => {
@@ -261,15 +263,15 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
         }
         const tabMap: Record<string, TopTabId> = {
           '1': 'main',
-          '2': 'usage',
-          '3': 'plugins',
-          '4': 'memory',
-          '5': 'enhance',
+          '2': 'providers',
+          '3': 'usage',
+          '4': 'plugins',
+          '5': 'memory',
         };
         if (tabMap[e.key]) {
           e.preventDefault();
           closeAllPrimaryModals();
-          if (tabMap[e.key] === 'enhance') setAppearanceView('themes');
+          if (tabMap[e.key] === 'main') setAgentView('home');
           setActiveTab(tabMap[e.key]);
           return;
         }
@@ -301,7 +303,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
     toggleSidebarCollapsed, closeAllPrimaryModals, triggerLatestUndo,
-    refreshState, closeTopmostModal, setActiveTab, setAppearanceView, setCommandPaletteOpen,
+    refreshState, closeTopmostModal, setActiveTab, setAgentView, setAppearanceView, setCommandPaletteOpen,
   ]);
 
   const value = useMemo<AppDataContextValue>(

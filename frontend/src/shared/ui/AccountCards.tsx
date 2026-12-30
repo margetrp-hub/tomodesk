@@ -648,7 +648,7 @@ export function ProviderKeyCard({
   onDelete,
   onCopyEndpoint,
 }: ProviderKeyCardProps) {
-  const title = entry.label || entry.groupName || cleanHost(entry.baseUrl) || '未命名凭证';
+  const title = entry.label || entry.groupName || cleanHost(entry.baseUrl) || '未命名 API Key';
   const urlDisplay = (entry.baseUrl || fallbackEndpoint || '').trim();
   const protoLabel = resolveProtocolLabel(entry);
   const modelTxt = entry.model || defaultModel || '';
@@ -921,8 +921,8 @@ export function ProviderKeyCard({
             <button
               type="button"
               className="ac-ico-btn danger"
-              title="删除凭证"
-              aria-label="删除凭证"
+              title="删除 API Key"
+              aria-label="删除 API Key"
               onClick={onDelete}
             >
               <Trash2 size={13} />

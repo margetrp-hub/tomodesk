@@ -77,7 +77,7 @@ export function TitleBar() {
       >
         <div className="ohlao-brand">
           <div className="ohlao-logo" aria-hidden="true">
-            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round">
               <circle cx="12" cy="12" r="6.6" strokeWidth="2.05" />
               <path d="M12 3.4v2.4M12 18.2v2.4M3.4 12h2.4M18.2 12h2.4" strokeWidth="1.75" opacity="0.88" />
               <circle cx="16.7" cy="7.5" r="1.8" fill="currentColor" stroke="none" />

@@ -3,16 +3,16 @@ import {
   BarChart3,
   BookMarked,
   BookOpen,
+  Bot,
   ChevronDown,
   ChevronRight,
-  GripVertical,
+  FileCode2,
+  HeartPulse,
   KeyRound,
-  LayoutGrid,
+  Monitor,
   Network,
   PanelLeftClose,
   PanelLeftOpen,
-  RefreshCw,
-  RotateCcw,
   Server,
   Settings,
   ShieldCheck,
@@ -20,15 +20,14 @@ import {
 } from 'lucide-react';
 import { PlatformLogo } from '@/shared/ui/PlatformLogo';
 import { apiGet } from '@/lib/api';
-import { sortPlatformsByTier } from '@/lib/platformOrder';
 import { useApp } from '@/store/AppContext';
-import type { PlatformInfo } from '@/shared/types';
 import './MainRailSidebar.css';
 
-const RAIL_WIDTH_KEY = 'ohlao_rail_width';
-const RAIL_DEFAULT_WIDTH = 192;
-const RAIL_MIN_WIDTH = 160;
-const RAIL_MAX_WIDTH = 280;
+const RAIL_WIDTH_KEY = 'ohlao_rail_width_v2';
+const RAIL_MORE_OPEN_KEY = 'ohlao_rail_more_open_v1';
+const RAIL_DEFAULT_WIDTH = 204;
+const RAIL_MIN_WIDTH = 176;
+const RAIL_MAX_WIDTH = 264;
 
 function formatTodayCost(usd: number | null): string {
   if (usd == null || !Number.isFinite(usd) || usd <= 0) return '';
@@ -49,10 +48,21 @@ function readSavedRailWidth(): number {
   return RAIL_DEFAULT_WIDTH;
 }
 
+function readSavedMoreOpen(): boolean {
+  try {
+    return window.localStorage.getItem(RAIL_MORE_OPEN_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 export function MainRailSidebar() {
   const {
     state,
     activeTab,
+    setActiveTab,
+    agentView,
+    openAgentHome,
     selectedPlatform,
     openClientZone,
     pluginSection,
@@ -60,24 +70,17 @@ export function MainRailSidebar() {
     memorySection,
     openMemorySection,
     openUsageTab,
-    openCloudAccountModal,
     openDiyItem,
     settingsModal,
     openSettingsModal,
+    setLocalProxyDrawerOpen,
     updateInfo,
-    platformOrder,
-    reorderPlatforms,
-    resetPlatformOrder,
     sidebarCollapsed,
     toggleSidebarCollapsed,
-    refreshState,
-    setInstallAppsOpen,
-    pushToast,
   } = useApp();
 
-  const [uninstalledOpen, setUninstalledOpen] = useState(false);
-  const [draggingId, setDraggingId] = useState<string | null>(null);
-  const [dropTarget, setDropTarget] = useState<{ id: string; pos: 'before' | 'after' } | null>(null);
+  const [moreOpen, setMoreOpen] = useState<boolean>(readSavedMoreOpen);
+  const [agentExpanded, setAgentExpanded] = useState<boolean>(true);
   const [railWidth, setRailWidth] = useState<number>(readSavedRailWidth);
   const [resizing, setResizing] = useState(false);
   const [todayCostUsd, setTodayCostUsd] = useState<number | null>(null);
@@ -105,9 +108,6 @@ export function MainRailSidebar() {
       window.clearInterval(timer);
     };
   }, []);
-
-  const hasNewVer = Boolean(updateInfo?.updateAvailable || updateInfo?.hasUpdate);
-  const todayCostLabel = formatTodayCost(todayCostUsd);
 
   useEffect(() => {
     if (!resizing) return;
@@ -145,257 +145,108 @@ export function MainRailSidebar() {
     }
   }, [railWidth, resizing]);
 
-  const sorted = useMemo(
-    () => sortPlatformsByTier(state?.platforms ?? [], platformOrder),
-    [state?.platforms, platformOrder],
-  );
+  const toggleMore = () => {
+    setMoreOpen((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(RAIL_MORE_OPEN_KEY, next ? '1' : '0');
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
+
+  const hasNewVer = Boolean(updateInfo?.updateAvailable || updateInfo?.hasUpdate);
+  const localProxyEnabled = Boolean(state?.brand?.localProxyEnabled);
+  const todayCostLabel = formatTodayCost(todayCostUsd);
 
   const installedCount = useMemo(
     () => (state?.platforms ?? []).filter((p) => p.installed || p.configured).length,
     [state?.platforms],
   );
 
-  const handleDragStart = (e: React.DragEvent<HTMLDivElement>, id: string) => {
-    setDraggingId(id);
-    e.dataTransfer.effectAllowed = 'move';
-    e.dataTransfer.setData('text/plain', id);
-  };
+  const providerCount = useMemo(
+    () => (state?.officialAccounts?.length ?? 0) + (state?.keys?.length ?? 0),
+    [state?.officialAccounts?.length, state?.keys?.length],
+  );
 
-  const handleDragOver = (e: React.DragEvent<HTMLDivElement>, targetId: string) => {
-    if (!draggingId || draggingId === targetId) return;
-    e.preventDefault();
-    e.dataTransfer.dropEffect = 'move';
-    const rect = e.currentTarget.getBoundingClientRect();
-    const pos: 'before' | 'after' = e.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
-    setDropTarget((prev) => (prev?.id === targetId && prev.pos === pos ? prev : { id: targetId, pos }));
-  };
+  const activeTool = useMemo(
+    () => (state?.platforms ?? []).find((p) => p.id === selectedPlatform) ?? null,
+    [state?.platforms, selectedPlatform],
+  );
 
-  const handleDrop = (e: React.DragEvent<HTMLDivElement>, targetId: string) => {
-    e.preventDefault();
-    const srcId = draggingId || e.dataTransfer.getData('text/plain');
-    const pos = dropTarget?.id === targetId ? dropTarget.pos : 'before';
-    setDraggingId(null);
-    setDropTarget(null);
-    if (!srcId || srcId === targetId) return;
-
-    const baseIds = sorted.primary.map((p) => p.id);
-    const filtered = baseIds.filter((id) => id !== srcId);
-    let insertIdx = filtered.indexOf(targetId);
-    if (insertIdx < 0) {
-      filtered.push(srcId);
-    } else {
-      if (pos === 'after') insertIdx += 1;
-      filtered.splice(insertIdx, 0, srcId);
-    }
-    reorderPlatforms(filtered);
-    const movedPlat = (state?.platforms ?? []).find((p) => p.id === srcId);
-    if (movedPlat) {
-      pushToast({
-        text: `已调整「${movedPlat.name}」排序`,
-        tone: 'default',
-        durationMs: 2200,
-      });
-    }
-  };
-
-  const handleDragEnd = () => {
-    setDraggingId(null);
-    setDropTarget(null);
-  };
-
-  const renderToolRow = (p: PlatformInfo, isUninstalledRow = false) => {
-    const active = activeTab === 'main' && selectedPlatform === p.id;
-    const isOff = p.mode === 'official';
-    const isConn = Boolean(p.configured && !isOff);
-    const sub = isUninstalledRow
-      ? '未安装'
-      : isOff
-        ? '官方模式'
-        : isConn
-          ? p.defaultModel || '已配置'
-          : '未配置';
-    const dotTone = isUninstalledRow ? '' : isConn ? 'ok' : isOff ? 'info' : '';
-    const isDragOverBefore = dropTarget?.id === p.id && dropTarget.pos === 'before';
-    const isDragOverAfter = dropTarget?.id === p.id && dropTarget.pos === 'after';
-
-    return (
-      <div
-        key={p.id}
-        className={`rail-tool-wrap${draggingId === p.id ? ' is-dragging' : ''}${isDragOverBefore ? ' drop-before' : ''}${isDragOverAfter ? ' drop-after' : ''}`}
-        draggable={!sidebarCollapsed}
-        onDragStart={(e) => handleDragStart(e, p.id)}
-        onDragOver={(e) => handleDragOver(e, p.id)}
-        onDrop={(e) => handleDrop(e, p.id)}
-        onDragEnd={handleDragEnd}
-      >
-        <button
-          type="button"
-          role="option"
-          aria-selected={active}
-          className={`ohlao-side-item rail-tool-item${active ? ' active' : ''}${isUninstalledRow ? ' is-uninstalled' : ''}`}
-          title={sidebarCollapsed ? `${p.name} · ${sub}` : `${p.name} · ${sub}（支持上下拖拽排序）`}
-          onClick={() => openClientZone(p.id)}
-        >
-          {!sidebarCollapsed && (
-            <span className="rail-drag-grip" aria-hidden="true">
-              <GripVertical size={12} strokeWidth={1.8} />
-            </span>
-          )}
-          <span className="ohlao-side-ico">
-            <PlatformLogo id={p.id} size={24} />
-          </span>
-          {!sidebarCollapsed && (
-            <span className="ohlao-side-meta">
-              <span className="ohlao-side-name">{p.name}</span>
-              <span className="ohlao-side-sub">{sub}</span>
-            </span>
-          )}
-          {!sidebarCollapsed && dotTone !== undefined && (
-            <span className={`ohlao-dot ohlao-side-dot${dotTone ? ` ${dotTone}` : ''}`} />
-          )}
-        </button>
-      </div>
-    );
-  };
+  const moreCount = localProxyEnabled ? 4 : 3;
+  const isMoreActive =
+    activeTab === 'enhance' || (activeTab === 'memory' && memorySection === 'guard');
 
   return (
     <aside
       className={`ohlao-sidebar rail-shell${sidebarCollapsed ? ' is-collapsed' : ''}${resizing ? ' is-resizing' : ''}`}
       style={sidebarCollapsed ? undefined : { width: railWidth }}
-      aria-label="我的 AI 工具导航"
+      aria-label="主导航"
     >
-      <div className="ohlao-side-head rail-side-head">
-        {!sidebarCollapsed && (
-          <div className="ohlao-side-title-wrap rail-title-wrap">
-            <span className="rail-title-text">AI 工具</span>
-            <span className="ohlao-side-count rail-count-badge">{installedCount}</span>
-          </div>
-        )}
-        <div className="rail-head-acts">
-          {!sidebarCollapsed && platformOrder.length > 0 && (
+      <div className="rail-scroll">
+        {/* Top Hero: Agent (本机 + active tool breadcrumb) */}
+        <div className="rail-agent-block">
+          <div className={`rail-agent-card${activeTab === 'main' ? ' is-active' : ''}`}>
             <button
               type="button"
-              className="ohlao-icon-btn"
-              style={{ width: 24, height: 24 }}
-              title="恢复默认排序（已安装优先）"
-              aria-label="恢复默认排序"
-              onClick={() => {
-                resetPlatformOrder();
-                pushToast({ text: '已恢复默认工具排序', tone: 'default', durationMs: 2200 });
-              }}
+              className="rail-agent-main-btn"
+              title={sidebarCollapsed ? 'Agent · 本机' : '返回 Agent 总览'}
+              onClick={openAgentHome}
             >
-              <RotateCcw size={12} strokeWidth={1.9} />
+              <Bot size={15} strokeWidth={1.9} className="rail-nav-ico" />
+              {!sidebarCollapsed && <span className="rail-agent-title">Agent</span>}
             </button>
-          )}
-          {!sidebarCollapsed && (
-            <button
-              type="button"
-              className="ohlao-icon-btn"
-              style={{ width: 24, height: 24 }}
-              title="重新扫描已安装工具 (Alt+R)"
-              aria-label="重新扫描"
-              onClick={() => void refreshState()}
-            >
-              <RefreshCw size={12} strokeWidth={1.9} />
-            </button>
-          )}
-          <button
-            type="button"
-            className="ohlao-icon-btn"
-            style={{ width: 24, height: 24 }}
-            title={sidebarCollapsed ? '展开侧栏 (Ctrl+B)' : '收起侧栏 (Ctrl+B)'}
-            aria-label={sidebarCollapsed ? '展开侧栏' : '收起侧栏'}
-            aria-expanded={!sidebarCollapsed}
-            data-testid="sidebar-collapse-toggle"
-            onClick={toggleSidebarCollapsed}
-          >
-            {sidebarCollapsed ? (
-              <PanelLeftOpen size={14} strokeWidth={1.9} />
-            ) : (
-              <PanelLeftClose size={14} strokeWidth={1.9} />
-            )}
-          </button>
-        </div>
-      </div>
-
-      {/* Full-height draggable AI Tool Zones (Dragged >> Installed >> Uninstalled) */}
-      <div className="ohlao-side-list rail-tools-scroll" role="listbox" aria-label="AI 工具专区列表">
-        {sorted.primary.map((p) => renderToolRow(p, false))}
-
-        {sorted.uninstalled.length > 0 && !sidebarCollapsed && (
-          <div className="rail-uninstalled-box">
-            <button
-              type="button"
-              className="rail-uninstalled-toggle"
-              aria-expanded={uninstalledOpen}
-              onClick={() => setUninstalledOpen((v) => !v)}
-            >
-              {uninstalledOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-              <span>未安装 ({sorted.uninstalled.length})</span>
-            </button>
-            {uninstalledOpen && (
-              <div className="rail-uninstalled-list">
-                {sorted.uninstalled.map((p) => renderToolRow(p, true))}
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-
-      {/* Unified neutral groups: 常规 / 扩展 / 外观 (环境体检统一在设置内，避免重复入口) */}
-      <nav className="rail-hub-section" aria-label="功能导航">
-        <div className="rail-hub-list">
-          {!sidebarCollapsed && <div className="rail-group-label">常规</div>}
-          <button
-            type="button"
-            className="rail-nav-row"
-            title="云端账号：登录中转站与云端创建 API Key"
-            onClick={() => openCloudAccountModal('cloud')}
-          >
-            <KeyRound size={15} strokeWidth={1.85} className="rail-nav-ico" />
-            {!sidebarCollapsed && <span className="rail-nav-label">云端账号</span>}
-          </button>
-          <button
-            type="button"
-            className={`rail-nav-row${activeTab === 'usage' ? ' active' : ''}`}
-            title={todayCostLabel ? `用量 · ${todayCostLabel}` : '用量与费用核验'}
-            onClick={() => openUsageTab('insights')}
-          >
-            <BarChart3 size={15} strokeWidth={1.85} className="rail-nav-ico" />
             {!sidebarCollapsed && (
-              <>
-                <span className="rail-nav-label">用量</span>
-                {todayCostLabel && <span className="rail-nav-metric">{todayCostLabel}</span>}
-              </>
+              <button
+                type="button"
+                className="rail-agent-chev"
+                aria-expanded={agentExpanded}
+                aria-label={agentExpanded ? '收起 Agent 子项' : '展开 Agent 子项'}
+                onClick={() => setAgentExpanded((v) => !v)}
+              >
+                {agentExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+              </button>
             )}
-          </button>
+          </div>
 
-          {!sidebarCollapsed && <div className="rail-group-label">扩展</div>}
-          <button
-            type="button"
-            className={`rail-nav-row${activeTab === 'plugins' && pluginSection !== 'skills' ? ' active' : ''}`}
-            title="MCP"
-            onClick={() => openPluginSection('mcp')}
-          >
-            <Server size={15} strokeWidth={1.85} className="rail-nav-ico" />
-            {!sidebarCollapsed && <span className="rail-nav-label">MCP</span>}
-          </button>
-          <button
-            type="button"
-            className={`rail-nav-row${activeTab === 'plugins' && pluginSection === 'skills' ? ' active' : ''}`}
-            title="Skills"
-            onClick={() => openPluginSection('skills')}
-          >
-            <BookOpen size={15} strokeWidth={1.85} className="rail-nav-ico" />
-            {!sidebarCollapsed && <span className="rail-nav-label">Skills</span>}
-          </button>
+          {!sidebarCollapsed && agentExpanded && (
+            <div className="rail-agent-children">
+              <button
+                type="button"
+                className={`rail-sub-row${activeTab === 'main' && agentView === 'home' ? ' active' : ''}`}
+                onClick={openAgentHome}
+              >
+                <Monitor size={13.5} strokeWidth={1.85} className="rail-nav-ico" />
+                <span className="rail-nav-label">本机</span>
+                {installedCount > 0 && <span className="rail-nav-metric">{installedCount}</span>}
+              </button>
+              {activeTab === 'main' && agentView === 'detail' && activeTool && (
+                <button
+                  type="button"
+                  className="rail-sub-row active"
+                  onClick={() => openClientZone(activeTool.id)}
+                >
+                  <PlatformLogo id={activeTool.id} size={14} />
+                  <span className="rail-nav-label">{activeTool.name}</span>
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* 1. 我的数据 */}
+        <nav className="rail-group" aria-label="我的数据">
+          {!sidebarCollapsed && <div className="rail-group-label">我的数据</div>}
           <button
             type="button"
             className={`rail-nav-row${activeTab === 'memory' && memorySection === 'vault' ? ' active' : ''}`}
             title="记忆库"
             onClick={() => openMemorySection('vault')}
           >
-            <BookMarked size={15} strokeWidth={1.85} className="rail-nav-ico" />
+            <BookMarked size={14.5} strokeWidth={1.8} className="rail-nav-ico" />
             {!sidebarCollapsed && <span className="rail-nav-label">记忆库</span>}
           </button>
           <button
@@ -404,44 +255,165 @@ export function MainRailSidebar() {
             title="知识图谱"
             onClick={() => openMemorySection('graph')}
           >
-            <Network size={15} strokeWidth={1.85} className="rail-nav-ico" />
+            <Network size={14.5} strokeWidth={1.8} className="rail-nav-ico" />
             {!sidebarCollapsed && <span className="rail-nav-label">知识图谱</span>}
           </button>
           <button
             type="button"
-            className={`rail-nav-row${activeTab === 'memory' && (memorySection === 'rules' || memorySection === 'guard') ? ' active' : ''}`}
-            title="规则与护栏"
+            className={`rail-nav-row${activeTab === 'memory' && memorySection === 'rules' ? ' active' : ''}`}
+            title="规则"
             onClick={() => openMemorySection('rules')}
           >
-            <ShieldCheck size={15} strokeWidth={1.85} className="rail-nav-ico" />
-            {!sidebarCollapsed && <span className="rail-nav-label">规则与护栏</span>}
+            <FileCode2 size={14.5} strokeWidth={1.8} className="rail-nav-ico" />
+            {!sidebarCollapsed && <span className="rail-nav-label">规则</span>}
           </button>
+        </nav>
 
-          {!sidebarCollapsed && <div className="rail-group-label">外观</div>}
+        {/* 2. 我的模型 */}
+        <nav className="rail-group" aria-label="我的模型">
+          {!sidebarCollapsed && <div className="rail-group-label">我的模型</div>}
           <button
             type="button"
-            className={`rail-nav-row${activeTab === 'enhance' ? ' active' : ''}`}
-            title="外观与桌宠"
-            data-testid="sidebar-appearance-btn"
-            onClick={() => openDiyItem('themes')}
+            className={`rail-nav-row${activeTab === 'providers' ? ' active' : ''}`}
+            title="供应商与账号"
+            onClick={() => setActiveTab('providers')}
           >
-            <Sparkles size={15} strokeWidth={1.85} className="rail-nav-ico" />
-            {!sidebarCollapsed && <span className="rail-nav-label">外观与桌宠</span>}
+            <KeyRound size={14.5} strokeWidth={1.8} className="rail-nav-ico" />
+            {!sidebarCollapsed && (
+              <>
+                <span className="rail-nav-label">供应商</span>
+                {providerCount > 0 && <span className="rail-nav-metric">{providerCount}</span>}
+              </>
+            )}
           </button>
-        </div>
-      </nav>
+        </nav>
 
-      {/* Pinned Compact Footer Row: 安装 | 设置 */}
-      <div className="ohlao-side-foot rail-foot-bar">
-        <button
-          type="button"
-          className="rail-foot-btn"
-          title="安装工具"
-          onClick={() => setInstallAppsOpen(true)}
-        >
-          <LayoutGrid size={14} strokeWidth={1.85} />
-          {!sidebarCollapsed && <span>安装</span>}
-        </button>
+        {/* 3. 观测 */}
+        <nav className="rail-group" aria-label="观测">
+          {!sidebarCollapsed && <div className="rail-group-label">观测</div>}
+          <button
+            type="button"
+            className={`rail-nav-row${activeTab === 'usage' ? ' active' : ''}`}
+            title={todayCostLabel ? `用量 · ${todayCostLabel}` : '用量'}
+            onClick={() => openUsageTab('insights')}
+          >
+            <BarChart3 size={14.5} strokeWidth={1.8} className="rail-nav-ico" />
+            {!sidebarCollapsed && (
+              <>
+                <span className="rail-nav-label">用量</span>
+                {todayCostLabel && <span className="rail-nav-metric">{todayCostLabel}</span>}
+              </>
+            )}
+          </button>
+        </nav>
+
+        {/* 4. 扩展 */}
+        <nav className="rail-group" aria-label="扩展">
+          {!sidebarCollapsed && <div className="rail-group-label">扩展</div>}
+          <button
+            type="button"
+            className={`rail-nav-row${activeTab === 'plugins' && pluginSection !== 'skills' ? ' active' : ''}`}
+            title="MCP"
+            onClick={() => openPluginSection('mcp')}
+          >
+            <Server size={14.5} strokeWidth={1.8} className="rail-nav-ico" />
+            {!sidebarCollapsed && <span className="rail-nav-label">MCP</span>}
+          </button>
+          <button
+            type="button"
+            className={`rail-nav-row${activeTab === 'plugins' && pluginSection === 'skills' ? ' active' : ''}`}
+            title="Skills"
+            onClick={() => openPluginSection('skills')}
+          >
+            <BookOpen size={14.5} strokeWidth={1.8} className="rail-nav-ico" />
+            {!sidebarCollapsed && <span className="rail-nav-label">Skills</span>}
+          </button>
+        </nav>
+
+        {/* 5. 更多功能（默认折叠，不打扰主流程） */}
+        <nav className="rail-group rail-more-group" aria-label="更多功能">
+          {!sidebarCollapsed ? (
+            <button
+              type="button"
+              className={`rail-more-toggle${isMoreActive ? ' has-active' : ''}`}
+              aria-expanded={moreOpen}
+              onClick={toggleMore}
+            >
+              <span>更多功能 {moreCount}</span>
+              {moreOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+            </button>
+          ) : (
+            <div className="rail-collapsed-sep" aria-hidden="true" />
+          )}
+
+          {(moreOpen || sidebarCollapsed || isMoreActive) && (
+            <div className="rail-more-list">
+              <button
+                type="button"
+                className={`rail-nav-row${activeTab === 'memory' && memorySection === 'guard' ? ' active' : ''}`}
+                title="安全护栏"
+                onClick={() => openMemorySection('guard')}
+              >
+                <ShieldCheck size={14.5} strokeWidth={1.8} className="rail-nav-ico" />
+                {!sidebarCollapsed && (
+                  <>
+                    <span className="rail-nav-label">护栏</span>
+                    <span className="rail-nav-action">打开</span>
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
+                className={`rail-nav-row${activeTab === 'enhance' ? ' active' : ''}`}
+                title="外观与桌宠"
+                data-testid="sidebar-appearance-btn"
+                onClick={() => openDiyItem('themes')}
+              >
+                <Sparkles size={14.5} strokeWidth={1.8} className="rail-nav-ico" />
+                {!sidebarCollapsed && (
+                  <>
+                    <span className="rail-nav-label">外观与桌宠</span>
+                    <span className="rail-nav-action">打开</span>
+                  </>
+                )}
+              </button>
+              {localProxyEnabled && (
+                <button
+                  type="button"
+                  className="rail-nav-row"
+                  title="本地网关"
+                  onClick={() => setLocalProxyDrawerOpen(true)}
+                >
+                  <Network size={14.5} strokeWidth={1.8} className="rail-nav-ico" />
+                  {!sidebarCollapsed && (
+                    <>
+                      <span className="rail-nav-label">本地网关</span>
+                      <span className="rail-nav-action">打开</span>
+                    </>
+                  )}
+                </button>
+              )}
+              <button
+                type="button"
+                className="rail-nav-row"
+                title="环境体检"
+                onClick={() => openSettingsModal('env')}
+              >
+                <HeartPulse size={14.5} strokeWidth={1.8} className="rail-nav-ico" />
+                {!sidebarCollapsed && (
+                  <>
+                    <span className="rail-nav-label">环境体检</span>
+                    <span className="rail-nav-action">打开</span>
+                  </>
+                )}
+              </button>
+            </div>
+          )}
+        </nav>
+      </div>
+
+      {/* Pinned Quiet Footer: 设置 + 收起侧栏 */}
+      <div className="rail-foot-bar">
         <button
           type="button"
           className={`rail-foot-btn${settingsModal.open ? ' active' : ''}`}
@@ -450,10 +422,21 @@ export function MainRailSidebar() {
           onClick={() => openSettingsModal('general')}
         >
           <span className="rail-foot-ico-wrap">
-            <Settings size={14} strokeWidth={1.85} />
+            <Settings size={14.5} strokeWidth={1.8} />
             {hasNewVer && <span className="rail-foot-dot" aria-hidden="true" />}
           </span>
           {!sidebarCollapsed && <span>设置</span>}
+        </button>
+        <button
+          type="button"
+          className="rail-collapse-btn"
+          title={sidebarCollapsed ? '展开侧栏 (Ctrl+B)' : '收起侧栏 (Ctrl+B)'}
+          aria-label={sidebarCollapsed ? '展开侧栏' : '收起侧栏'}
+          aria-expanded={!sidebarCollapsed}
+          data-testid="sidebar-collapse-toggle"
+          onClick={toggleSidebarCollapsed}
+        >
+          {sidebarCollapsed ? <PanelLeftOpen size={14} strokeWidth={1.85} /> : <PanelLeftClose size={14} strokeWidth={1.85} />}
         </button>
       </div>
 

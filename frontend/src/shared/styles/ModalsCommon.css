@@ -467,10 +467,12 @@
 }
 
 .cm-input {
-  flex: 1;
+  width: 100%;
+  flex: 0 0 auto;
   min-width: 0;
-  height: 34px;
-  padding: 0 10px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0 11px;
   border-radius: 8px;
   border: 1px solid var(--ui-border);
   background: var(--ui-surface);
@@ -478,15 +480,24 @@
   font-family: inherit;
   font-size: 13px;
   outline: none;
-  transition: border-color 140ms ease;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.cm-inline-form .cm-input {
+  width: auto;
+  flex: 1 1 auto;
 }
 
 .cm-input:focus {
   border-color: var(--ui-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-accent) 16%, transparent);
 }
 
 .cm-select {
-  height: 34px;
+  width: 100%;
+  flex: 0 0 auto;
+  height: 36px;
+  min-height: 36px;
   padding: 0 10px;
   border-radius: 8px;
   border: 1px solid var(--ui-border);
@@ -495,10 +506,16 @@
   font-family: inherit;
   font-size: 13px;
   outline: none;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.cm-inline-form .cm-select {
+  width: auto;
 }
 
 .cm-select:focus {
   border-color: var(--ui-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-accent) 16%, transparent);
 }
 
 .cm-form-grid {
@@ -510,7 +527,7 @@
 .cm-field {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
 }
 
 .cm-field-label {

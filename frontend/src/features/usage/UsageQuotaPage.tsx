@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { BarChart3, Network, Server, ShieldCheck } from 'lucide-react';
 import { InsightsPage } from './InsightsPage';
-import { LocalProxyDrawer } from './LocalProxyDrawer';
 import { RelayUsagePanel } from './RelayUsagePanel';
 import { CostReconciliationPanel } from '@/features/costaudit';
 import { useApp } from '@/store/AppContext';
@@ -85,7 +84,6 @@ export function UsageQuotaPage() {
         {effectiveTab === 'relay' && <RelayUsagePanel headerSlot={headerSlotEl} />}
         {effectiveTab === 'audit' && <CostReconciliationPanel headerSlot={headerSlotEl} />}
       </div>
-      <LocalProxyDrawer />
     </main>
   );
 }

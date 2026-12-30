@@ -163,7 +163,7 @@ const SETTINGS_NAV_GROUPS: SettingsNavGroup[] = [
 ];
 
 const SHORTCUT_ITEMS: Array<{ label: string; keys: string }> = [
-  { label: '切换工具 / 用量 / 扩展 / 记忆', keys: 'Ctrl + 1~4' },
+  { label: '切换 Agent / 供应商 / 用量 / MCP / 记忆库', keys: 'Ctrl + 1~5' },
   { label: '打开命令面板', keys: 'Ctrl + K' },
   { label: '聚焦账号搜索框', keys: '/' },
   { label: '收起 / 展开左侧栏', keys: 'Ctrl + B' },

@@ -1,4 +1,5 @@
-export type TopTabId = 'main' | 'usage' | 'plugins' | 'memory' | 'enhance';
+export type TopTabId = 'main' | 'providers' | 'usage' | 'plugins' | 'memory' | 'enhance';
+export type AgentViewMode = 'home' | 'detail';
 export type ClientZoneTabId = 'keys' | 'plugins' | 'memory' | 'customize';
 export type UsageSubTab = 'quota' | 'relay' | 'audit' | 'summary' | 'insights';
 export type AppearanceViewMode = 'themes' | 'diy';

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
+  ArrowLeft,
   Check,
   ChevronDown,
   Cloud,
@@ -161,6 +162,8 @@ export function WorkbenchPage() {
     state,
     selectedPlatform,
     platformOrder,
+    openAgentHome,
+    openClientZone,
     refreshState,
     openCcsKeyModal,
     openOfficialModal,
@@ -1050,26 +1053,35 @@ export function WorkbenchPage() {
   const hasLegacyTheme = Boolean(state?.theme || state?.themeDone);
 
   return (
-    <main className="ohlao-inset-pane" aria-label={activePlat ? `${activePlat.name} 专区` : '工具专区'}>
-        {(() => {
-          const plats = state?.platforms ?? [];
-          const connected = plats.filter((x) => x.configured && x.mode !== 'official').length;
-          const official = plats.filter((x) => x.mode === 'official' && (x.installed || x.configured)).length;
-          const installed = plats.filter((x) => x.installed || x.configured).length;
-          const missing = plats.length - installed;
-          return (
-            <div className="wb-status-strip" role="status" aria-label="工具接入总览">
-              <span className="wb-status-item"><span className="ohlao-dot ok" />已接入 {connected}</span>
-              <span className="wb-status-item"><span className="ohlao-dot info" />官方模式 {official}</span>
-              <span className="wb-status-item">已安装 {installed} / {plats.length}</span>
-              {missing > 0 && (
-                <button type="button" className="wb-status-link" onClick={() => setInstallAppsOpen(true)}>
-                  未安装 {missing} · 安装工具
-                </button>
-              )}
+    <main className="ohlao-inset-pane wb-pane" aria-label={activePlat ? `${activePlat.name} 专区` : '工具专区'}>
+      <div className="wb-container">
+        {/* Clean Back-to-Agent Breadcrumb + 1-Click Installed Tool Switcher */}
+        <div className="wb-breadcrumb-bar" aria-label="返回与快速切端">
+          <button type="button" className="wb-back-btn" onClick={openAgentHome}>
+            <ArrowLeft size={13.5} strokeWidth={1.9} />
+            <span>Agent</span>
+          </button>
+          {installedPlats.length > 1 && (
+            <div className="wb-switcher-pills" role="tablist" aria-label="切换已安装工具">
+              {installedPlats.map((p) => {
+                const isCur = activePlat?.id === p.id;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isCur}
+                    className={`wb-switcher-pill${isCur ? ' active' : ''}`}
+                    onClick={() => openClientZone(p.id)}
+                  >
+                    <PlatformLogo id={p.id} size={14} />
+                    <span>{p.name}</span>
+                  </button>
+                );
+              })}
             </div>
-          );
-        })()}
+          )}
+        </div>
         {!activePlat ? (
           <UiEmptyState title="未检测到已安装工具">
             <UiButton variant="primary" size="sm" onClick={() => setInstallAppsOpen(true)}>
@@ -1813,6 +1825,7 @@ export function WorkbenchPage() {
             )}
           </>
         )}
+      </div>
     </main>
   );
 }

@@ -105,19 +105,19 @@
 }
 
 .cdw-badge.is-none {
-  color: var(--ui-success, #2e7d4f);
+  color: var(--ui-success);
 }
 
 .cdw-badge.is-light {
-  color: var(--ui-warning, #9a6a12);
+  color: var(--ui-warning);
 }
 
 .cdw-badge.is-heavy {
-  color: var(--ui-danger, #b3382e);
+  color: var(--ui-danger);
 }
 
 .cdw-badge.is-active {
-  color: var(--ui-success, #2e7d4f);
+  color: var(--ui-success);
 }
 
 .cdw-badge.is-manual {
@@ -125,20 +125,68 @@
 }
 
 .cdw-badge.is-nominal {
-  color: var(--ui-danger, #b3382e);
+  color: var(--ui-danger);
   border-style: dashed;
 }
 
-/* 套装横带 */
-.cdw-suite-strip {
+/* 全端换肤单行紧凑栏（无横向滚动条） */
+.cdw-suite-bar {
   display: flex;
-  gap: 8px;
-  overflow-x: auto;
-  padding-bottom: 4px;
-  scrollbar-width: thin;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--ui-border);
+  background: color-mix(in srgb, var(--ui-soft) 55%, var(--ui-surface));
 }
 
-.cdw-suite-chip,
+.cdw-suite-bar-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ui-text);
+  white-space: nowrap;
+}
+
+.cdw-suite-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 8px 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-surface);
+  transition: border-color 140ms ease;
+}
+
+.cdw-suite-picker:focus-within {
+  border-color: var(--ui-accent);
+}
+
+.cdw-suite-select {
+  height: 28px;
+  border: 0;
+  background: transparent;
+  color: var(--ui-text);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 550;
+  cursor: pointer;
+  outline: none;
+  padding-right: 4px;
+}
+
+.cdw-suite-bar-sub {
+  flex: 1;
+  min-width: 140px;
+  font-size: 12px;
+  color: var(--ui-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .cdw-pack-chip {
   display: inline-flex;
   align-items: center;
@@ -154,7 +202,6 @@
   cursor: pointer;
 }
 
-.cdw-suite-chip.is-selected,
 .cdw-pack-chip.is-selected {
   border-color: var(--ui-accent);
   font-weight: 620;

@@ -397,7 +397,7 @@ export function CloudAccountModal() {
                 </div>
               </form>
             ) : (
-              <form onSubmit={handleLoginSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <form onSubmit={handleLoginSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                 <div className="cm-seg-row" role="tablist" aria-label="登录方式">
                   <button
                     type="button"

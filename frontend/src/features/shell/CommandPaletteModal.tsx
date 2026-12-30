@@ -67,8 +67,9 @@ export function CommandPaletteModal() {
     commandPaletteOpen,
     setCommandPaletteOpen,
     setActiveTab,
+    openAgentHome,
     openUsageTab,
-    selectPlatform,
+    openClientZone,
     openDiyItem,
     openMemorySection,
     setPluginSection,
@@ -101,13 +102,25 @@ export function CommandPaletteModal() {
       {
         id: 'nav-main',
         group: '导航',
-        label: '前往 · AI 工具',
-        keywords: 'workbench main 工具 账号 key',
+        label: '前往 · Agent 总览',
+        keywords: 'agent home workbench main 工具 首页',
         shortcut: 'Ctrl+1',
         Icon: Plug,
         run: () => {
           close();
-          setActiveTab('main');
+          openAgentHome();
+        },
+      },
+      {
+        id: 'nav-providers',
+        group: '导航',
+        label: '前往 · 供应商与账号',
+        keywords: 'providers accounts keys 供应商 账号 官方订阅 api key',
+        shortcut: 'Ctrl+2',
+        Icon: KeyRound,
+        run: () => {
+          close();
+          setActiveTab('providers');
         },
       },
       {
@@ -115,7 +128,7 @@ export function CommandPaletteModal() {
         group: '导航',
         label: '前往 · 用量 / 本地会话',
         keywords: 'usage insights session 用量 费用 会话 回放',
-        shortcut: 'Ctrl+2',
+        shortcut: 'Ctrl+3',
         Icon: Gauge,
         run: () => {
           close();
@@ -138,7 +151,7 @@ export function CommandPaletteModal() {
         group: '导航',
         label: '前往 · MCP',
         keywords: 'plugins mcp 插件 服务器',
-        shortcut: 'Ctrl+3',
+        shortcut: 'Ctrl+4',
         Icon: Blocks,
         run: () => {
           close();
@@ -151,7 +164,7 @@ export function CommandPaletteModal() {
         group: '导航',
         label: '前往 · 记忆库',
         keywords: 'memory vault obsidian 记忆 笔记',
-        shortcut: 'Ctrl+4',
+        shortcut: 'Ctrl+5',
         Icon: Brain,
         run: () => {
           close();
@@ -174,7 +187,6 @@ export function CommandPaletteModal() {
         group: '导航',
         label: '前往 · 外观与桌宠',
         keywords: 'appearance theme workshop pet 桌宠 主题 工坊',
-        shortcut: 'Ctrl+5',
         Icon: Palette,
         run: () => {
           close();
@@ -405,8 +417,7 @@ export function CommandPaletteModal() {
         Icon: Terminal,
         run: () => {
           close();
-          setActiveTab('main');
-          void selectPlatform(p.id);
+          openClientZone(p.id);
         },
       });
     }
@@ -417,8 +428,9 @@ export function CommandPaletteModal() {
     resolvedMode,
     setCommandPaletteOpen,
     setActiveTab,
+    openAgentHome,
     openUsageTab,
-    selectPlatform,
+    openClientZone,
     openDiyItem,
     openMemorySection,
     setPluginSection,

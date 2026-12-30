@@ -27,30 +27,18 @@ const CATEGORY_ORDER: Array<{ id: string; label: string }> = [
 ];
 
 const SUPPORT_LABEL: Record<string, { text: string; tone: 'success' | 'warning' | 'info' | 'neutral' }> = {
-  full: { text: '真支持', tone: 'success' },
+  full: { text: '可自动换肤', tone: 'success' },
   partial: { text: '部分支持', tone: 'warning' },
-  manual: { text: '手动一步', tone: 'info' },
-  guide: { text: '说明卡', tone: 'neutral' },
-};
-
-const INTRUSION_LABEL: Record<string, { text: string; cls: string }> = {
-  none: { text: '非侵入', cls: 'is-none' },
-  light: { text: '轻侵入', cls: 'is-light' },
-  heavy: { text: '重侵入', cls: 'is-heavy' },
-};
-
-const OFFICIAL_LABEL: Record<string, string> = {
-  recommended: '官方推荐',
-  tolerated: '官方容忍',
-  community: '社区方案',
+  manual: { text: '需手动粘贴', tone: 'info' },
+  guide: { text: '暂不支持', tone: 'neutral' },
 };
 
 const STATUS_LABEL: Record<string, { text: string; cls: string }> = {
-  active: { text: '真生效', cls: 'is-active' },
-  manual: { text: '需手动一步', cls: 'is-manual' },
-  nominal: { text: '名义支持', cls: 'is-nominal' },
-  guide: { text: '官方设置内', cls: 'is-guide' },
-  unsupported: { text: '无接口', cls: 'is-guide' },
+  active: { text: '自动生效', cls: 'is-active' },
+  manual: { text: '需手动粘贴', cls: 'is-manual' },
+  nominal: { text: '待验证', cls: 'is-nominal' },
+  guide: { text: '软件内设置', cls: 'is-guide' },
+  unsupported: { text: '暂不支持', cls: 'is-guide' },
 };
 
 const ELECTRON_OF: Record<string, string> = {
@@ -58,33 +46,24 @@ const ELECTRON_OF: Record<string, string> = {
   opencode: 'opencode-electron',
 };
 
-function worstIntrusion(t: SkinTargetStatus): string {
-  const rank: Record<string, number> = { none: 0, light: 1, heavy: 2 };
-  let worst = 'none';
-  for (const md of t.methods ?? []) {
-    if (md.status === 'active' || md.status === 'manual') {
-      if ((rank[md.intrusion] ?? 0) > (rank[worst] ?? 0)) worst = md.intrusion;
-    }
-  }
-  return worst;
+function stripSuiteSuffix(name: string): string {
+  return name.replace(/套装$/u, '').trim() || name;
 }
 
 function currentLabel(t: SkinTargetStatus): string {
   if (t.pendingManual) return '已生成 · 待手动粘贴';
   if (t.applied && t.currentTheme) return `当前：${t.currentTheme}`;
-  if (t.applied) return '已装扮';
-  if (t.support === 'guide') return '无可下发接口';
-  return '未装扮';
+  if (t.applied) return '已应用';
+  if (t.support === 'guide') return '仅支持在软件内修改';
+  return '默认外观';
 }
 
 function MethodBadges({ md }: { md: SkinMethodMeta }) {
-  const intrusion = INTRUSION_LABEL[md.intrusion] ?? INTRUSION_LABEL.none;
   const status = STATUS_LABEL[md.status] ?? STATUS_LABEL.guide;
   return (
     <span className="cdw-badges">
       <span className={`cdw-badge ${status.cls}`}>{status.text}</span>
-      <span className={`cdw-badge ${intrusion.cls}`}>{intrusion.text}</span>
-      <span className="cdw-badge is-official">{OFFICIAL_LABEL[md.official] ?? md.official}</span>
+      {md.intrusion === 'heavy' && <span className="cdw-badge is-heavy">需修改程序文件</span>}
     </span>
   );
 }
@@ -94,7 +73,8 @@ export function ClientDiyWall() {
   const { skinsState, diy, saveDiyScopes, restoreScopes, setIncludeElectron } = useSkinsStudio();
   const [openId, setOpenId] = useState('');
   const [busy, setBusy] = useState('');
-  const [suitePick, setSuitePick] = useState<CraftSuiteItem | null>(null);
+  const [selectedSuiteId, setSelectedSuiteId] = useState('');
+  const [suiteConfirmOpen, setSuiteConfirmOpen] = useState(false);
   const [packPick, setPackPick] = useState('');
 
   const targets = useMemo<SkinTargetStatus[]>(() => {
@@ -115,17 +95,25 @@ export function ClientDiyWall() {
   const packs = skinsState?.packs ?? [];
   const suites = skinsState?.suites ?? [];
   const activePackId = packPick || diy.packId || skinsState?.activePack || packs[0]?.id || '';
+  const activeSuite: CraftSuiteItem | null = useMemo(() => {
+    if (suites.length === 0) return null;
+    if (selectedSuiteId) {
+      const hit = suites.find((s) => s.id === selectedSuiteId);
+      if (hit) return hit;
+    }
+    return suites.find((s) => s.installed) ?? suites[0] ?? null;
+  }, [suites, selectedSuiteId]);
 
-  // 套装确认清单：逐端列方法与侵入等级，说明卡端明说跳过。
+  // 全端换肤确认清单：仅展示已安装工具
   const suiteRows = useMemo(() => {
-    if (!suitePick) return [];
+    if (!suiteConfirmOpen || !activeSuite) return [];
     return wallTargets
       .filter((t) => t.installed)
       .map((t) => {
         const themeMethod = (t.methods ?? []).find((md) => md.scope === 'theme');
         return { target: t, method: themeMethod };
       });
-  }, [suitePick, wallTargets]);
+  }, [suiteConfirmOpen, activeSuite, wallTargets]);
   const suiteApplyIds = suiteRows
     .filter((r) => r.target.support !== 'guide')
     .map((r) => r.target.id);
@@ -173,19 +161,19 @@ export function ClientDiyWall() {
   };
 
   const applySuite = async () => {
-    if (!suitePick || suiteApplyIds.length === 0) return;
-    setBusy(`suite:${suitePick.id}`);
+    if (!activeSuite || suiteApplyIds.length === 0) return;
+    setBusy(`suite:${activeSuite.id}`);
     try {
       const res = await saveDiyScopes({
-        suiteId: suitePick.id,
+        suiteId: activeSuite.id,
         applyNow: true,
         targetsOverride: suiteApplyIds,
       });
       pushToast({
-        text: `套装「${suitePick.name}」已应用到 ${res.applied?.length ?? 0} 端`,
+        text: `已将「${stripSuiteSuffix(activeSuite.name)}」应用到 ${res.applied?.length ?? 0} 端`,
         tone: 'ok',
       });
-      setSuitePick(null);
+      setSuiteConfirmOpen(false);
     } catch (err) {
       pushToast({ text: err instanceof Error ? err.message : String(err), tone: 'err' });
     } finally {
@@ -288,7 +276,7 @@ export function ClientDiyWall() {
 
         {canApply && (
           <div className="cdw-apply-box">
-            <div className="cdw-apply-title">给 {t.name} 换装（选配色，只下发到这一端）</div>
+            <div className="cdw-apply-title">选择配色（仅应用到 {t.name}）</div>
             <div className="cdw-pack-row" role="radiogroup" aria-label="选择配色">
               {packs.map((p) => (
                 <button
@@ -338,7 +326,7 @@ export function ClientDiyWall() {
           <details className="cdw-deep">
             <summary>
               <TriangleAlert size={13} strokeWidth={1.9} />
-              <span>深度换肤（桌面壳注入，默认关）</span>
+              <span>高级：桌面端界面注入（可选）</span>
             </summary>
             <div className="cdw-deep-body">
               {(electronTarget.methods ?? []).map((md) => (
@@ -363,39 +351,55 @@ export function ClientDiyWall() {
 
   return (
     <div className="cdw-wall">
-      {suites.length > 0 && (
-        <section className="cdw-suites" aria-label="跨端套装">
-          <div className="cdw-section-title">跨端套装（一键全端同色，应用前逐端确认方法）</div>
-          <div className="cdw-suite-strip">
-            {suites.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                className={`cdw-suite-chip${suitePick?.id === s.id ? ' is-selected' : ''}${s.installed ? ' is-active' : ''}`}
-                onClick={() => setSuitePick(suitePick?.id === s.id ? null : s)}
-                title={s.summary || s.subtitle || s.name}
+      {suites.length > 0 && activeSuite && (
+        <section className="cdw-suites" aria-label="全端换肤">
+          <div className="cdw-suite-bar">
+            <span className="cdw-suite-bar-label">全端换肤</span>
+            <div className="cdw-suite-picker">
+              <span className="cdw-pack-swatches" aria-hidden="true">
+                {(activeSuite.swatches ?? []).slice(0, 3).map((c, i) => (
+                  <span key={i} style={{ background: c }} />
+                ))}
+              </span>
+              <select
+                className="cdw-suite-select"
+                aria-label="选择全端配色"
+                value={activeSuite.id}
+                onChange={(e) => {
+                  setSelectedSuiteId(e.target.value);
+                  setSuiteConfirmOpen(false);
+                }}
               >
-                <span className="cdw-pack-swatches">
-                  {(s.swatches ?? []).slice(0, 3).map((c, i) => (
-                    <span key={i} style={{ background: c }} />
-                  ))}
-                </span>
-                <span>{s.name}</span>
-                {s.installed && <UiBadge variant="dot" tone="success">使用中</UiBadge>}
-              </button>
-            ))}
+                {suites.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {stripSuiteSuffix(s.name)}{s.installed ? '（当前）' : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {activeSuite.subtitle && (
+              <span className="cdw-suite-bar-sub">{activeSuite.subtitle}</span>
+            )}
+            <UiButton
+              variant={suiteConfirmOpen ? 'outline' : 'primary'}
+              size="sm"
+              onClick={() => setSuiteConfirmOpen((v) => !v)}
+            >
+              <span>{suiteConfirmOpen ? '收起确认' : '应用到全部端'}</span>
+            </UiButton>
           </div>
-          {suitePick && (
+
+          {suiteConfirmOpen && (
             <div className="cdw-suite-confirm">
               <div className="cdw-apply-title">
-                应用套装「{suitePick.name}」前确认：每端用什么方法、侵入到什么程度
+                将「{stripSuiteSuffix(activeSuite.name)}」应用到以下已安装工具
               </div>
               <div className="cdw-suite-rows">
                 {suiteRows.map(({ target: t, method }) => (
                   <div key={t.id} className="cdw-suite-row">
                     <span className="cdw-suite-row-name">{t.name}</span>
                     {t.support === 'guide' ? (
-                      <span className="cdw-method-note">跳过：{method?.method ?? '无可下发接口'}</span>
+                      <span className="cdw-method-note">暂不支持自动换肤，跳过</span>
                     ) : (
                       <>
                         <span className="cdw-method-desc">{method?.method ?? t.note}</span>
@@ -405,7 +409,7 @@ export function ClientDiyWall() {
                   </div>
                 ))}
                 {suiteRows.length === 0 && (
-                  <div className="cdw-method-note">还没有检测到已安装的端，先去「接上」装一个工具。</div>
+                  <div className="cdw-method-note">暂未检测到已安装工具，请先点击左侧栏底部「安装」。</div>
                 )}
               </div>
               <div style={{ display: 'flex', gap: 8 }}>
@@ -413,12 +417,12 @@ export function ClientDiyWall() {
                   variant="primary"
                   size="sm"
                   disabled={suiteApplyIds.length === 0}
-                  loading={busy === `suite:${suitePick.id}`}
+                  loading={busy === `suite:${activeSuite.id}`}
                   onClick={() => void applySuite()}
                 >
-                  <span>确认应用到 {suiteApplyIds.length} 端</span>
+                  <span>确认应用 ({suiteApplyIds.length} 端)</span>
                 </UiButton>
-                <UiButton variant="ghost" size="sm" onClick={() => setSuitePick(null)}>
+                <UiButton variant="ghost" size="sm" onClick={() => setSuiteConfirmOpen(false)}>
                   <span>取消</span>
                 </UiButton>
               </div>
@@ -436,7 +440,6 @@ export function ClientDiyWall() {
             <div className="cdw-grid">
               {group.map((t) => {
                 const support = SUPPORT_LABEL[t.support ?? 'guide'] ?? SUPPORT_LABEL.guide;
-                const intrusion = INTRUSION_LABEL[worstIntrusion(t)];
                 return (
                   <button
                     key={t.id}
@@ -450,9 +453,6 @@ export function ClientDiyWall() {
                     </span>
                     <span className="cdw-card-meta">
                       <UiBadge variant="dot" tone={support.tone}>{support.text}</UiBadge>
-                      {t.support !== 'guide' && (
-                        <span className={`cdw-badge ${intrusion.cls}`}>{intrusion.text}</span>
-                      )}
                       {!t.installed && <span className="cdw-badge is-guide">未安装</span>}
                     </span>
                     <span className="cdw-card-current">{currentLabel(t)}</span>

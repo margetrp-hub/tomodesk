@@ -1,3 +1,5 @@
+export { AgentHomePage } from './AgentHomePage';
+export { ProvidersPage } from './ProvidersPage';
 export { WorkbenchPage } from './WorkbenchPage';
 export { CcsKeyModal } from './CcsKeyModal';
 export { OfficialAccountModal } from './OfficialAccountModal';
