@@ -75,6 +75,17 @@ export interface SkinDIYConfig {
   updatedAt?: string;
 }
 
+export interface SkinMethodMeta {
+  scope: string;
+  label: string;
+  method: string;
+  intrusion: 'none' | 'light' | 'heavy' | string;
+  official: 'recommended' | 'tolerated' | 'community' | string;
+  restore: string;
+  status: 'active' | 'manual' | 'nominal' | 'guide' | 'unsupported' | string;
+  note?: string;
+}
+
 export interface SkinTargetStatus {
   id: string;
   name: string;
@@ -88,6 +99,12 @@ export interface SkinTargetStatus {
   configPath?: string;
   safeToInject?: boolean;
   note?: string;
+  /** 按端 DIY 方法说明书（后端下发） */
+  category?: 'chat' | 'graphic' | 'cli' | 'host-editor' | 'host-terminal' | string;
+  support?: 'full' | 'partial' | 'manual' | 'guide' | string;
+  methods?: SkinMethodMeta[];
+  /** 已生成待手动一步（如 Cherry 粘贴 CSS），不算已装 */
+  pendingManual?: boolean;
 }
 
 export interface CraftSkinPack {
@@ -503,7 +520,7 @@ export function applySkinsStateSnapshot(next: SkinsStateFull | null, nextDiy?: S
   let sel = snapshot.selectedTargets;
   let inited = snapshot.targetsInitialized;
   if (!inited && targets.length > 0) {
-    const installed = targets.filter((t) => t.installed).map((t) => t.id);
+    const installed = targets.filter((t) => t.installed && t.support !== 'guide').map((t) => t.id);
     sel = installed.length > 0 ? installed : targets.slice(0, 3).map((t) => t.id);
     inited = true;
   } else if (inited && targets.length > 0) {

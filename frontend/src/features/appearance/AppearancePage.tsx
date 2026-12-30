@@ -27,6 +27,7 @@ import { UiBadge, UiButton, UiEmptyState } from '@ai-design-system/react/core';
 import { UiGlowBorder } from '@ai-design-system/react/effects';
 import { apiGet, apiPost, authedUrl, openExternalUrl } from '@/lib/api';
 import { CompactTargetPicker, type TargetScopeFilter } from './diy/CompactTargetPicker';
+import { ClientDiyWall } from './diy/ClientDiyWall';
 import { SkinApplyReceiptBar } from './diy/SkinApplyReceiptBar';
 import { WallpapersPanel } from './diy/WallpapersPanel';
 import { PalettesPanel } from './diy/PalettesPanel';
@@ -50,7 +51,7 @@ import './diy/DiyPanels.css';
 import './DiyStudioPage.css';
 import './AppearancePage.css';
 
-type ThemeSourceTab = 'installed' | 'workshop';
+type ThemeSourceTab = 'clients' | 'installed' | 'workshop';
 type WorkshopFilter = 'all' | 'uninstalled';
 
 interface AppearanceModuleDef {
@@ -266,7 +267,7 @@ export function AppearancePage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const moreMenuRef = useRef<HTMLDivElement>(null);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
-  const [themeTab, setThemeTab] = useState<ThemeSourceTab>('installed');
+  const [themeTab, setThemeTab] = useState<ThemeSourceTab>('clients');
   const [workshopFilter, setWorkshopFilter] = useState<WorkshopFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [paletteTuneOpen, setPaletteTuneOpen] = useState(false);
@@ -799,7 +800,7 @@ export function AppearancePage() {
                 onClick={() => setDiyItem(m.id)}
               >
                 <Icon size={13} strokeWidth={1.9} />
-                <span>{id === 'themes' ? '主题与工坊' : '桌宠'}</span>
+                <span>{id === 'themes' ? '外观 DIY' : '桌宠'}</span>
                 {hasActive && <span className="ohlao-dot ok" aria-hidden="true" />}
               </button>
             );
@@ -915,16 +916,45 @@ export function AppearancePage() {
         </div>
       </div>
 
-      {heroTab === 'themes' && <CompactTargetPicker scopeFilter="theme" />}
+      {/* 按端 DIY 为主段：适用端勾选器退役，点端进详情换装；素材在素材库 tab */}
       <SkinApplyReceiptBar items={lastReceipt} />
 
       <div className="diy-stage-body">
-          {/* Hero Stage 1: 主题与工坊（统一卡片口径：所有社区 .agtheme + 全部经典配色同格同卡） */}
+          {/* Hero Stage 1: 按端 DIY（主段）— 点端看方法/侵入/官方属性，工坊退素材库 */}
+          {heroTab === 'themes' && themeTab === 'clients' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12, paddingBottom: 14 }}>
+              <div className="app-toolbar">
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', flex: 1 }}>
+                  <div className="app-tab-group" role="tablist" aria-label="外观组织方式">
+                    <button type="button" role="tab" aria-selected={true} className="app-tab-btn active" onClick={() => setThemeTab('clients')}>
+                      <Layers size={13} strokeWidth={1.9} />
+                      <span>按端 DIY</span>
+                    </button>
+                    <button type="button" role="tab" aria-selected={false} className="app-tab-btn" onClick={() => setThemeTab('installed')}>
+                      <Palette size={13} strokeWidth={1.9} />
+                      <span>素材库 · 已安装 ({totalInstalledThemes})</span>
+                    </button>
+                    <button type="button" role="tab" aria-selected={false} className="app-tab-btn" onClick={() => setThemeTab('workshop')}>
+                      <Store size={13} strokeWidth={1.9} />
+                      <span>素材库 · 工坊 ({allCommunityItems.length})</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+              <ClientDiyWall />
+            </div>
+          )}
+
+          {/* Hero Stage 1b: 素材库 · 已安装（原主题平铺降级为素材） */}
           {heroTab === 'themes' && themeTab === 'installed' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12, paddingBottom: 14 }}>
               <div className="app-toolbar">
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', flex: 1 }}>
-                  <div className="app-tab-group" role="tablist" aria-label="主题来源切换">
+                  <div className="app-tab-group" role="tablist" aria-label="外观组织方式">
+                    <button type="button" role="tab" aria-selected={false} className="app-tab-btn" onClick={() => setThemeTab('clients')}>
+                      <Layers size={13} strokeWidth={1.9} />
+                      <span>按端 DIY</span>
+                    </button>
                     <button
                       type="button"
                       role="tab"
@@ -932,8 +962,8 @@ export function AppearancePage() {
                       className="app-tab-btn active"
                       onClick={() => setThemeTab('installed')}
                     >
-                      <Layers size={13} strokeWidth={1.9} />
-                      <span>已安装 ({totalInstalledThemes})</span>
+                      <Palette size={13} strokeWidth={1.9} />
+                      <span>素材库 · 已安装 ({totalInstalledThemes})</span>
                     </button>
                     <button
                       type="button"
@@ -943,7 +973,7 @@ export function AppearancePage() {
                       onClick={() => setThemeTab('workshop')}
                     >
                       <Store size={13} strokeWidth={1.9} />
-                      <span>创意工坊 ({allCommunityItems.length})</span>
+                      <span>素材库 · 工坊 ({allCommunityItems.length})</span>
                     </button>
                   </div>
                   <div className="app-search-wrap">
@@ -1222,7 +1252,11 @@ export function AppearancePage() {
 
               <div className="app-toolbar">
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', flex: 1 }}>
-                  <div className="app-tab-group" role="tablist" aria-label="主题来源切换">
+                  <div className="app-tab-group" role="tablist" aria-label="外观组织方式">
+                    <button type="button" role="tab" aria-selected={false} className="app-tab-btn" onClick={() => setThemeTab('clients')}>
+                      <Layers size={13} strokeWidth={1.9} />
+                      <span>按端 DIY</span>
+                    </button>
                     <button
                       type="button"
                       role="tab"
@@ -1230,8 +1264,8 @@ export function AppearancePage() {
                       className="app-tab-btn"
                       onClick={() => setThemeTab('installed')}
                     >
-                      <Layers size={13} strokeWidth={1.9} />
-                      <span>已安装 ({totalInstalledThemes})</span>
+                      <Palette size={13} strokeWidth={1.9} />
+                      <span>素材库 · 已安装 ({totalInstalledThemes})</span>
                     </button>
                     <button
                       type="button"
@@ -1241,7 +1275,7 @@ export function AppearancePage() {
                       onClick={() => setThemeTab('workshop')}
                     >
                       <Store size={13} strokeWidth={1.9} />
-                      <span>创意工坊 ({allCommunityItems.length})</span>
+                      <span>素材库 · 工坊 ({allCommunityItems.length})</span>
                     </button>
                   </div>
                   <div className="app-search-wrap">
@@ -1250,7 +1284,7 @@ export function AppearancePage() {
                       type="text"
                       className="app-search-inp"
                       value={searchQuery}
-                      placeholder="搜索创意工坊主题或作者…"
+                      placeholder="搜索工坊素材或作者…"
                       onChange={(e) => setSearchQuery(e.target.value)}
                     />
                   </div>
@@ -1273,12 +1307,12 @@ export function AppearancePage() {
                 </div>
                 <UiButton variant="ghost" size="sm" loading={catalogLoading} onClick={() => void loadCatalog()}>
                   {!catalogLoading && <RefreshCw size={13} strokeWidth={1.9} />}
-                  <span>刷新工坊</span>
+                  <span>刷新素材</span>
                 </UiButton>
               </div>
 
               {filteredWorkshopItems.length === 0 && !catalogLoading ? (
-                <UiEmptyState title="未找到匹配的工坊主题" illustration="search" />
+                <UiEmptyState title="未找到匹配的工坊素材" illustration="search" />
               ) : (
                 <div className="app-gallery-grid">
                   {filteredWorkshopItems.map((item) => {

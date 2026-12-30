@@ -280,6 +280,20 @@ func KimiConfigPath() string {
 	return filepath.Join(KimiHomeDir(), "config.toml")
 }
 
+// KimiCodeHomeDir is the Kimi Code CLI home (~/.kimi-code), distinct from the
+// legacy ~/.kimi directory. Custom themes live in <home>/themes/*.json and the
+// active theme is selected via <home>/tui.toml (official docs:
+// MoonshotAI/kimi-code docs/en/customization/themes.md).
+func KimiCodeHomeDir() string {
+	if env := strings.TrimSpace(os.Getenv("KIMI_CODE_HOME")); env != "" {
+		return env
+	}
+	if env := strings.TrimSpace(os.Getenv("AG_KIMI_CODE_HOME")); env != "" {
+		return env
+	}
+	return filepath.Join(HomeDir(), ".kimi-code")
+}
+
 func AiderConfigPath() string {
 	if env := strings.TrimSpace(os.Getenv("AIDER_CONF_PATH")); env != "" {
 		return env

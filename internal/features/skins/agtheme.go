@@ -1182,6 +1182,12 @@ func skinReceiptTargetName(id string) string {
 		return "OpenCode"
 	case "pi":
 		return "Pi"
+	case "zed":
+		return "Zed"
+	case "qwen":
+		return "Qwen Code"
+	case "kimi":
+		return "Kimi Code"
 	default:
 		return id
 	}
@@ -1224,7 +1230,15 @@ func BuildSkinApplyReceipt(applied, skipped []string, agPresetLabel string, agDi
 				Status: "manual_preset",
 				Detail: "已写入主题插件，在 Antigravity「设置 → 外观」切换预设生效",
 			})
-		case "vscode", "cursor", "windows-terminal", "cherry", "nisoo":
+		case "cherry":
+			// 诚实口径：只生成了 CSS，未粘贴不算生效。
+			out = append(out, skinReceiptItem{
+				ID:     id,
+				Name:   skinReceiptTargetName(id),
+				Status: "manual_preset",
+				Detail: "CSS 已生成，需手动粘贴进 Cherry「外观 → 自定义 CSS」才生效",
+			})
+		case "vscode", "cursor", "windows-terminal", "nisoo":
 			out = append(out, skinReceiptItem{
 				ID:     id,
 				Name:   skinReceiptTargetName(id),

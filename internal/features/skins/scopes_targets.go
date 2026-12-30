@@ -284,7 +284,15 @@ func targetCapabilitiesAndGroup(targetID string) (group string, caps []string) {
 	case "opencode-electron", "codex-electron":
 		return "desktop", []string{"theme", "wallpaper", "splash", "editor"}
 	case "claude":
-		return "cli", []string{"theme", "splash", "terminal", "sound"}
+		// 诚实口径：只有深/浅真生效。状态栏/音效/开屏只写 ohlaoSkin
+		// 元数据无人消费，不再宣称能力（方法说明书里标 nominal）。
+		return "cli", []string{"theme"}
+	case "zed":
+		return "desktop", []string{"theme", "editor"}
+	case "qwen":
+		return "cli", []string{"theme"}
+	case "kimi":
+		return "cli", []string{"theme"}
 	case "codex":
 		return "cli", []string{"theme"}
 	case "gemini":
@@ -1559,25 +1567,32 @@ func collectCherryTargetStatus(mf skinBackupManifest) skinTargetStatus {
 	}
 	raw := fsutil.ReadFileString(cssPath)
 	cur := skinExtractPackIDFromCSS(raw)
-	applied := fsutil.Exists(cssPath) && strings.TrimSpace(raw) != ""
-	if applied && cur == "" && strings.Contains(raw, "[ohlao:cherry-wallpaper]") {
+	// 诚实口径：助手只能生成 CSS 文件，无法检测用户是否已粘贴进 Cherry。
+	// 生成文件存在只算「待手动粘贴」，绝不显示为已装/已应用。
+	generated := fsutil.Exists(cssPath) && strings.TrimSpace(raw) != ""
+	if generated && cur == "" && strings.Contains(raw, "[ohlao:cherry-wallpaper]") {
 		cur = "wallpaper"
+	}
+	note := "生成玻璃壁纸与配色 CSS，需手动粘贴进 Cherry「外观 → 自定义 CSS」才生效"
+	if generated {
+		note = "CSS 已生成，待手动粘贴进 Cherry「外观 → 自定义 CSS」；粘贴前不算已装"
 	}
 	_, hasRec := mf.Records["cherry"]
 	grp, caps := targetCapabilitiesAndGroup("cherry")
 	return skinTargetStatus{
-		ID:           "cherry",
-		Name:         "Cherry Studio",
-		Layer:        "native",
-		Group:        grp,
-		Capabilities: caps,
-		Installed:    inst,
-		Applied:      applied,
-		HasBackup:    hasRec || clientpaths.HasBackup(cssPath),
-		CurrentTheme: cur,
-		ConfigPath:   cssPath,
-		SafeToInject: true,
-		Note:         "生成专属玻璃壁纸与配色 CSS（支持在 Cherry Studio 外观自定义 CSS 中一键粘贴生效）",
+		ID:            "cherry",
+		Name:          "Cherry Studio",
+		Layer:         "native",
+		Group:         grp,
+		Capabilities:  caps,
+		Installed:     inst,
+		Applied:       false,
+		PendingManual: generated,
+		HasBackup:     hasRec || clientpaths.HasBackup(cssPath),
+		CurrentTheme:  cur,
+		ConfigPath:    cssPath,
+		SafeToInject:  true,
+		Note:          note,
 	}
 }
 
