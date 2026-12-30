@@ -82,63 +82,63 @@ interface SettingsNavGroup {
 const SETTINGS_NAV_GROUPS: SettingsNavGroup[] = [
   {
     id: 'assistant',
-    label: '助手自身',
+    label: '助手',
     tag: '仅助手',
     scope: 'assistant',
     items: [
       {
         id: 'general',
-        label: '常规与启动',
+        label: '常规',
         scope: 'assistant',
         keywords: '常规 启动 开机 自启 热键 快捷键 协议 快捷方式 版本 升级 更新 general hotkey autostart',
         Icon: Settings,
       },
       {
         id: 'appearance',
-        label: '助手界面外观',
+        label: '界面',
         scope: 'assistant',
-        keywords: '外观 主题 浅色 深色 暗色 字体 字号 密度 玻璃 极简 appearance theme font',
+        keywords: '外观 界面 主题 浅色 深色 暗色 字体 字号 密度 玻璃 极简 appearance theme font',
         Icon: Palette,
       },
       {
         id: 'pet',
-        label: '助手桌面桌宠',
+        label: '桌宠',
         scope: 'assistant',
-        keywords: '桌宠 看板娘 哈吉米 AI天团 悬浮 全屏 气泡 大小 3D pet mascot overlay',
+        keywords: '桌宠 哈吉米 AI天团 悬浮 全屏 气泡 大小 3D 精灵 pet mascot overlay',
         Icon: Smile,
       },
     ],
   },
   {
     id: 'client',
-    label: 'AI 客户端配置',
+    label: '客户端',
     tag: '写入各端',
     scope: 'client',
     items: [
       {
         id: 'client-skins',
-        label: '客户端皮肤与像素宠',
+        label: '皮肤',
         scope: 'client',
-        keywords: '皮肤 端外观 agtheme 壁纸 开屏 提示音 像素宠 codex antigravity claude cursor',
+        keywords: '皮肤 外观 agtheme 壁纸 开屏 提示音 精灵 codex antigravity claude cursor',
         Icon: Sparkles,
       },
       {
         id: 'client-paths',
-        label: '目录与工作区',
+        label: '目录',
         scope: 'client',
         keywords: '目录 路径 配置目录 工作区 扫描 重扫 codex claude antigravity config path workspace',
         Icon: FolderCog,
       },
       {
         id: 'providers',
-        label: '站点、线路与云端',
+        label: '线路',
         scope: 'client',
         keywords: '站点 供应商 线路 测速 节点 工坊 云端 账号 余额 provider site endpoint cloud',
         Icon: Globe,
       },
       {
         id: 'client-doctor',
-        label: '端环境体检与清理',
+        label: '体检',
         scope: 'client',
         keywords: '体检 自愈 诊断 环境变量 冲突 缓存 清理 整理 doctor heal tidy cache',
         Icon: HeartPulse,
@@ -147,13 +147,13 @@ const SETTINGS_NAV_GROUPS: SettingsNavGroup[] = [
   },
   {
     id: 'backup-grp',
-    label: '安全与备份',
+    label: '数据',
     tag: '本机数据',
     scope: 'backup',
     items: [
       {
         id: 'backup',
-        label: '快照、迁移与还原',
+        label: '备份还原',
         scope: 'backup',
         keywords: '备份 快照 恢复 导出 导入 跨机 迁移 重置 还原 出厂 snapshot export import reset',
         Icon: Archive,
@@ -163,12 +163,12 @@ const SETTINGS_NAV_GROUPS: SettingsNavGroup[] = [
 ];
 
 const SHORTCUT_ITEMS: Array<{ label: string; keys: string }> = [
-  { label: '切换我的工具 / 用量 / 记忆 / 扩展', keys: 'Ctrl + 1~4' },
-  { label: '打开全局命令面板', keys: 'Ctrl + K' },
-  { label: '聚焦凭证搜索框', keys: '/' },
-  { label: '收起 / 展开左侧工具栏', keys: 'Ctrl + B' },
-  { label: '重新扫描本机客户端与状态', keys: 'Alt + R' },
-  { label: '全局呼出 / 隐藏助手窗口', keys: 'Ctrl + Alt + O' },
+  { label: '切换工具 / 用量 / 扩展 / 记忆', keys: 'Ctrl + 1~4' },
+  { label: '打开命令面板', keys: 'Ctrl + K' },
+  { label: '聚焦账号搜索框', keys: '/' },
+  { label: '收起 / 展开左侧栏', keys: 'Ctrl + B' },
+  { label: '重新扫描工具与状态', keys: 'Alt + R' },
+  { label: '全局呼出 / 隐藏窗口', keys: 'Ctrl + Alt + O' },
 ];
 
 interface ProbeNode {
@@ -1446,10 +1446,10 @@ export function SettingsModal() {
                   <div className="ohlao-hairline-list">
                     <div className="ohlao-hairline-row">
                       <div className="cm-row-main">
-                        <span className="cm-row-title">启用桌面桌宠</span>
+                        <span className="cm-row-title">启用桌宠</span>
                       </div>
                       <UiSwitch
-                        label="启用桌面桌宠"
+                        label="启用桌宠"
                         hideLabel
                         checked={activePet3D}
                         disabled={petBusy}
@@ -1458,7 +1458,7 @@ export function SettingsModal() {
                             on
                               ? { mascotEnabled: true, petType: '3d', composerPetDisabled: true }
                               : { mascotEnabled: false, petType: 'off' },
-                            on ? '已开启桌面桌宠' : '已关闭桌面桌宠',
+                            on ? '已开启桌宠' : '已关闭桌宠',
                           )
                         }
                       />
@@ -1466,17 +1466,17 @@ export function SettingsModal() {
 
                     <div className="ohlao-hairline-row">
                       <div className="cm-row-main">
-                        <span className="cm-row-title">全电脑屏幕悬浮</span>
+                        <span className="cm-row-title">全屏悬浮</span>
                       </div>
                       <UiSwitch
-                        label="全电脑屏幕悬浮"
+                        label="全屏悬浮"
                         hideLabel
                         checked={Boolean(diy.desktopOverlay)}
                         disabled={petBusy || !activePet3D}
                         onCheckedChange={(on) =>
                           void handlePetPatch(
                             { desktopOverlay: on },
-                            on ? '已切换为全电脑屏幕悬浮' : '已切回窗口内悬浮',
+                            on ? '已切换为全屏悬浮' : '已切回窗口内悬浮',
                           )
                         }
                       />
@@ -1575,7 +1575,7 @@ export function SettingsModal() {
                     </div>
                     <div className="ohlao-hairline-row">
                       <div className="cm-row-main">
-                        <span className="cm-row-title">客户端内置像素宠</span>
+                        <span className="cm-row-title">像素精灵</span>
                       </div>
                       <UiButton
                         variant="outline"
@@ -1585,12 +1585,12 @@ export function SettingsModal() {
                           openDiyItem('pet');
                         }}
                       >
-                        管理像素宠
+                        管理精灵
                       </UiButton>
                     </div>
                     <div className="ohlao-hairline-row">
                       <div className="cm-row-main">
-                        <span className="cm-row-title">终端状态栏与提示音</span>
+                        <span className="cm-row-title">开屏与音效</span>
                       </div>
                       <UiButton
                         variant="outline"
@@ -2054,7 +2054,7 @@ export function SettingsModal() {
               <>
                 <div className="cm-section">
                   <div className="cm-section-head">
-                    <span className="cm-section-title">客户端环境体检与一键自愈</span>
+                    <span className="cm-section-title">环境体检与自愈</span>
                     <div className="cm-row-actions">
                       <UiButton variant="outline" size="sm" loading={doctorBusy} onClick={() => void handleRunDoctor()}>
                         {!doctorBusy && <ShieldCheck size={13} />}
@@ -2342,7 +2342,7 @@ export function SettingsModal() {
                             pushToast({
                               text:
                                 tot > 0
-                                  ? `已导入 ${res.importedOfficial ?? 0} 个官方账号、${res.importedKeys ?? 0} 个 API KEY`
+                                  ? `已导入 ${res.importedOfficial ?? 0} 个官方账号、${res.importedKeys ?? 0} 个 API Key`
                                   : '无新增可导入配置',
                               tone: 'ok',
                             });

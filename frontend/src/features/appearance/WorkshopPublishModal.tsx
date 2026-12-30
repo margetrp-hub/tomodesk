@@ -209,7 +209,7 @@ export function WorkshopPublishModal() {
     >
       <form className="ohlao-modal-card" onSubmit={(e) => void handleSubmit(e)}>
         <div className="ohlao-modal-head">
-          <div className="ohlao-modal-title">上传 / 投稿至创意工坊</div>
+          <div className="ohlao-modal-title">投稿工坊</div>
           <button
             type="button"
             className="ohlao-icon-btn"
@@ -426,7 +426,7 @@ export function WorkshopPublishModal() {
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 560 }}>
               <ShieldCheck size={14} strokeWidth={1.9} style={{ color: 'var(--ui-success)' }} />
-              <span>零密钥脱敏校验通过（不上传任何 API KEY 与本机绝对路径）</span>
+              <span>零密钥脱敏校验通过（不上传任何 API Key 与本机绝对路径）</span>
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
               <UiBadge variant="compound" prefix="分类" tone="info">{modDef.apiKind}</UiBadge>

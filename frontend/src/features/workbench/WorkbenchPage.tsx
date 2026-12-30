@@ -289,7 +289,7 @@ export function WorkbenchPage() {
       if (total > 0) {
         const parts: string[] = [];
         if (res.importedOfficial) parts.push(`${res.importedOfficial} 个官方账号`);
-        if (res.importedKeys) parts.push(`${res.importedKeys} 个 API KEY`);
+        if (res.importedKeys) parts.push(`${res.importedKeys} 个 API Key`);
         pushToast({ text: `已迁移导入 ${parts.join('、')}`, tone: 'ok' });
         if ((res.importedOfficial ?? 0) > 0) {
           void apiPost('/api/official-accounts/quota', platformOnly ? { platform: platformOnly } : {})
@@ -410,7 +410,7 @@ export function WorkbenchPage() {
     return activeId ? activeId === acc.id : Boolean(acc.active);
   };
 
-  const zoneTabItems = useMemo(() => [{ id: 'keys' as const, label: '账号与凭证' }], []);
+  const zoneTabItems = useMemo(() => [{ id: 'keys' as const, label: '账号' }], []);
 
   const lastPlatIdRef = useRef<string>('');
   useEffect(() => {
@@ -1064,16 +1064,16 @@ export function WorkbenchPage() {
               <span className="wb-status-item">已安装 {installed} / {plats.length}</span>
               {missing > 0 && (
                 <button type="button" className="wb-status-link" onClick={() => setInstallAppsOpen(true)}>
-                  未安装 {missing} · 安装并接入
+                  未安装 {missing} · 安装工具
                 </button>
               )}
             </div>
           );
         })()}
         {!activePlat ? (
-          <UiEmptyState title="未检测到已安装客户端">
+          <UiEmptyState title="未检测到已安装工具">
             <UiButton variant="primary" size="sm" onClick={() => setInstallAppsOpen(true)}>
-              安装 AI 软件
+              安装工具
             </UiButton>
           </UiEmptyState>
         ) : (
@@ -1120,13 +1120,13 @@ export function WorkbenchPage() {
                     }}
                   >
                     {busyId !== 'ag-go' && <ExternalLink size={13} />}
-                    <span>打开软件</span>
+                    <span>启动</span>
                   </UiButton>
                 ) : (
                   Boolean(activePlat.executablePath) && (
                     <UiButton variant="outline" size="sm" onClick={() => void handleLaunchClient(activePlat)}>
                       <ExternalLink size={13} />
-                      <span>打开软件</span>
+                      <span>启动</span>
                     </UiButton>
                   )
                 )}
@@ -1140,7 +1140,7 @@ export function WorkbenchPage() {
                     onClick={() => setDirMenuOpen((v) => !v)}
                   >
                     <FolderOpen size={13} />
-                    <span>{isAG ? '目录与维护' : '配置目录'}</span>
+                    <span>目录</span>
                     <ChevronDown size={12} />
                   </UiButton>
                   {dirMenuOpen && (
@@ -1173,7 +1173,7 @@ export function WorkbenchPage() {
                         }}
                       >
                         <FolderOpen size={13} />
-                        <span>在资源管理器打开</span>
+                        <span>打开目录</span>
                       </button>
                       <button
                         type="button"
@@ -1223,14 +1223,14 @@ export function WorkbenchPage() {
                               setDirMenuOpen(false);
                               await apiPost('/api/agy-fast', {});
                               await refreshState();
-                              pushToast({ text: '已安装/更新 agy-fast 极速省流插件', tone: 'ok' });
+                              pushToast({ text: '已安装/更新 agy-fast 插件', tone: 'ok' });
                             }}
                           >
                             <Zap size={13} />
                             <span>
                               {state?.agyFast
                                 ? `重装 agy-fast (${state.agyFastVersion || '已装'})`
-                                : '安装 agy-fast 省流插件'}
+                                : '安装 agy-fast'}
                             </span>
                           </button>
                           <button
@@ -1241,11 +1241,11 @@ export function WorkbenchPage() {
                               setDirMenuOpen(false);
                               await apiPost('/api/repair', {});
                               await refreshState();
-                              pushToast({ text: '已执行 Antigravity 通道垫片修复', tone: 'ok' });
+                              pushToast({ text: '已执行 Antigravity 代理通道修复', tone: 'ok' });
                             }}
                           >
                             <Wrench size={13} />
-                            <span>修复通道垫片</span>
+                            <span>修复通道</span>
                           </button>
                         </>
                       )}
@@ -1339,19 +1339,19 @@ export function WorkbenchPage() {
                     {/* Unified Type / Group Category Dropdown */}
                     <select
                       className="wb-cat-select"
-                      aria-label="筛选凭证类型"
+                      aria-label="筛选账号类型"
                       value={credTypeFilter}
                       onChange={(e) => setCredTypeFilter(e.target.value as 'all' | 'official' | 'keys' | 'all_groups')}
                     >
                       <option value="all">
-                        全部凭证 ({Math.max(1, officialAccountsForPlat.length) + visibleKeys.length})
+                        全部账号 ({Math.max(1, officialAccountsForPlat.length) + visibleKeys.length})
                       </option>
                       <option value="official">
-                        仅官方账号 ({Math.max(1, officialAccountsForPlat.length)})
+                        官方账号 ({Math.max(1, officialAccountsForPlat.length)})
                       </option>
-                      <option value="keys">仅 API KEY ({visibleKeys.length})</option>
+                      <option value="keys">API Key ({visibleKeys.length})</option>
                       {otherGroupCount > 0 && (
-                        <option value="all_groups">含跨协议组 KEY (+{otherGroupCount})</option>
+                        <option value="all_groups">含跨协议 Key (+{otherGroupCount})</option>
                       )}
                     </select>
 
@@ -1359,14 +1359,14 @@ export function WorkbenchPage() {
                     {credTypeFilter !== 'official' && visibleKeys.length > 1 && (
                       <select
                         className="wb-cat-select"
-                        aria-label="凭证排序方式"
+                        aria-label="账号排序方式"
                         value={credSort}
                         onChange={(e) => setCredSort(e.target.value as CredSortMode)}
                       >
-                        <option value="active">排序：当前优先</option>
-                        <option value="balance">排序：余额最高</option>
-                        <option value="name">排序：名称 A–Z</option>
-                        <option value="custom">排序：手动拖拽</option>
+                        <option value="active">当前优先</option>
+                        <option value="balance">余额最高</option>
+                        <option value="name">名称 A–Z</option>
+                        <option value="custom">手动拖拽</option>
                       </select>
                     )}
 
@@ -1443,7 +1443,7 @@ export function WorkbenchPage() {
                             }}
                           >
                             <KeyRound size={13} />
-                            <span>添加 API KEY / 供应商</span>
+                            <span>添加 API Key</span>
                           </button>
                           {OFFICIAL_MULTI_PLATFORMS.has(activePlat.id) && (
                             <button
@@ -1469,7 +1469,7 @@ export function WorkbenchPage() {
                             }}
                           >
                             <Cloud size={13} />
-                            <span>从云端建 KEY 导入</span>
+                            <span>云端创建 Key</span>
                           </button>
                           <button
                             type="button"
@@ -1483,7 +1483,7 @@ export function WorkbenchPage() {
                           >
                             <Download size={13} />
                             <span>
-                              从 Cockpit / CC-Switch 导入
+                              导入外部账号
                               {(externalTools?.totalNew ?? 0) > 0 ? ` (${externalTools?.totalNew})` : ''}
                             </span>
                           </button>
@@ -1761,7 +1761,7 @@ export function WorkbenchPage() {
 
                 {credTypeFilter === 'keys' && filteredProviderKeys.length === 0 && (
                   <div className="wb-empty-card">
-                    <UiEmptyState title={searchQuery ? `未找到包含「${searchQuery}」的凭证` : '暂无匹配的 API KEY'}>
+                    <UiEmptyState title={searchQuery ? `未找到包含「${searchQuery}」的账号` : '暂无匹配的 API Key'}>
                       <div style={{ display: 'inline-flex', gap: 8 }}>
                         {searchQuery ? (
                           <UiButton variant="outline" size="sm" onClick={() => setSearchQuery('')}>
@@ -1773,7 +1773,7 @@ export function WorkbenchPage() {
                             size="sm"
                             onClick={() => openCcsKeyModal({ mode: 'add', platformId: activePlat.id })}
                           >
-                            添加 API KEY
+                            添加 API Key
                           </UiButton>
                         )}
                       </div>

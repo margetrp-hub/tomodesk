@@ -224,12 +224,12 @@ export function RelayUsagePanel({ headerSlot = null }: { headerSlot?: HTMLDivEle
         </div>
 
         <div className="ru-kpi-cell">
-          <span className="ru-kpi-lbl">在线中转凭证</span>
+          <span className="ru-kpi-lbl">在线 API Key</span>
           <span className="ru-kpi-val">
             {loading && !relayData ? '—' : `${summary?.activeKeyCount ?? 0} / ${summary?.totalKeyCount ?? items.length}`}
           </span>
           <span className="ru-kpi-sub">
-            {cloudState?.loggedIn ? `云端已同步 ${cloudKeys.length} 个 KEY` : '本地已存 API KEY'}
+            {cloudState?.loggedIn ? `云端已同步 ${cloudKeys.length} 个 Key` : '本地已存 API Key'}
           </span>
         </div>
       </div>
@@ -264,7 +264,7 @@ export function RelayUsagePanel({ headerSlot = null }: { headerSlot?: HTMLDivEle
           )}
         </div>
         <UiButton variant={cloudState?.loggedIn ? 'outline' : 'primary'} size="sm" onClick={() => openCloudAccountModal('cloud')}>
-          {cloudState?.loggedIn ? '管理云端 KEY' : '立即登录'}
+          {cloudState?.loggedIn ? '管理云端 Key' : '立即登录'}
         </UiButton>
       </div>
 
@@ -274,11 +274,11 @@ export function RelayUsagePanel({ headerSlot = null }: { headerSlot?: HTMLDivEle
         </div>
       )}
 
-      {/* Per-KEY Live Relay Usage Grid */}
+      {/* Per-Key Live Relay Usage Grid */}
       <div className="ru-sec-head">
         <span className="ru-sec-title">
           <KeyRound size={14} />
-          <span>本地中转 KEY 使用明细 ({items.length})</span>
+          <span>API Key 使用明细 ({items.length})</span>
         </span>
         {!headerSlot && headerActions}
       </div>
@@ -287,13 +287,13 @@ export function RelayUsagePanel({ headerSlot = null }: { headerSlot?: HTMLDivEle
         <UiSkeleton lines={4} />
       ) : items.length === 0 ? (
         <div className="ru-empty">
-          <UiEmptyState title="尚未添加中转 API KEY">
+          <UiEmptyState title="尚未添加中转 API Key">
             <div style={{ display: 'inline-flex', gap: 8 }}>
               <UiButton variant="outline" size="sm" onClick={() => openCloudAccountModal('cloud')}>
                 登录云端导入
               </UiButton>
               <UiButton variant="primary" size="sm" onClick={() => openCcsKeyModal({ mode: 'add' })}>
-                添加 API KEY
+                添加 API Key
               </UiButton>
             </div>
           </UiEmptyState>

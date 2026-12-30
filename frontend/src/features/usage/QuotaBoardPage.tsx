@@ -114,7 +114,7 @@ export function QuotaBoardPage({
           }
         }),
       );
-      pushToast({ text: `已完成 ${Math.min(relayKeys.length, 12)} 个 API KEY 余额查询`, tone: 'ok' });
+      pushToast({ text: `已完成 ${Math.min(relayKeys.length, 12)} 个 API Key 余额查询`, tone: 'ok' });
     } finally {
       setCheckingAllKeys(false);
     }
@@ -462,7 +462,7 @@ export function QuotaBoardPage({
             }
           >
             <Plus size={13} />
-            <span>{filterPlat === 'keys' ? '添加 API KEY' : '添加账号'}</span>
+            <span>{filterPlat === 'keys' ? '添加 API Key' : '添加账号'}</span>
           </UiButton>
         </div>
       </div>

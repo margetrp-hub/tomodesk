@@ -545,7 +545,7 @@ export function CloudAccountModal() {
 
               <div className="cm-section">
                 <div className="cm-section-head">
-                  <span className="cm-section-title">云端 API KEY（{cloudKeys.length}）</span>
+                  <span className="cm-section-title">云端 API Key（{cloudKeys.length}）</span>
                   <UiButton
                     variant={createOpen ? 'ghost' : 'primary'}
                     size="sm"

@@ -24,12 +24,12 @@ export function UsageQuotaPage() {
     <main
       className="ohlao-inset-pane uq-shell"
       style={{ padding: 0, overflow: 'hidden' }}
-      aria-label={localProxyEnabled ? '用量与代理' : '用量洞察'}
+      aria-label="用量"
     >
       <div className="uq-subbar">
         <div className="uq-subbar-left">
-          <h2 className="uq-title">{localProxyEnabled ? '用量与代理' : '用量洞察'}</h2>
-          <div className="uq-tabs" role="tablist" aria-label="用量洞察视图切换">
+          <h2 className="uq-title">用量</h2>
+          <div className="uq-tabs" role="tablist" aria-label="用量视图切换">
             <button
               type="button"
               role="tab"
@@ -38,7 +38,7 @@ export function UsageQuotaPage() {
               onClick={() => setUsageSubTab('insights')}
             >
               <BarChart3 size={14} strokeWidth={1.9} />
-              <span>用量与会话</span>
+              <span>本地会话</span>
             </button>
             {showRelayTab && (
               <button
@@ -49,7 +49,7 @@ export function UsageQuotaPage() {
                 onClick={() => setUsageSubTab('relay')}
               >
                 <Server size={14} strokeWidth={1.9} />
-                <span>{isOhlao ? 'OHLAO 中转用量' : '中转用量'}</span>
+                <span>中转用量</span>
               </button>
             )}
             <button
@@ -60,7 +60,7 @@ export function UsageQuotaPage() {
               onClick={() => setUsageSubTab('audit')}
             >
               <ShieldCheck size={14} strokeWidth={1.9} />
-              <span>实扣与验真</span>
+              <span>费用核验</span>
             </button>
           </div>
         </div>

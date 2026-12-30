@@ -1284,10 +1284,10 @@ export function KnowledgeGraphPage() {
             {(
               [
                 { id: 'all', label: '全部', cnt: stats?.totalNodes ?? 0 },
-                { id: 'vault', label: '持久记忆库', cnt: stats?.vaultCount ?? 0 },
+                { id: 'vault', label: '记忆库', cnt: stats?.vaultCount ?? 0 },
                 { id: 'native', label: '本机记忆', cnt: stats?.nativeCount ?? 0 },
                 { id: 'shared', label: '共享记忆', cnt: stats?.sharedCount ?? 0 },
-                { id: 'rules', label: '规则文件', cnt: stats?.rulesCount ?? 0 },
+                { id: 'rules', label: '规则', cnt: stats?.rulesCount ?? 0 },
               ] as const
             ).map((g) => (
               <button

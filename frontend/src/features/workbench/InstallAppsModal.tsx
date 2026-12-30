@@ -241,14 +241,14 @@ export function InstallAppsModal() {
       className="ohlao-modal-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label="安装更多 AI 软件"
+      aria-label="安装工具"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) setInstallAppsOpen(false);
       }}
     >
       <div className="ohlao-modal-card xl">
         <div className="ohlao-modal-head">
-          <div className="ohlao-modal-title">安装更多 AI 软件</div>
+          <div className="ohlao-modal-title">安装工具</div>
           <div className="cm-row-actions">
             <UiButton variant="ghost" size="sm" loading={loading} onClick={() => void loadAll()}>
               <RefreshCw size={13} />

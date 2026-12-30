@@ -884,7 +884,7 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
         bottom: overlayMode ? 22 : pos.bottom,
         ['--pet-accent' as string]: activePersona.accent,
       }}
-      aria-label="3D 桌面桌宠"
+      aria-label="桌宠"
     >
       {collapsed ? (
         <button
@@ -1076,8 +1076,8 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
                 <button
                   type="button"
                   className="ohlao-pet-pill-icon"
-                  title="收起看板娘"
-                  aria-label="收起看板娘"
+                  title="收起桌宠"
+                  aria-label="收起桌宠"
                   onClick={() => toggleCollapsed(true)}
                 >
                   —

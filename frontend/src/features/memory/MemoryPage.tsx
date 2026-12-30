@@ -822,15 +822,15 @@ export function MemoryPage({ embeddedSection }: { embeddedSection?: 'rules' | 'r
       },
       {
         id: 'rules',
-        label: '全局规则',
-        sub: '各端原文件 · 模板同步 · 自动回灌',
+        label: '规则',
+        sub: '本机文件 · 预设同步 · 自动回灌',
         icon: <FileCode2 size={14} strokeWidth={1.9} />,
         dotTone: syncedRuleCount > 0 || rehydrateActiveCount > 0 ? 'ok' : '',
       },
       {
         id: 'guard',
-        label: '安全护栏',
-        sub: '6 端高危命令防误删拦截',
+        label: '护栏',
+        sub: '高危命令拦截',
         icon: <ShieldCheck size={14} strokeWidth={1.9} />,
         dotTone: '',
       },
@@ -868,7 +868,7 @@ export function MemoryPage({ embeddedSection }: { embeddedSection?: 'rules' | 'r
         {activeSection === 'rules' && !embeddedSection && (
           <div className="mem-head">
             <div className="mem-head-left">
-              <div className="mem-subtabs" role="tablist" aria-label="全局规则模式切换">
+              <div className="mem-subtabs" role="tablist" aria-label="规则模式切换">
                 <button
                   type="button"
                   role="tab"
@@ -877,7 +877,7 @@ export function MemoryPage({ embeddedSection }: { embeddedSection?: 'rules' | 'r
                   onClick={() => setRulesSubTab('inspect')}
                 >
                   <FileCode2 size={13} />
-                  <span>各端原文件查看</span>
+                  <span>本机文件</span>
                 </button>
                 <button
                   type="button"
@@ -887,7 +887,7 @@ export function MemoryPage({ embeddedSection }: { embeddedSection?: 'rules' | 'r
                   onClick={() => setRulesSubTab('sync')}
                 >
                   <Layers size={13} />
-                  <span>跨端预设同步 ({presets.length})</span>
+                  <span>预设同步 ({presets.length})</span>
                 </button>
                 <button
                   type="button"
@@ -897,7 +897,7 @@ export function MemoryPage({ embeddedSection }: { embeddedSection?: 'rules' | 'r
                   onClick={() => setRulesSubTab('rehydrate')}
                 >
                   <Sparkles size={13} />
-                  <span>压缩后自动回灌 ({rehydrateActiveCount}/6)</span>
+                  <span>自动回灌 ({rehydrateActiveCount}/6)</span>
                 </button>
               </div>
             </div>
@@ -1252,7 +1252,7 @@ export function MemoryPage({ embeddedSection }: { embeddedSection?: 'rules' | 'r
           <>
             <div className="mem-head">
               <div className="mem-head-left">
-                <h2 className="mem-title">压缩后记忆回灌</h2>
+                <h2 className="mem-title">自动回灌</h2>
                 <UiBadge
                   variant="dot"
                   tone={rehydrateActiveCount === 6 ? 'success' : rehydrateActiveCount > 0 ? 'info' : 'neutral'}
@@ -1315,7 +1315,7 @@ export function MemoryPage({ embeddedSection }: { embeddedSection?: 'rules' | 'r
 
             <div className="mem-head" style={{ marginTop: 14 }}>
               <div className="mem-head-left">
-                <h2 className="mem-title">跨端共享记忆引擎 (MCP)</h2>
+                <h2 className="mem-title">共享记忆 MCP</h2>
               </div>
               <div className="mem-head-acts">
                 <UiButton variant="ghost" size="sm" loading={mcpLoading} onClick={() => void loadMcpMemory()}>
@@ -1419,7 +1419,7 @@ export function MemoryPage({ embeddedSection }: { embeddedSection?: 'rules' | 'r
           ) : (
             <>
               <ShieldCheck size={16} strokeWidth={1.9} />
-              <span>规则与安全护栏</span>
+              <span>规则与护栏</span>
             </>
           )}
         </div>

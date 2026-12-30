@@ -309,7 +309,7 @@ export function CcsKeyModal() {
       className="ohlao-modal-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label={isEdit ? '编辑凭证' : '添加凭证'}
+      aria-label={isEdit ? '编辑 API Key' : '添加 API Key'}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) closeCcsKeyModal();
       }}
@@ -319,10 +319,10 @@ export function CcsKeyModal() {
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flexWrap: 'wrap' }}>
             <div className="ohlao-modal-title">
               {isEdit
-                ? `编辑凭证 · ${existing?.label || existing?.mask || ''}`
+                ? `编辑 API Key · ${existing?.label || existing?.mask || ''}`
                 : platform
-                  ? `为 ${platform.name} 添加凭证`
-                  : '添加本地凭证'}
+                  ? `为 ${platform.name} 添加 API Key`
+                  : '添加 API Key'}
             </div>
             {groupBadgeText && (
               <span className="ohlao-side-count">{groupBadgeText}</span>

@@ -666,7 +666,7 @@ export function OfficialAccountModal() {
                         pushToast({
                           text:
                             tot > 0
-                              ? `已导入 ${res.importedOfficial ?? 0} 个官方账号、${res.importedKeys ?? 0} 个 API KEY`
+                              ? `已导入 ${res.importedOfficial ?? 0} 个官方账号、${res.importedKeys ?? 0} 个 API Key`
                               : '无新增可导入账号',
                           tone: 'ok',
                         });

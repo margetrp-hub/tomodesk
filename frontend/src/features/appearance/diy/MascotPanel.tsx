@@ -45,7 +45,7 @@ const MASCOT_SIZES = [
 const SIM_EVENTS = [
   { kind: 'task_done', label: '任务完成', title: '任务已完成', message: '来自桌面助手的测试事件' },
   { kind: 'cache_drop', label: '缓存掉线', title: '缓存命中偏低', message: '检测到单轮缓存命中率回落' },
-  { kind: 'low_balance', label: '余额预警', title: '额度偏低提醒', message: '主力 KEY 余额进入关注阈值' },
+  { kind: 'low_balance', label: '余额预警', title: '额度偏低提醒', message: '主力 API Key 余额进入关注阈值' },
   { kind: 'tier_fast', label: '高优档位', title: '极速通道就绪', message: '已切换至低延迟节点' },
 ];
 
@@ -414,7 +414,7 @@ export function MascotPanel() {
               onClick={() => setPetTab('3d')}
             >
               <Sparkles size={13} strokeWidth={1.9} />
-              <span>3D 动态 ({AI_SQUAD_PERSONAS.length + customMascots.length})</span>
+              <span>AI 天团 ({AI_SQUAD_PERSONAS.length + customMascots.length})</span>
             </button>
             <button
               type="button"
@@ -424,7 +424,7 @@ export function MascotPanel() {
               onClick={() => setPetTab('pixel')}
             >
               <Gamepad2 size={13} strokeWidth={1.9} />
-              <span>像素 ({pixelCommunity.length || pixelInstalled.length})</span>
+              <span>像素精灵 ({pixelCommunity.length || pixelInstalled.length})</span>
             </button>
             <button
               type="button"
@@ -747,7 +747,7 @@ export function MascotPanel() {
                   className={`cz-seg-pill${pixelClientSub === 'codex' ? ' active' : ''}`}
                   onClick={() => setPixelClientSub('codex')}
                 >
-                  <span>Codex 官方宠物 (~/.codex/pets)</span>
+                  <span>Codex 精灵</span>
                 </button>
                 <button
                   type="button"
@@ -756,7 +756,7 @@ export function MascotPanel() {
                   className={`cz-seg-pill${pixelClientSub === 'antigravity' ? ' active' : ''}`}
                   onClick={() => setPixelClientSub('antigravity')}
                 >
-                  <span>Antigravity 输入框像素宠 ({pixelCommunity.length})</span>
+                  <span>Antigravity 精灵 ({pixelCommunity.length})</span>
                 </button>
               </div>
               <div className="cz-btn-row">

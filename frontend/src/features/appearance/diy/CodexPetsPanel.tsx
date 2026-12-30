@@ -332,7 +332,7 @@ export function CodexPetsPanel() {
                         }
                       }}
                     >
-                      {diy.petType === 'codex' && diy.codexPetId === pet.id ? '桌面值班中' : '设为桌面宠'}
+                      {diy.petType === 'codex' && diy.codexPetId === pet.id ? '当前桌宠' : '设为桌宠'}
                     </UiButton>
                     <UiButton
                       variant="ghost"

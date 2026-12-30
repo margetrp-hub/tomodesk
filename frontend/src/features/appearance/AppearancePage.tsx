@@ -100,7 +100,7 @@ const APPEARANCE_MODULES: AppearanceModuleDef[] = [
   {
     id: 'splash-sound',
     group: '全端通用',
-    label: '开机与提示音',
+    label: '开屏与音效',
     sub: '开屏剧场与事件音效',
     pickerScope: 'splash',
     icon: Film,
@@ -108,7 +108,7 @@ const APPEARANCE_MODULES: AppearanceModuleDef[] = [
   {
     id: 'ag-sidebar',
     group: '终端专属',
-    label: 'Antigravity · 侧栏',
+    label: 'Antigravity 侧栏',
     sub: '动态侧栏与打包导出',
     scopeBadge: '仅 Antigravity',
     icon: Layers,
@@ -116,7 +116,7 @@ const APPEARANCE_MODULES: AppearanceModuleDef[] = [
   {
     id: 'cli-hud',
     group: '终端专属',
-    label: 'CLI · 状态栏与提示符',
+    label: '终端状态栏',
     sub: 'Claude HUD 与 Shell',
     scopeBadge: '仅 CLI 终端',
     icon: Terminal,
@@ -800,7 +800,7 @@ export function AppearancePage() {
                 onClick={() => setDiyItem(m.id)}
               >
                 <Icon size={13} strokeWidth={1.9} />
-                <span>{id === 'themes' ? '外观 DIY' : '桌宠'}</span>
+                <span>{id === 'themes' ? '主题' : '桌宠'}</span>
                 {hasActive && <span className="ohlao-dot ok" aria-hidden="true" />}
               </button>
             );
@@ -928,15 +928,15 @@ export function AppearancePage() {
                   <div className="app-tab-group" role="tablist" aria-label="外观组织方式">
                     <button type="button" role="tab" aria-selected={true} className="app-tab-btn active" onClick={() => setThemeTab('clients')}>
                       <Layers size={13} strokeWidth={1.9} />
-                      <span>按端 DIY</span>
+                      <span>按端装扮</span>
                     </button>
                     <button type="button" role="tab" aria-selected={false} className="app-tab-btn" onClick={() => setThemeTab('installed')}>
                       <Palette size={13} strokeWidth={1.9} />
-                      <span>素材库 · 已安装 ({totalInstalledThemes})</span>
+                      <span>已安装 ({totalInstalledThemes})</span>
                     </button>
                     <button type="button" role="tab" aria-selected={false} className="app-tab-btn" onClick={() => setThemeTab('workshop')}>
                       <Store size={13} strokeWidth={1.9} />
-                      <span>素材库 · 工坊 ({allCommunityItems.length})</span>
+                      <span>工坊 ({allCommunityItems.length})</span>
                     </button>
                   </div>
                 </div>
@@ -953,7 +953,7 @@ export function AppearancePage() {
                   <div className="app-tab-group" role="tablist" aria-label="外观组织方式">
                     <button type="button" role="tab" aria-selected={false} className="app-tab-btn" onClick={() => setThemeTab('clients')}>
                       <Layers size={13} strokeWidth={1.9} />
-                      <span>按端 DIY</span>
+                      <span>按端装扮</span>
                     </button>
                     <button
                       type="button"
@@ -963,7 +963,7 @@ export function AppearancePage() {
                       onClick={() => setThemeTab('installed')}
                     >
                       <Palette size={13} strokeWidth={1.9} />
-                      <span>素材库 · 已安装 ({totalInstalledThemes})</span>
+                      <span>已安装 ({totalInstalledThemes})</span>
                     </button>
                     <button
                       type="button"
@@ -973,7 +973,7 @@ export function AppearancePage() {
                       onClick={() => setThemeTab('workshop')}
                     >
                       <Store size={13} strokeWidth={1.9} />
-                      <span>素材库 · 工坊 ({allCommunityItems.length})</span>
+                      <span>工坊 ({allCommunityItems.length})</span>
                     </button>
                   </div>
                   <div className="app-search-wrap">
@@ -1255,7 +1255,7 @@ export function AppearancePage() {
                   <div className="app-tab-group" role="tablist" aria-label="外观组织方式">
                     <button type="button" role="tab" aria-selected={false} className="app-tab-btn" onClick={() => setThemeTab('clients')}>
                       <Layers size={13} strokeWidth={1.9} />
-                      <span>按端 DIY</span>
+                      <span>按端装扮</span>
                     </button>
                     <button
                       type="button"
@@ -1265,7 +1265,7 @@ export function AppearancePage() {
                       onClick={() => setThemeTab('installed')}
                     >
                       <Palette size={13} strokeWidth={1.9} />
-                      <span>素材库 · 已安装 ({totalInstalledThemes})</span>
+                      <span>已安装 ({totalInstalledThemes})</span>
                     </button>
                     <button
                       type="button"
@@ -1275,7 +1275,7 @@ export function AppearancePage() {
                       onClick={() => setThemeTab('workshop')}
                     >
                       <Store size={13} strokeWidth={1.9} />
-                      <span>素材库 · 工坊 ({allCommunityItems.length})</span>
+                      <span>工坊 ({allCommunityItems.length})</span>
                     </button>
                   </div>
                   <div className="app-search-wrap">

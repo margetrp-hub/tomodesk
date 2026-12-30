@@ -727,8 +727,8 @@ export function MemoryVaultPanel() {
                         showingTranslation
                           ? '切回原文继续编辑'
                           : targetLang === 'zh-CN'
-                            ? '使用已配置的 API KEY 一键译为中文'
-                            : '使用已配置的 API KEY 一键译为英文'
+                            ? '使用已配置的 API Key 一键译为中文'
+                            : '使用已配置的 API Key 一键译为英文'
                       }
                     >
                       {translating ? <Loader2 size={12} className="mem-spin" /> : <Languages size={12} />}

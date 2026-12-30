@@ -104,7 +104,7 @@ export function SafetyGuardPanel() {
           ? `全部 ${GUARD_CLIENTS_DEF.length} 端`
           : GUARD_CLIENTS_DEF.find((c) => c.id === target)?.name ?? target;
       pushToast({
-        text: enabled ? `已为 ${targetName} 开启防误删安全护栏` : `已关闭 ${targetName} 安全护栏`,
+        text: enabled ? `已为 ${targetName} 开启安全护栏` : `已关闭 ${targetName} 安全护栏`,
         tone: 'ok',
       });
     } catch (err) {
@@ -179,7 +179,7 @@ export function SafetyGuardPanel() {
         <div className="sg-selector-head">
           <span className="mem-safe-note">
             <ShieldCheck size={14} />
-            <span>防误删安全护栏 · 已开启 {enabledGuardClients}/{GUARD_CLIENTS_DEF.length} 端</span>
+            <span>安全护栏 · 已开启 {enabledGuardClients}/{GUARD_CLIENTS_DEF.length} 端</span>
           </span>
           <div className="mem-head-acts">
             <UiButton variant="outline" size="sm" loading={loading} onClick={() => void loadGuardState(false)}>

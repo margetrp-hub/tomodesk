@@ -969,7 +969,7 @@ export function PluginsPage() {
           ? '全部 3 端'
           : GUARD_CLIENTS_DEF.find((c) => c.id === target)?.name ?? target;
       pushToast({
-        text: enabled ? `已为 ${targetName} 开启防误删安全护栏` : `已关闭 ${targetName} 安全护栏`,
+        text: enabled ? `已为 ${targetName} 开启安全护栏` : `已关闭 ${targetName} 安全护栏`,
         tone: 'ok',
       });
     } catch (err) {
@@ -1123,10 +1123,10 @@ export function PluginsPage() {
                       value={mcpSort}
                       onChange={(e) => setMcpSort(e.target.value as McpSortMode)}
                     >
-                      <option value="enabled">排序：已开启优先</option>
-                      <option value="clients">排序：启用端最多</option>
-                      <option value="name">排序：名称 A–Z</option>
-                      <option value="custom">排序：手动拖拽</option>
+                      <option value="enabled">已开启优先</option>
+                      <option value="clients">启用端最多</option>
+                      <option value="name">名称 A–Z</option>
+                      <option value="custom">手动拖拽</option>
                     </select>
                   </>
                 ) : (
@@ -1136,9 +1136,9 @@ export function PluginsPage() {
                     value={mcpMarketSource}
                     onChange={(e) => setMcpMarketSource(e.target.value as McpMarketSource)}
                   >
-                    <option value="presets">来源：精选内置 ({presets.length})</option>
-                    <option value="official">来源：MCP 官方注册表</option>
-                    <option value="workshop">来源：创意工坊</option>
+                    <option value="presets">内置精选 ({presets.length})</option>
+                    <option value="official">官方注册表</option>
+                    <option value="workshop">创意工坊</option>
                   </select>
                 )}
               </div>
@@ -1673,9 +1673,9 @@ export function PluginsPage() {
                       value={skillSort}
                       onChange={(e) => setSkillSort(e.target.value as SkillSortMode)}
                     >
-                      <option value="kind">排序：默认顺序</option>
-                      <option value="name">排序：名称 A–Z</option>
-                      <option value="custom">排序：手动拖拽</option>
+                      <option value="kind">默认顺序</option>
+                      <option value="name">名称 A–Z</option>
+                      <option value="custom">手动拖拽</option>
                     </select>
                   </>
                 ) : (
@@ -1685,22 +1685,22 @@ export function PluginsPage() {
                     value={skillSource}
                     onChange={(e) => setSkillSource(e.target.value as SkillMarketSource | 'featured')}
                   >
-                    <option value="all">来源：全部开源技能</option>
-                    <option value="featured">来源：内置精选包 ({builtinSkills.length})</option>
+                    <option value="all">全部开源</option>
+                    <option value="featured">内置精选 ({builtinSkills.length})</option>
                     <option value="anthropic">
-                      来源：Anthropic 官方
+                      Anthropic 官方
                       {skillDiscoverSources.find((s) => s.id === 'anthropic')?.ok
                         ? ` (${skillDiscoverSources.find((s) => s.id === 'anthropic')?.count ?? 0})`
                         : ''}
                     </option>
                     <option value="openai">
-                      来源：OpenAI 官方
+                      OpenAI 官方
                       {skillDiscoverSources.find((s) => s.id === 'openai')?.ok
                         ? ` (${skillDiscoverSources.find((s) => s.id === 'openai')?.count ?? 0})`
                         : ''}
                     </option>
                     <option value="workshop">
-                      来源：创意工坊
+                      创意工坊
                       {skillDiscoverSources.find((s) => s.id === 'workshop')?.ok
                         ? ` (${skillDiscoverSources.find((s) => s.id === 'workshop')?.count ?? 0})`
                         : ''}

@@ -36,12 +36,12 @@ import {
   WorkshopPublishModal,
 } from '@/features/appearance';
 
-// Same IA as desktop sidebar: 工具 (spine) / 用量 (管好) / 进阶 / 好玩 / 设置
+// Same IA as desktop sidebar: 工具 / 用量 / 扩展 / 外观 / 设置
 const COMPACT_NAV_ITEMS: ReadonlyArray<BottomNavItem> = [
   { id: 'main', label: '工具', icon: 'home' },
   { id: 'usage', label: '用量', icon: 'chart' },
-  { id: 'plugins', label: '进阶', icon: 'layers' },
-  { id: 'enhance', label: '好玩', icon: 'sparkles' },
+  { id: 'plugins', label: '扩展', icon: 'layers' },
+  { id: 'enhance', label: '外观', icon: 'sparkles' },
   { id: 'settings', label: '设置', icon: 'settings' },
 ];
 

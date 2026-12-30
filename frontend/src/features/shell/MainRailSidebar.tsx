@@ -17,7 +17,6 @@ import {
   Settings,
   ShieldCheck,
   Sparkles,
-  Wrench,
 } from 'lucide-react';
 import { PlatformLogo } from '@/shared/ui/PlatformLogo';
 import { apiGet } from '@/lib/api';
@@ -343,49 +342,39 @@ export function MainRailSidebar() {
         )}
       </div>
 
-      {/* Tool-axis IA: tools above are the spine; below are cross-tool groups.
-          管好 = 授权/用量/诊断, 进阶 = MCP/Skills/记忆/图谱/护栏, 好玩 = 外观/桌宠 (diff layer, not mainline). */}
+      {/* Unified neutral groups: 常规 / 扩展 / 外观 (环境体检统一在设置内，避免重复入口) */}
       <nav className="rail-hub-section" aria-label="功能导航">
         <div className="rail-hub-list">
-          {!sidebarCollapsed && <div className="rail-group-label">管好</div>}
+          {!sidebarCollapsed && <div className="rail-group-label">常规</div>}
           <button
             type="button"
             className="rail-nav-row"
-            title="授权中心：订阅账号切换与额度"
+            title="云端账号：登录中转站与云端创建 API Key"
             onClick={() => openCloudAccountModal('cloud')}
           >
             <KeyRound size={15} strokeWidth={1.85} className="rail-nav-ico" />
-            {!sidebarCollapsed && <span className="rail-nav-label">授权中心</span>}
+            {!sidebarCollapsed && <span className="rail-nav-label">云端账号</span>}
           </button>
           <button
             type="button"
             className={`rail-nav-row${activeTab === 'usage' ? ' active' : ''}`}
-            title={todayCostLabel ? `用量统计 · ${todayCostLabel}` : '用量统计与实扣核验'}
+            title={todayCostLabel ? `用量 · ${todayCostLabel}` : '用量与费用核验'}
             onClick={() => openUsageTab('insights')}
           >
             <BarChart3 size={15} strokeWidth={1.85} className="rail-nav-ico" />
             {!sidebarCollapsed && (
               <>
-                <span className="rail-nav-label">用量统计</span>
+                <span className="rail-nav-label">用量</span>
                 {todayCostLabel && <span className="rail-nav-metric">{todayCostLabel}</span>}
               </>
             )}
           </button>
-          <button
-            type="button"
-            className="rail-nav-row"
-            title="诊断修复：环境体检与一键自愈"
-            onClick={() => openSettingsModal('env')}
-          >
-            <Wrench size={15} strokeWidth={1.85} className="rail-nav-ico" />
-            {!sidebarCollapsed && <span className="rail-nav-label">诊断修复</span>}
-          </button>
 
-          {!sidebarCollapsed && <div className="rail-group-label">进阶</div>}
+          {!sidebarCollapsed && <div className="rail-group-label">扩展</div>}
           <button
             type="button"
             className={`rail-nav-row${activeTab === 'plugins' && pluginSection !== 'skills' ? ' active' : ''}`}
-            title="MCP 服务器"
+            title="MCP"
             onClick={() => openPluginSection('mcp')}
           >
             <Server size={15} strokeWidth={1.85} className="rail-nav-ico" />
@@ -394,7 +383,7 @@ export function MainRailSidebar() {
           <button
             type="button"
             className={`rail-nav-row${activeTab === 'plugins' && pluginSection === 'skills' ? ' active' : ''}`}
-            title="Skills 技能"
+            title="Skills"
             onClick={() => openPluginSection('skills')}
           >
             <BookOpen size={15} strokeWidth={1.85} className="rail-nav-ico" />
@@ -403,7 +392,7 @@ export function MainRailSidebar() {
           <button
             type="button"
             className={`rail-nav-row${activeTab === 'memory' && memorySection === 'vault' ? ' active' : ''}`}
-            title="持久记忆库"
+            title="记忆库"
             onClick={() => openMemorySection('vault')}
           >
             <BookMarked size={15} strokeWidth={1.85} className="rail-nav-ico" />
@@ -421,14 +410,14 @@ export function MainRailSidebar() {
           <button
             type="button"
             className={`rail-nav-row${activeTab === 'memory' && (memorySection === 'rules' || memorySection === 'guard') ? ' active' : ''}`}
-            title="规则与安全护栏"
+            title="规则与护栏"
             onClick={() => openMemorySection('rules')}
           >
             <ShieldCheck size={15} strokeWidth={1.85} className="rail-nav-ico" />
-            {!sidebarCollapsed && <span className="rail-nav-label">规则护栏</span>}
+            {!sidebarCollapsed && <span className="rail-nav-label">规则与护栏</span>}
           </button>
 
-          {!sidebarCollapsed && <div className="rail-group-label">好玩</div>}
+          {!sidebarCollapsed && <div className="rail-group-label">外观</div>}
           <button
             type="button"
             className={`rail-nav-row${activeTab === 'enhance' ? ' active' : ''}`}
@@ -442,16 +431,16 @@ export function MainRailSidebar() {
         </div>
       </nav>
 
-      {/* Pinned Compact Footer Row: 应用 | 设置 */}
+      {/* Pinned Compact Footer Row: 安装 | 设置 */}
       <div className="ohlao-side-foot rail-foot-bar">
         <button
           type="button"
           className="rail-foot-btn"
-          title="安装与管理 AI 客户端"
+          title="安装工具"
           onClick={() => setInstallAppsOpen(true)}
         >
           <LayoutGrid size={14} strokeWidth={1.85} />
-          {!sidebarCollapsed && <span>应用</span>}
+          {!sidebarCollapsed && <span>安装</span>}
         </button>
         <button
           type="button"

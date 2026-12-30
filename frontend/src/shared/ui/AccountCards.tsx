@@ -600,7 +600,7 @@ export function resolveProtocolLabel(k: KeyEntry, fallbackGroup?: string): strin
   if (g === 'codex' || g === 'openai') return 'Responses 原生';
   if (g === 'claude' || g === 'anthropic') return 'Anthropic 协议';
   if (g === 'gemini') return 'Gemini 协议';
-  return k.groupName || 'API 凭证';
+  return k.groupName || 'API Key';
 }
 
 export interface ProviderKeyCardProps {

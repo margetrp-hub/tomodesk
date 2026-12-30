@@ -51,13 +51,13 @@ const DIY_COMMANDS: Array<{
   keywords: string;
   Icon: React.ComponentType<{ size?: number; strokeWidth?: number }>;
 }> = [
-  { id: 'wallpapers', label: 'DIY · 壁纸与背景', keywords: 'wallpaper bg 背景 壁纸', Icon: Image },
-  { id: 'palettes', label: 'DIY · 配色与色板', keywords: 'palette color 配色 色板', Icon: Palette },
-  { id: 'splash', label: 'DIY · 启动动画', keywords: 'splash 开屏 启动动画', Icon: Play },
-  { id: 'editor', label: 'DIY · 字体与光标', keywords: 'font cursor 字体 光标 连字', Icon: Type },
-  { id: 'mascot', label: 'DIY · 全端看板娘', keywords: 'mascot pet 看板娘 桌宠', Icon: Sparkles },
-  { id: 'agtheme', label: 'DIY · 侧栏装饰与导出', keywords: 'agtheme sidebar 侧栏 装饰 导出', Icon: Layers },
-  { id: 'statusline', label: 'DIY · 状态栏与提示音', keywords: 'statusline sound 状态栏 提示音', Icon: Bell },
+  { id: 'wallpapers', label: '外观 · 壁纸', keywords: 'wallpaper bg 背景 壁纸', Icon: Image },
+  { id: 'palettes', label: '外观 · 配色', keywords: 'palette color 配色 色板', Icon: Palette },
+  { id: 'splash', label: '外观 · 开屏与音效', keywords: 'splash 开屏 启动动画 音效', Icon: Play },
+  { id: 'editor', label: '外观 · 字体与光标', keywords: 'font cursor 字体 光标 连字', Icon: Type },
+  { id: 'pet', label: '外观 · 桌宠', keywords: 'mascot pet 桌宠 精灵 AI天团', Icon: Sparkles },
+  { id: 'ag-sidebar', label: '外观 · Antigravity 侧栏', keywords: 'agtheme sidebar 侧栏 装饰 导出', Icon: Layers },
+  { id: 'cli-hud', label: '外观 · 终端状态栏', keywords: 'statusline sound 状态栏 提示音', Icon: Bell },
 ];
 
 export function CommandPaletteModal() {
@@ -97,12 +97,12 @@ export function CommandPaletteModal() {
   const commands = useMemo<CommandEntry[]>(() => {
     const close = () => setCommandPaletteOpen(false);
     const list: CommandEntry[] = [
-      // 7 主页
+      // 主导航
       {
         id: 'nav-main',
         group: '导航',
-        label: '前往 · 工作台',
-        keywords: 'workbench main 工作台 key',
+        label: '前往 · AI 工具',
+        keywords: 'workbench main 工具 账号 key',
         shortcut: 'Ctrl+1',
         Icon: Plug,
         run: () => {
@@ -113,20 +113,20 @@ export function CommandPaletteModal() {
       {
         id: 'nav-quota',
         group: '导航',
-        label: state?.brand?.localProxyEnabled ? '前往 · 额度与代理 / 官方号池' : '前往 · 额度与验真 / 官方号池',
-        keywords: 'quota proxy 额度 号池 官方账号 代理',
+        label: '前往 · 用量 / 本地会话',
+        keywords: 'usage insights session 用量 费用 会话 回放',
         shortcut: 'Ctrl+2',
         Icon: Gauge,
         run: () => {
           close();
-          openUsageTab('quota');
+          openUsageTab('insights');
         },
       },
       {
         id: 'nav-audit',
         group: '导航',
-        label: '前往 · 额度与验真 / 实扣与验真',
-        keywords: 'audit cost cache 实扣 缓存 巡检 智商',
+        label: '前往 · 用量 / 费用核验',
+        keywords: 'audit cost cache 实扣 费用 核验 缓存 巡检',
         Icon: ShieldCheck,
         run: () => {
           close();
@@ -136,54 +136,55 @@ export function CommandPaletteModal() {
       {
         id: 'nav-plugins',
         group: '导航',
-        label: '前往 · 扩展与规则',
-        keywords: 'plugins mcp skills rules guard 插件 技能 规则 护栏',
+        label: '前往 · MCP',
+        keywords: 'plugins mcp 插件 服务器',
         shortcut: 'Ctrl+3',
         Icon: Blocks,
         run: () => {
           close();
           setActiveTab('plugins');
+          setPluginSection('mcp');
         },
       },
       {
         id: 'nav-memory',
         group: '导航',
-        label: '前往 · 记忆与图谱',
-        keywords: 'memory insights graph obsidian 记忆 会话 用量 知识图谱',
+        label: '前往 · 记忆库',
+        keywords: 'memory vault obsidian 记忆 笔记',
         shortcut: 'Ctrl+4',
         Icon: Brain,
         run: () => {
           close();
-          openMemorySection('graph');
+          openMemorySection('vault');
         },
       },
       {
         id: 'nav-insights',
         group: '导航',
-        label: '前往 · 记忆与图谱 / 会话与用量',
-        keywords: 'insights usage session 用量 费用 会话 回放',
+        label: '前往 · 用量 / 中转用量',
+        keywords: 'relay usage balance 中转 余额 用量',
         Icon: BarChart3,
         run: () => {
           close();
-          openMemorySection('insights');
+          openUsageTab('relay');
         },
       },
       {
         id: 'nav-enhance',
         group: '导航',
-        label: '好玩 · 外观与桌宠',
-        keywords: 'appearance theme workshop pet 桌宠 主题 工坊 工具箱',
+        label: '前往 · 外观与桌宠',
+        keywords: 'appearance theme workshop pet 桌宠 主题 工坊',
         shortcut: 'Ctrl+5',
         Icon: Palette,
         run: () => {
           close();
-          openDiyItem('pet');
+          openDiyItem('themes');
         },
       },
       {
         id: 'nav-diy',
         group: '导航',
-        label: '好玩 · 高级外观微调',
+        label: '前往 · 高级外观',
         keywords: 'diy studio 高级外观 壁纸 字体 音效 侧栏 hud',
         Icon: SlidersHorizontal,
         run: () => {
@@ -196,12 +197,12 @@ export function CommandPaletteModal() {
             {
               id: 'act-local-proxy',
               group: '快捷操作',
-              label: `工具箱 · 本地订阅代理池 (:${state?.brand?.localProxyDefaultPort || 8317})`,
+              label: `本地代理 (:${state?.brand?.localProxyDefaultPort || 8317})`,
               keywords: 'proxy local akproxy 代理 号池 反代',
               Icon: Network,
               run: () => {
                 close();
-                openUsageTab('quota');
+                openUsageTab('insights');
                 setLocalProxyDrawerOpen(true);
               },
             },
@@ -212,8 +213,8 @@ export function CommandPaletteModal() {
       {
         id: 'act-add-key',
         group: '快捷操作',
-        label: '添加 API KEY',
-        keywords: 'add key 添加 密钥 凭证',
+        label: '添加 API Key',
+        keywords: 'add key 添加 密钥 api key',
         Icon: KeyRound,
         run: () => {
           close();
@@ -223,7 +224,7 @@ export function CommandPaletteModal() {
       {
         id: 'act-add-mcp',
         group: '快捷操作',
-        label: '添加 MCP 服务器',
+        label: '添加 MCP',
         keywords: 'add mcp server 添加 插件',
         Icon: Server,
         run: () => {
@@ -236,7 +237,7 @@ export function CommandPaletteModal() {
       {
         id: 'act-install-github-skill',
         group: '快捷操作',
-        label: '安装 GitHub 技能 (SKILL.md)',
+        label: '前往 · Skills',
         keywords: 'github skill install 安装 技能',
         Icon: Github,
         run: () => {
@@ -248,13 +249,12 @@ export function CommandPaletteModal() {
       {
         id: 'act-safety-guard',
         group: '快捷操作',
-        label: '安全护栏 (Safety Net)',
+        label: '规则与护栏 · 护栏',
         keywords: 'guard safety net 防误删 安全 护栏 rm force drop',
         Icon: ShieldCheck,
         run: () => {
           close();
-          setActiveTab('plugins');
-          setPluginSection('guard');
+          openMemorySection('guard');
         },
       },
       {
@@ -265,7 +265,6 @@ export function CommandPaletteModal() {
         Icon: RefreshCw,
         run: () => {
           close();
-          openUsageTab('quota');
           void apiPost('/api/official-accounts/quota', {})
             .then(async () => {
               await refreshState();
@@ -282,8 +281,8 @@ export function CommandPaletteModal() {
       {
         id: 'act-install-apps',
         group: '快捷操作',
-        label: '安装更多 AI 软件',
-        keywords: 'install apps bootstrap 安装 软件 客户端',
+        label: '安装工具',
+        keywords: 'install apps bootstrap 安装 软件 工具 客户端',
         Icon: Download,
         run: () => {
           close();
@@ -325,8 +324,8 @@ export function CommandPaletteModal() {
       },
       {
         id: 'mem-graph',
-        group: '记忆与图谱',
-        label: '记忆与图谱 · 知识图谱 (Obsidian 画布)',
+        group: '记忆与规则',
+        label: '知识图谱',
         keywords: 'graph obsidian vault wiki 知识图谱 双向链接',
         Icon: Network,
         run: () => {
@@ -336,8 +335,8 @@ export function CommandPaletteModal() {
       },
       {
         id: 'mem-rules',
-        group: '记忆与图谱',
-        label: '记忆与图谱 · 全局规则同步',
+        group: '记忆与规则',
+        label: '规则与护栏 · 规则',
         keywords: 'memory rules claude.md agents.md gemini.md 全局规则 同步',
         Icon: BookOpen,
         run: () => {
@@ -347,9 +346,9 @@ export function CommandPaletteModal() {
       },
       {
         id: 'mem-shared-mcp',
-        group: '记忆与图谱',
-        label: '记忆与图谱 · 跨端持久记忆',
-        keywords: 'memory mcp knowledge graph 跨端 持久记忆',
+        group: '记忆与规则',
+        label: '共享记忆 MCP',
+        keywords: 'memory mcp knowledge graph 跨端 记忆',
         Icon: Database,
         run: () => {
           close();
@@ -358,8 +357,8 @@ export function CommandPaletteModal() {
       },
       {
         id: 'mem-rehydrate',
-        group: '记忆与图谱',
-        label: '记忆与图谱 · 压缩后记忆回灌',
+        group: '记忆与规则',
+        label: '规则 · 自动回灌',
         keywords: 'memory rehydrate compact 压缩 记忆 回灌 防失忆',
         Icon: Brain,
         run: () => {
@@ -369,9 +368,9 @@ export function CommandPaletteModal() {
       },
       {
         id: 'mem-health',
-        group: '环境与维护',
-        label: '环境与维护 · 全端缓存与备份清理',
-        keywords: 'memory health clean 瘦身 清理 体检 缓存',
+        group: '设置',
+        label: '设置 · 环境体检',
+        keywords: 'memory health clean 瘦身 清理 体检 缓存 诊断',
         Icon: HeartPulse,
         run: () => {
           close();
@@ -380,11 +379,11 @@ export function CommandPaletteModal() {
       },
     ];
 
-    // 7 个 DIY 单项
+    // 外观单项
     for (const d of DIY_COMMANDS) {
       list.push({
         id: `diy-${d.id}`,
-        group: 'DIY 改造单项',
+        group: '外观',
         label: d.label,
         keywords: d.keywords,
         Icon: d.Icon,
@@ -395,12 +394,12 @@ export function CommandPaletteModal() {
       });
     }
 
-    // 已安装客户端
+    // 已安装工具
     const installed = (state?.platforms ?? []).filter((p) => p.installed || p.configured);
     for (const p of installed) {
       list.push({
         id: `plat-${p.id}`,
-        group: '已安装客户端',
+        group: '已安装工具',
         label: p.name,
         keywords: `${p.id} ${p.name} ${p.group}`,
         Icon: Terminal,
