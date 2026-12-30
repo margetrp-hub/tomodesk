@@ -761,8 +761,7 @@ body,
 }
 
 .ohlao-hairline-row.is-active {
-  background: color-mix(in srgb, var(--ui-success-soft) 18%, var(--ui-surface));
-  box-shadow: inset 2.5px 0 0 var(--ui-success);
+  background: color-mix(in srgb, var(--ui-success-soft) 30%, var(--ui-surface));
 }
 
 /* 28px Quiet StatusBar + Collapsible Log Drawer */

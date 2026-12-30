@@ -165,8 +165,7 @@
 
 .qt-card.is-active {
   border-color: var(--ui-success-border);
-  background: color-mix(in srgb, var(--ui-success-soft) 32%, var(--ui-surface));
-  box-shadow: inset 2.5px 0 0 var(--ui-success);
+  background: color-mix(in srgb, var(--ui-success-soft) 36%, var(--ui-surface));
 }
 
 .qt-card-hd {

@@ -201,8 +201,7 @@
 }
 
 .mem-target-row.is-active {
-  background: color-mix(in srgb, var(--ui-success-soft) 40%, var(--ui-surface));
-  box-shadow: inset 2.5px 0 0 var(--ui-success);
+  background: color-mix(in srgb, var(--ui-success-soft) 44%, var(--ui-surface));
 }
 
 .mem-target-check {
