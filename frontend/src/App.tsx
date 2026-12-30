@@ -36,12 +36,13 @@ import {
   WorkshopPublishModal,
 } from '@/features/appearance';
 
+// Same IA as desktop sidebar: 工具 (spine) / 用量 (管好) / 进阶 / 好玩 / 设置
 const COMPACT_NAV_ITEMS: ReadonlyArray<BottomNavItem> = [
   { id: 'main', label: '工具', icon: 'home' },
-  { id: 'usage', label: '洞察', icon: 'chart' },
-  { id: 'memory', label: '记忆', icon: 'bookmark' },
-  { id: 'plugins', label: '市场', icon: 'layers' },
-  { id: 'enhance', label: '外观', icon: 'sparkles' },
+  { id: 'usage', label: '用量', icon: 'chart' },
+  { id: 'plugins', label: '进阶', icon: 'layers' },
+  { id: 'enhance', label: '好玩', icon: 'sparkles' },
+  { id: 'settings', label: '设置', icon: 'settings' },
 ];
 
 function resolveCompactDockVariant(appearance: AppearancePrefs): BottomNavKineticVariant {
@@ -66,6 +67,7 @@ function ShellView() {
     memorySection,
     appearanceView,
     setAppearanceView,
+    openSettingsModal,
     appearance,
     resolvedMode,
     liveWallpaper,
@@ -147,6 +149,10 @@ function ShellView() {
             className="ohlao-compact-dock-nav"
             value={activeTab}
             onValueChange={(next) => {
+              if (next === 'settings') {
+                openSettingsModal('general');
+                return;
+              }
               const tab = next as TopTabId;
               if (tab === 'enhance') setAppearanceView('themes');
               setActiveTab(tab);

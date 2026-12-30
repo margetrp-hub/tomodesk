@@ -502,9 +502,9 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
     setVideoReady(false);
   }, [videoSrc]);
 
-  // Wait for persisted DIY config before painting overlay so it never flashes default bubble/size on startup
-  if (overlayMode && !skinsState) return null;
-  if (!enabled || hiddenByDesktopOverlay) return null;
+  // Wait for persisted DIY config before painting overlay so it never flashes default bubble/size on startup.
+  // NOTE: no early return here — hooks below must run unconditionally (React #310 white-screen fix).
+  const mascotHidden = (overlayMode && !skinsState) || !enabled || hiddenByDesktopOverlay;
 
   const portraits = portraitPack[activePersona.id] ?? portraitPack.hajimi;
   const imgSrc =
@@ -656,6 +656,8 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
       window.removeEventListener('pointerup', release);
     };
   }, [overlayMode]);
+
+  if (mascotHidden) return null;
 
   const startDrag = (e: React.PointerEvent<HTMLElement>) => {
     if (e.button !== 0) return;

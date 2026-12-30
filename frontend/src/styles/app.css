@@ -1026,10 +1026,32 @@ body,
     padding: 10px 10px 8px;
   }
   .ohlao-sidebar {
-    width: 188px;
+    width: 56px !important;
   }
   .ohlao-sidebar.is-collapsed {
-    width: 52px;
+    width: 56px;
+  }
+  /* Mobile: icon rail only — labels/meta/group text hidden, dock carries names */
+  .ohlao-sidebar .ohlao-side-meta,
+  .ohlao-sidebar .ohlao-side-title-wrap,
+  .ohlao-sidebar .rail-nav-label,
+  .ohlao-sidebar .rail-nav-metric,
+  .ohlao-sidebar .rail-group-label,
+  .ohlao-sidebar .rail-drag-grip,
+  .ohlao-sidebar .rail-uninstalled-box,
+  .ohlao-sidebar .rail-resizer,
+  .ohlao-sidebar .rail-foot-btn span {
+    display: none !important;
+  }
+  .ohlao-sidebar .rail-nav-row,
+  .ohlao-sidebar .rail-foot-btn {
+    justify-content: center;
+  }
+  /* Mascot sits above the compact dock on narrow windows, never covering it */
+  .ohlao-pet-dock:not(.is-overlay-mode) {
+    bottom: 118px !important;
+    transform: scale(0.78);
+    transform-origin: bottom right;
   }
   .ohlao-inset-pane {
     padding: 14px 16px 12px;

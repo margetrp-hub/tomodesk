@@ -1051,6 +1051,25 @@ export function WorkbenchPage() {
 
   return (
     <main className="ohlao-inset-pane" aria-label={activePlat ? `${activePlat.name} 专区` : '工具专区'}>
+        {(() => {
+          const plats = state?.platforms ?? [];
+          const connected = plats.filter((x) => x.configured && x.mode !== 'official').length;
+          const official = plats.filter((x) => x.mode === 'official' && (x.installed || x.configured)).length;
+          const installed = plats.filter((x) => x.installed || x.configured).length;
+          const missing = plats.length - installed;
+          return (
+            <div className="wb-status-strip" role="status" aria-label="工具接入总览">
+              <span className="wb-status-item"><span className="ohlao-dot ok" />已接入 {connected}</span>
+              <span className="wb-status-item"><span className="ohlao-dot info" />官方模式 {official}</span>
+              <span className="wb-status-item">已安装 {installed} / {plats.length}</span>
+              {missing > 0 && (
+                <button type="button" className="wb-status-link" onClick={() => setInstallAppsOpen(true)}>
+                  未安装 {missing} · 安装并接入
+                </button>
+              )}
+            </div>
+          );
+        })()}
         {!activePlat ? (
           <UiEmptyState title="未检测到已安装客户端">
             <UiButton variant="primary" size="sm" onClick={() => setInstallAppsOpen(true)}>
