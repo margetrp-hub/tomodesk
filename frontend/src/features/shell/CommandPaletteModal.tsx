@@ -171,7 +171,7 @@ export function CommandPaletteModal() {
       {
         id: 'nav-enhance',
         group: '导航',
-        label: '工具箱 · 桌宠与主题',
+        label: '好玩 · 外观与桌宠',
         keywords: 'appearance theme workshop pet 桌宠 主题 工坊 工具箱',
         shortcut: 'Ctrl+5',
         Icon: Palette,
@@ -183,7 +183,7 @@ export function CommandPaletteModal() {
       {
         id: 'nav-diy',
         group: '导航',
-        label: '工具箱 · 高级外观微调',
+        label: '好玩 · 高级外观微调',
         keywords: 'diy studio 高级外观 壁纸 字体 音效 侧栏 hud',
         Icon: SlidersHorizontal,
         run: () => {

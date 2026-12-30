@@ -1199,7 +1199,7 @@ export function SettingsModal() {
                   }}
                 >
                   <Sparkles size={13} />
-                  <span>打开端外观工坊</span>
+                  <span>打开外观与桌宠</span>
                 </UiButton>
               )}
             </div>

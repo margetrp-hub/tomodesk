@@ -573,6 +573,10 @@ export function AppearancePage() {
         tone: 'ok',
         durationMs: 5200,
       });
+      // Mascot reacts to the new look (appearance <-> pet linkage).
+      window.dispatchEvent(new CustomEvent('ohlao:mascot-say', {
+        detail: { line: `新主题「${chosen.label}」上身啦，好看吗？` },
+      }));
     } catch (err) {
       pushToast({ text: err instanceof Error ? err.message : String(err), tone: 'err' });
     } finally {
@@ -767,12 +771,12 @@ export function AppearancePage() {
   const equippedRemovable = equippedSlots.filter((s) => s.equipped);
 
   return (
-    <main className="ohlao-inset-pane" aria-label="桌宠与主题">
+    <main className="ohlao-inset-pane" aria-label="外观与桌宠">
       {/* Streamlined 2-stage hero bar (桌宠 | 主题与工坊) + 高级外观 drawer trigger */}
       <div className="hub-topbar">
         <div className="hub-topbar-title">
           <Sparkles size={16} strokeWidth={1.9} />
-          <span>桌宠与主题</span>
+          <span>外观与桌宠</span>
         </div>
 
         <div className="hub-seg-nav" role="tablist" aria-label="桌宠与主题切换">
