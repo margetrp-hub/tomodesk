@@ -34,8 +34,8 @@ func TestStageTauriUpgradePortableZip(t *testing.T) {
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
 	for name, body := range map[string]string{
-		"ohlao-assistant.exe": "NEW_SHELL_BINARY",
-		"ohlao-core.exe":      "NEW_CORE_BINARY",
+		"OHLAO 助手.exe":         "NEW_SHELL_BINARY",
+		"runtime/ohlao-core.exe": "NEW_CORE_BINARY",
 	} {
 		w, err := zw.Create(name)
 		if err != nil {

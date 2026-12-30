@@ -554,19 +554,27 @@ func tryLaunchSiblingTauriShell() bool {
 	}
 	dir := filepath.Dir(exe)
 	selfBase := strings.ToLower(filepath.Base(exe))
+	searchDirs := []string{dir}
+	if strings.EqualFold(filepath.Base(dir), "runtime") {
+		if parent := filepath.Dir(dir); parent != "" && parent != dir {
+			searchDirs = append(searchDirs, parent)
+		}
+	}
 	candidates := []string{"ohlao-assistant", "tomodesk"}
 	if runtime.GOOS == "windows" {
-		candidates = []string{"ohlao-assistant.exe", "tomodesk.exe"}
+		candidates = []string{"OHLAO 助手.exe", "ohlao-assistant.exe", "tomodesk.exe"}
 	}
-	for _, name := range candidates {
-		if strings.ToLower(name) == selfBase {
-			continue
-		}
-		target := filepath.Join(dir, name)
-		if st, serr := os.Stat(target); serr == nil && !st.IsDir() {
-			cmd := noConsoleCmd(target, os.Args[1:]...)
-			if cmd.Start() == nil {
-				return true
+	for _, sdir := range searchDirs {
+		for _, name := range candidates {
+			if strings.ToLower(name) == selfBase {
+				continue
+			}
+			target := filepath.Join(sdir, name)
+			if st, serr := os.Stat(target); serr == nil && !st.IsDir() {
+				cmd := noConsoleCmd(target, os.Args[1:]...)
+				if cmd.Start() == nil {
+					return true
+				}
 			}
 		}
 	}

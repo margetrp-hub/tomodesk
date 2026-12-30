@@ -740,7 +740,7 @@ func extractTauriPortableZip(zipBytes []byte, stagingDir, shellBase, coreBase st
 		}
 		base := filepath.Base(clean)
 		var dstName string
-		if strings.EqualFold(base, shellBase) || strings.EqualFold(base, "ohlao-assistant.exe") || strings.EqualFold(base, "ohlao-assistant") {
+		if strings.EqualFold(base, shellBase) || strings.EqualFold(base, "OHLAO 助手.exe") || strings.EqualFold(base, "ohlao-assistant.exe") || strings.EqualFold(base, "ohlao-assistant") {
 			dstName = shellBase
 		} else if strings.EqualFold(base, coreBase) || strings.EqualFold(base, "ohlao-core.exe") || strings.EqualFold(base, "ohlao-core") {
 			dstName = coreBase
