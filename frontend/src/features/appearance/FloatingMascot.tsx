@@ -233,6 +233,13 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
   const [overlayReady, setOverlayReady] = useState(!overlayMode);
   const [mood, setMood] = useState<'idle' | 'working' | 'cheer'>('idle');
   const [lineIdx, setLineIdx] = useState(0);
+  const [bubbleAwake, setBubbleAwake] = useState(true);
+  const bubbleTimerRef = useRef<number | null>(null);
+  const wakeBubble = useCallback((ms = 7000) => {
+    setBubbleAwake(true);
+    if (bubbleTimerRef.current) window.clearTimeout(bubbleTimerRef.current);
+    bubbleTimerRef.current = window.setTimeout(() => setBubbleAwake(false), ms);
+  }, []);
   const [customBubble, setCustomBubble] = useState<{
     status: string;
     line: string;
@@ -266,6 +273,21 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
       loadCodexPets();
     }
   }, [pickerOpen, loadCodexPets]);
+
+  // Picker dismiss: Esc or pointer down outside the dock.
+  useEffect(() => {
+    if (!pickerOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setPickerOpen(false); };
+    const onDown = (e: PointerEvent) => {
+      if (dockRef.current && !dockRef.current.contains(e.target as Node)) setPickerOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('pointerdown', onDown, true);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('pointerdown', onDown, true);
+    };
+  }, [pickerOpen]);
 
   const activeCodexPet = useMemo<CodexPetItem | null>(() => {
     if (diy.petType !== 'codex' || codexPets.length === 0) return null;
@@ -374,9 +396,10 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
     cta?: { label: string; onClick: () => void },
   ) => {
     setMood(nextMood);
+    wakeBubble(Math.max(ms, 4000));
     if (line) {
       setCustomBubble({
-        status: status || `${activePersona.name} · 全绿值班中`,
+        status: status || `${activePetName} · 值班中`,
         line,
         ctaLabel: cta?.label,
         onCta: cta?.onClick,
@@ -388,6 +411,22 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
       setCustomBubble(null);
     }, ms);
   };
+
+  // Idle bubble is transient: greet briefly, then get out of the way.
+  // Poke / hover / events wake it again (see wakeBubble callers).
+  useEffect(() => { wakeBubble(7000); }, [wakeBubble]);
+
+  // Appearance <-> mascot linkage: theme/workshop actions dispatch
+  // 'ohlao:mascot-say' and the pet reacts instead of a second toast-only cue.
+  useEffect(() => {
+    const onSay = (e: Event) => {
+      const d = (e as CustomEvent<{ line?: string; status?: string }>).detail;
+      if (d?.line) triggerMood('cheer', d.status || `${activePetName} · 换装完成`, d.line, 5200);
+    };
+    window.addEventListener('ohlao:mascot-say', onSay);
+    return () => window.removeEventListener('ohlao:mascot-say', onSay);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activePetName]);
 
   useEffect(() => {
     const onResize = () => {
@@ -417,7 +456,7 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
             alertedLowQuotaRef.current = alertKey;
             triggerMood(
               'working',
-              `${activePersona.name} · 额度预警`,
+              `${activePetName} · 额度预警`,
               `${acc.label || acc.email || acc.platform} 的 ${bLabel} 剩余仅 ${Math.round(b.remainingPct)}%，注意切换账号或走中转~`,
               9000,
               { label: '去切号', onClick: () => openClientZone(acc.platform || 'antigravity') },
@@ -438,7 +477,7 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
       const appTitle = state?.brand?.displayName || state?.brand?.appName || 'TomoDesk';
       triggerMood(
         'cheer',
-        `${activePersona.name} · 发现新版`,
+        `${activePetName} · 发现新版`,
         `${appTitle} v${latest} 已发布，点右上角「升级」即可一键同步更新~`,
         8000,
       );
@@ -475,7 +514,7 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
             const nextMood = ev.kind === 'cache_drop' || ev.kind === 'low_balance' ? 'working' : 'cheer';
             triggerMood(
               nextMood,
-              `${activePersona.name} · ${ev.title || '事件播报'}`,
+              `${activePetName} · ${ev.title || '事件播报'}`,
               ev.message || activePersona.cheer[0],
               5600,
             );
@@ -502,9 +541,9 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
     setVideoReady(false);
   }, [videoSrc]);
 
-  // Wait for persisted DIY config before painting overlay so it never flashes default bubble/size on startup
-  if (overlayMode && !skinsState) return null;
-  if (!enabled || hiddenByDesktopOverlay) return null;
+  // Wait for persisted DIY config before painting overlay so it never flashes default bubble/size on startup.
+  // NOTE: no early return here — hooks below must run unconditionally (React #310 white-screen fix).
+  const mascotHidden = (overlayMode && !skinsState) || !enabled || hiddenByDesktopOverlay;
 
   const portraits = portraitPack[activePersona.id] ?? portraitPack.hajimi;
   const imgSrc =
@@ -515,8 +554,8 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
 
   const statusText =
     customBubble?.status ||
-    `${activePersona.name} · ${
-      mood === 'working' ? '编码护航中' : mood === 'cheer' ? '开心雀跃 ✦' : '全绿值班中'
+    `${activePetName} · ${
+      mood === 'working' ? '编码护航中' : mood === 'cheer' ? '开心雀跃 ✦' : '值班中'
     }`;
 
   const bubbleLine =
@@ -657,6 +696,8 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
     };
   }, [overlayMode]);
 
+  if (mascotHidden) return null;
+
   const startDrag = (e: React.PointerEvent<HTMLElement>) => {
     if (e.button !== 0) return;
     const hitBtn = (e.target as HTMLElement).closest('button');
@@ -728,6 +769,10 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
       return;
     }
     const moved = dragRef.current.moved;
+    const finalPos = {
+      right: Math.max(12, Math.min(window.innerWidth - 104, dragRef.current.startRight - (e.clientX - dragRef.current.startX))),
+      bottom: Math.max(36, Math.min(window.innerHeight - 110, dragRef.current.startBottom - (e.clientY - dragRef.current.startY))),
+    };
     dragRef.current = null;
     setDragging(false);
     if (overlayMode) {
@@ -742,7 +787,7 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
     if (moved) {
       if (!overlayMode) {
         try {
-          localStorage.setItem(MASCOT_POS_STORAGE, JSON.stringify(pos));
+          localStorage.setItem(MASCOT_POS_STORAGE, JSON.stringify(finalPos));
         } catch {
           // ignore
         }
@@ -762,6 +807,7 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
     }, 850);
     window.setTimeout(() => setBouncing(false), 340);
     setLineIdx((n) => n + 1);
+    if (customBubble?.ctaLabel) { wakeBubble(9000); return; }
     setCustomBubble(null);
     triggerMood('cheer', `${activePetName} · 开心雀跃 ✦`, activePersona.idle[(lineIdx + 1) % activePersona.idle.length], 3600);
   };
@@ -770,7 +816,7 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
     const next = allPersonas.find((p) => p.id === memberId) ?? allPersonas[0];
     setPickerOpen(false);
     setLineIdx(0);
-    setCustomBubble({ status: `${next.name} · 全绿值班中`, line: next.idle[0] });
+    setCustomBubble({ status: `${next.name} · 值班中`, line: next.idle[0] });
     patchDiyDraft({ mascotMember: next.id, mascotEnabled: true, petType: '3d', composerPetDisabled: true });
     try {
       await saveDiyScopes({
@@ -864,7 +910,8 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
         <div className="ohlao-pet-expanded">
           {/* Cloud speech bubble */}
           <div
-            className={`ohlao-pet-cloud-wrap${diy.mascotBubble === false ? ' is-hidden' : ''}`}
+            className={`ohlao-pet-cloud-wrap${diy.mascotBubble === false || !bubbleAwake ? ' is-hidden' : ''}`}
+            onPointerEnter={() => wakeBubble(7000)}
             onPointerDown={startDrag}
             onPointerMove={moveDrag}
             onPointerUp={(e) => endDrag(e, handlePoke)}
@@ -883,7 +930,7 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
                   d="M52 134 C22 136 8 118 10 92 C11 72 20 56 35 47 C36 22 62 12 92 18 C103 20 112 24 119 28 C134 10 176 8 198 24 C204 28 208 29 213 27 C232 14 268 18 282 40 C285 45 288 47 292 49 C308 58 314 78 310 100 C306 122 288 136 262 134 C246 146 216 148 194 138 C174 148 144 148 124 138 C102 148 72 146 52 134 Z"
                 />
               </svg>
-              <p className="ohlao-pet-cloud-text">{bubbleLine}</p>
+              <p className="ohlao-pet-cloud-text" aria-live="polite">{bubbleLine}</p>
               {customBubble?.ctaLabel && customBubble.onCta && (
                 <button
                   type="button"
@@ -905,6 +952,7 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
           {/* Real 60fps 3D video + anime portrait orb OR frameless Codex 16-dir sprite pet */}
           <div
             className={`ohlao-pet-stage${isCodexSpriteMode ? ' is-codex-sprite' : ''}`}
+            onPointerEnter={() => wakeBubble(7000)}
             onPointerDown={startDrag}
             onPointerMove={moveDrag}
             onPointerUp={(e) => endDrag(e, handlePoke)}

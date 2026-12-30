@@ -28,6 +28,11 @@ type skinTargetStatus struct {
 	ConfigPath   string   `json:"configPath,omitempty"`
 	SafeToInject bool     `json:"safeToInject"`
 	Note         string   `json:"note"`
+	// 按端 DIY 方法说明书（methods.go 下发，前端只渲染）
+	Category      string           `json:"category,omitempty"` // chat|graphic|cli|host-editor|host-terminal
+	Support       string           `json:"support,omitempty"`  // full|partial|manual|guide
+	Methods       []skinMethodMeta `json:"methods,omitempty"`
+	PendingManual bool             `json:"pendingManual,omitempty"` // 已生成待手动一步（如 Cherry 粘贴），不算已装
 }
 
 func AgThemeUserConfigPath() string {
@@ -74,6 +79,28 @@ func normalizeSkinTargetID(raw string) string {
 		return "oh-my-posh"
 	case "prompt":
 		return "prompt"
+	case "zed":
+		return "zed"
+	case "qwen", "qwen-code":
+		return "qwen"
+	case "kimi", "kimi-code":
+		return "kimi"
+	case "chatbox":
+		return "chatbox"
+	case "roo-code", "roo", "cline", "roo-cline":
+		return "roo-code"
+	case "openclaw":
+		return "openclaw"
+	case "droid", "factory-droid":
+		return "droid"
+	case "codebuddy", "codebuddy-cli":
+		return "codebuddy"
+	case "aider":
+		return "aider"
+	case "dsh", "dsh-next":
+		return "dsh"
+	case "magpie":
+		return "magpie"
 	default:
 		return strings.ToLower(strings.TrimSpace(raw))
 	}
@@ -91,6 +118,9 @@ var allClientSkinTargetIDs = []string{
 	"codex",
 	"gemini",
 	"pi",
+	"zed",
+	"qwen",
+	"kimi",
 	"opencode-electron",
 	"codex-electron",
 }
@@ -107,6 +137,9 @@ var allCanonicalSkinTargetIDs = []string{
 	"codex",
 	"gemini",
 	"pi",
+	"zed",
+	"qwen",
+	"kimi",
 	"opencode-electron",
 	"codex-electron",
 	"powershell",
@@ -257,7 +290,7 @@ func CollectSkinsTargetsState() []skinTargetStatus {
 			CurrentTheme: cur,
 			ConfigPath:   p,
 			SafeToInject: true,
-			Note:         "原生深浅模式 (dark/light) + StatusLine 状态栏与提示音钩子",
+			Note:         "仅深/浅模式真生效；状态栏/提示音/开屏为名义支持（只写 ohlaoSkin 元数据，无人消费）",
 		})
 	}
 
@@ -390,6 +423,18 @@ func CollectSkinsTargetsState() []skinTargetStatus {
 		}
 	}
 
+	// 15. Zed / Qwen Code / Kimi Code（官方主题接口）
+	out = append(out, collectZedTargetStatus(mf))
+	out = append(out, collectQwenTargetStatus(mf))
+	out = append(out, collectKimiTargetStatus(mf))
+
+	// 16. 说明卡端：19 端里暂无真 DIY 的端也要出现在端卡墙上说明原因，
+	// 而不是消失（消失正是此前「乱」的一部分）。
+	out = append(out, collectGuideOnlyTargetStatuses()...)
+
+	for i := range out {
+		attachSkinTargetMeta(&out[i])
+	}
 	return out
 }
 
@@ -597,6 +642,10 @@ func applySkinToSingleTargetWithScopes(basePack CraftSkinPack, diy SkinDIYConfig
 	pack := effectivePackWithDIY(basePack, diy)
 	themeName := "ohlao-" + pack.ID
 
+	if isGuideOnlySkinTarget(targetID) {
+		return false, guideOnlySkipReason(targetID), nil
+	}
+
 	if targetID != "prompt" {
 		_, caps := targetCapabilitiesAndGroup(targetID)
 		if !scopes.IntersectsCapabilities(caps) {
@@ -619,6 +668,15 @@ func applySkinToSingleTargetWithScopes(basePack CraftSkinPack, diy SkinDIYConfig
 
 	case "claude":
 		return applyClaudeSkinTarget(pack, diy, scopes, mf)
+
+	case "zed":
+		return applyZedSkinTarget(pack, diy, scopes, mf)
+
+	case "qwen":
+		return applyQwenSkinTarget(pack, diy, scopes, mf)
+
+	case "kimi":
+		return applyKimiSkinTarget(pack, diy, scopes, mf)
 
 	case "antigravity":
 		cfgPath := AgThemeUserConfigPath()
@@ -1237,6 +1295,12 @@ func restoreSkinSingleTargetWithScopes(targetID string, scopes skinScopeSet, mf 
 		return restoreCherrySkinTarget(scopes, mf)
 	case "nisoo":
 		return restoreNisooSkinTarget(scopes, mf)
+	case "zed":
+		return restoreZedSkinTarget(scopes, mf)
+	case "qwen":
+		return restoreQwenSkinTarget(scopes, mf)
+	case "kimi":
+		return restoreKimiSkinTarget(scopes, mf)
 	}
 
 	rec, hasRec := mf.Records[targetID]
@@ -1921,7 +1985,7 @@ func executeSkinsApplyWithScopesLocked(packID, suiteID string, rawTargets []stri
 	}
 	if !explicitSelection {
 		for _, t := range currentTargets {
-			if !t.Installed {
+			if !t.Installed || t.Support == "guide" {
 				continue
 			}
 			if t.Layer == "electron" && !includeElectron {

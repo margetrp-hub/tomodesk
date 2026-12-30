@@ -6,6 +6,7 @@ import {
   ChevronDown,
   ChevronRight,
   GripVertical,
+  KeyRound,
   LayoutGrid,
   Network,
   PanelLeftClose,
@@ -15,6 +16,8 @@ import {
   Server,
   Settings,
   ShieldCheck,
+  Sparkles,
+  Wrench,
 } from 'lucide-react';
 import { PlatformLogo } from '@/shared/ui/PlatformLogo';
 import { apiGet } from '@/lib/api';
@@ -58,6 +61,8 @@ export function MainRailSidebar() {
     memorySection,
     openMemorySection,
     openUsageTab,
+    openCloudAccountModal,
+    openDiyItem,
     settingsModal,
     openSettingsModal,
     updateInfo,
@@ -338,59 +343,20 @@ export function MainRailSidebar() {
         )}
       </div>
 
-      {/* Unified Utility Navigation (CC-Switch style: 1 click to MCP, Skills, Memory, Graph, Guard, Usage + live daily cost) */}
+      {/* Tool-axis IA: tools above are the spine; below are cross-tool groups.
+          管好 = 授权/用量/诊断, 进阶 = MCP/Skills/记忆/图谱/护栏, 好玩 = 外观/桌宠 (diff layer, not mainline). */}
       <nav className="rail-hub-section" aria-label="功能导航">
         <div className="rail-hub-list">
+          {!sidebarCollapsed && <div className="rail-group-label">管好</div>}
           <button
             type="button"
-            className={`rail-nav-row${activeTab === 'plugins' && pluginSection !== 'skills' ? ' active' : ''}`}
-            title="MCP 服务器"
-            onClick={() => openPluginSection('mcp')}
+            className="rail-nav-row"
+            title="授权中心：订阅账号切换与额度"
+            onClick={() => openCloudAccountModal('cloud')}
           >
-            <Server size={15} strokeWidth={1.85} className="rail-nav-ico" />
-            {!sidebarCollapsed && <span className="rail-nav-label">MCP</span>}
+            <KeyRound size={15} strokeWidth={1.85} className="rail-nav-ico" />
+            {!sidebarCollapsed && <span className="rail-nav-label">授权中心</span>}
           </button>
-
-          <button
-            type="button"
-            className={`rail-nav-row${activeTab === 'plugins' && pluginSection === 'skills' ? ' active' : ''}`}
-            title="Skills 技能"
-            onClick={() => openPluginSection('skills')}
-          >
-            <BookOpen size={15} strokeWidth={1.85} className="rail-nav-ico" />
-            {!sidebarCollapsed && <span className="rail-nav-label">Skills</span>}
-          </button>
-
-          <button
-            type="button"
-            className={`rail-nav-row${activeTab === 'memory' && memorySection === 'vault' ? ' active' : ''}`}
-            title="持久记忆库"
-            onClick={() => openMemorySection('vault')}
-          >
-            <BookMarked size={15} strokeWidth={1.85} className="rail-nav-ico" />
-            {!sidebarCollapsed && <span className="rail-nav-label">记忆库</span>}
-          </button>
-
-          <button
-            type="button"
-            className={`rail-nav-row${activeTab === 'memory' && memorySection === 'graph' ? ' active' : ''}`}
-            title="知识图谱"
-            onClick={() => openMemorySection('graph')}
-          >
-            <Network size={15} strokeWidth={1.85} className="rail-nav-ico" />
-            {!sidebarCollapsed && <span className="rail-nav-label">知识图谱</span>}
-          </button>
-
-          <button
-            type="button"
-            className={`rail-nav-row${activeTab === 'memory' && (memorySection === 'rules' || memorySection === 'guard') ? ' active' : ''}`}
-            title="规则与安全护栏"
-            onClick={() => openMemorySection('rules')}
-          >
-            <ShieldCheck size={15} strokeWidth={1.85} className="rail-nav-ico" />
-            {!sidebarCollapsed && <span className="rail-nav-label">规则护栏</span>}
-          </button>
-
           <button
             type="button"
             className={`rail-nav-row${activeTab === 'usage' ? ' active' : ''}`}
@@ -404,6 +370,74 @@ export function MainRailSidebar() {
                 {todayCostLabel && <span className="rail-nav-metric">{todayCostLabel}</span>}
               </>
             )}
+          </button>
+          <button
+            type="button"
+            className="rail-nav-row"
+            title="诊断修复：环境体检与一键自愈"
+            onClick={() => openSettingsModal('env')}
+          >
+            <Wrench size={15} strokeWidth={1.85} className="rail-nav-ico" />
+            {!sidebarCollapsed && <span className="rail-nav-label">诊断修复</span>}
+          </button>
+
+          {!sidebarCollapsed && <div className="rail-group-label">进阶</div>}
+          <button
+            type="button"
+            className={`rail-nav-row${activeTab === 'plugins' && pluginSection !== 'skills' ? ' active' : ''}`}
+            title="MCP 服务器"
+            onClick={() => openPluginSection('mcp')}
+          >
+            <Server size={15} strokeWidth={1.85} className="rail-nav-ico" />
+            {!sidebarCollapsed && <span className="rail-nav-label">MCP</span>}
+          </button>
+          <button
+            type="button"
+            className={`rail-nav-row${activeTab === 'plugins' && pluginSection === 'skills' ? ' active' : ''}`}
+            title="Skills 技能"
+            onClick={() => openPluginSection('skills')}
+          >
+            <BookOpen size={15} strokeWidth={1.85} className="rail-nav-ico" />
+            {!sidebarCollapsed && <span className="rail-nav-label">Skills</span>}
+          </button>
+          <button
+            type="button"
+            className={`rail-nav-row${activeTab === 'memory' && memorySection === 'vault' ? ' active' : ''}`}
+            title="持久记忆库"
+            onClick={() => openMemorySection('vault')}
+          >
+            <BookMarked size={15} strokeWidth={1.85} className="rail-nav-ico" />
+            {!sidebarCollapsed && <span className="rail-nav-label">记忆库</span>}
+          </button>
+          <button
+            type="button"
+            className={`rail-nav-row${activeTab === 'memory' && memorySection === 'graph' ? ' active' : ''}`}
+            title="知识图谱"
+            onClick={() => openMemorySection('graph')}
+          >
+            <Network size={15} strokeWidth={1.85} className="rail-nav-ico" />
+            {!sidebarCollapsed && <span className="rail-nav-label">知识图谱</span>}
+          </button>
+          <button
+            type="button"
+            className={`rail-nav-row${activeTab === 'memory' && (memorySection === 'rules' || memorySection === 'guard') ? ' active' : ''}`}
+            title="规则与安全护栏"
+            onClick={() => openMemorySection('rules')}
+          >
+            <ShieldCheck size={15} strokeWidth={1.85} className="rail-nav-ico" />
+            {!sidebarCollapsed && <span className="rail-nav-label">规则护栏</span>}
+          </button>
+
+          {!sidebarCollapsed && <div className="rail-group-label">好玩</div>}
+          <button
+            type="button"
+            className={`rail-nav-row${activeTab === 'enhance' ? ' active' : ''}`}
+            title="外观与桌宠"
+            data-testid="sidebar-appearance-btn"
+            onClick={() => openDiyItem('themes')}
+          >
+            <Sparkles size={15} strokeWidth={1.85} className="rail-nav-ico" />
+            {!sidebarCollapsed && <span className="rail-nav-label">外观与桌宠</span>}
           </button>
         </div>
       </nav>

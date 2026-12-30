@@ -324,7 +324,7 @@ export function ClientZoneCustomizePanel({
         <div className="wb-row-main">
           <div className="wb-row-top">
             <Sparkles size={14} style={{ color: 'var(--ui-accent)' }} />
-            <span className="wb-row-title">全屏桌宠与主题配色</span>
+            <span className="wb-row-title">外观与桌宠</span>
           </div>
         </div>
         <div className="wb-row-acts">

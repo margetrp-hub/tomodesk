@@ -165,6 +165,7 @@ export function MascotPanel() {
       {
         petType: 'off',
         mascotEnabled: false,
+        desktopOverlay: false,
         composerPetDisabled: true,
         pixelPetPluginId: '',
       },
@@ -176,7 +177,7 @@ export function MascotPanel() {
     await persistMascotPatch(
       {
         desktopOverlay: next,
-        petType: next ? '3d' : activePetType,
+        petType: next && activePetType === 'pixel' ? '3d' : activePetType,
         mascotEnabled: next ? true : diy.mascotEnabled,
         composerPetDisabled: next ? true : diy.composerPetDisabled,
       },
@@ -707,7 +708,7 @@ export function MascotPanel() {
                   <label className="diy-check-label">
                     <input
                       type="checkbox"
-                      checked={Boolean(diy.mascotBubble)}
+                      checked={diy.mascotBubble !== false}
                       onChange={(e) => void persistMascotPatch({ mascotBubble: e.target.checked })}
                     />
                     <span>云朵气泡</span>
@@ -715,7 +716,7 @@ export function MascotPanel() {
                   <label className="diy-check-label">
                     <input
                       type="checkbox"
-                      checked={Boolean(diy.mascotHoverBar)}
+                      checked={diy.mascotHoverBar !== false}
                       onChange={(e) => void persistMascotPatch({ mascotHoverBar: e.target.checked })}
                     />
                     <span>悬浮快捷条</span>
@@ -723,7 +724,7 @@ export function MascotPanel() {
                   <label className="diy-check-label">
                     <input
                       type="checkbox"
-                      checked={Boolean(diy.mascotQuickSwitch)}
+                      checked={diy.mascotQuickSwitch !== false}
                       onChange={(e) => void persistMascotPatch({ mascotQuickSwitch: e.target.checked })}
                     />
                     <span>✦ AI 天团切换</span>

@@ -3,7 +3,6 @@ import {
   ArrowUpCircle,
   Copy,
   Minus,
-  Sparkles,
   Square,
   X,
 } from 'lucide-react';
@@ -24,8 +23,6 @@ const RESIZE_EDGES: ResizeEdge[] = ['n', 's', 'w', 'e', 'nw', 'ne', 'sw', 'se'];
 export function TitleBar() {
   const {
     state,
-    activeTab,
-    openDiyItem,
     updateInfo,
     setUpdatePromptOpen,
   } = useApp();
@@ -111,16 +108,6 @@ export function TitleBar() {
             </button>
           )}
 
-          <button
-            type="button"
-            className={`ohlao-toolbox-btn${activeTab === 'enhance' ? ' active' : ''}`}
-            data-testid="topbar-appearance-btn"
-            title="端外观工坊"
-            onClick={() => openDiyItem('themes')}
-          >
-            <Sparkles size={13} strokeWidth={1.9} />
-            <span>外观工坊</span>
-          </button>
 
           <NotificationCenter />
 

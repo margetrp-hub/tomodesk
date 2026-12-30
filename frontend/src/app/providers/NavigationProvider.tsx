@@ -49,7 +49,9 @@ function normalizeAppearanceModule(raw: string): string {
   switch (raw) {
     case 'mascot': return 'pet';
     case 'palettes': return 'themes';
-    case 'splash': return 'splash-sound';
+    case 'splash':
+    case 'sounds':
+    case 'sound': return 'splash-sound';
     case 'statusline': return 'cli-hud';
     case 'agtheme': return 'ag-sidebar';
     case 'themes':

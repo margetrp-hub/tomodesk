@@ -1,0 +1,347 @@
+/* ClientDiyWall — 按端 DIY 卡墙 + 端详情 + 套装确认清单 */
+
+.cdw-wall,
+.cdw-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-bottom: 14px;
+  min-width: 0;
+}
+
+.cdw-section-title {
+  font-size: 13px;
+  font-weight: 620;
+  color: var(--ui-text);
+  margin-bottom: 8px;
+}
+
+.cdw-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 10px;
+}
+
+.cdw-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  text-align: left;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  font-family: inherit;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+  min-width: 0;
+}
+
+.cdw-card:hover {
+  border-color: var(--ui-accent);
+}
+
+.cdw-card.is-uninstalled {
+  opacity: 0.62;
+}
+
+.cdw-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cdw-card-name {
+  font-size: 14px;
+  font-weight: 620;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cdw-card-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.cdw-card-current {
+  font-size: 12.5px;
+  color: var(--ui-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cdw-card-caps {
+  font-size: 12px;
+  color: var(--ui-muted);
+  line-height: 1.5;
+}
+
+.cdw-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.cdw-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 560;
+  border: 1px solid var(--ui-border);
+  color: var(--ui-muted);
+  background: var(--ui-soft);
+  white-space: nowrap;
+}
+
+.cdw-badge.is-none {
+  color: var(--ui-success, #2e7d4f);
+}
+
+.cdw-badge.is-light {
+  color: var(--ui-warning, #9a6a12);
+}
+
+.cdw-badge.is-heavy {
+  color: var(--ui-danger, #b3382e);
+}
+
+.cdw-badge.is-active {
+  color: var(--ui-success, #2e7d4f);
+}
+
+.cdw-badge.is-manual {
+  color: var(--ui-accent);
+}
+
+.cdw-badge.is-nominal {
+  color: var(--ui-danger, #b3382e);
+  border-style: dashed;
+}
+
+/* 套装横带 */
+.cdw-suite-strip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  scrollbar-width: thin;
+}
+
+.cdw-suite-chip,
+.cdw-pack-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex-shrink: 0;
+  padding: 7px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  font-family: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.cdw-suite-chip.is-selected,
+.cdw-pack-chip.is-selected {
+  border-color: var(--ui-accent);
+  font-weight: 620;
+}
+
+.cdw-pack-swatches {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.cdw-pack-swatches > span {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  border: 1px solid var(--ui-border);
+}
+
+.cdw-suite-confirm,
+.cdw-apply-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-soft);
+  margin-top: 10px;
+}
+
+.cdw-suite-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.cdw-suite-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+}
+
+.cdw-suite-row-name {
+  font-weight: 620;
+  color: var(--ui-text);
+  min-width: 110px;
+}
+
+/* 端详情 */
+.cdw-detail-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+
+.cdw-detail-name {
+  font-size: 16px;
+  font-weight: 650;
+  color: var(--ui-text);
+}
+
+.cdw-detail-current {
+  font-size: 12.5px;
+  color: var(--ui-muted);
+}
+
+.cdw-detail-note {
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--ui-muted);
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--ui-soft);
+  border: 1px solid var(--ui-border);
+}
+
+.cdw-method-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.cdw-method {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-surface);
+}
+
+.cdw-method.is-dim {
+  opacity: 0.72;
+  border-style: dashed;
+}
+
+.cdw-method-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cdw-method-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13.5px;
+  font-weight: 620;
+  color: var(--ui-text);
+}
+
+.cdw-method-scope {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ui-muted);
+}
+
+.cdw-method-desc {
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--ui-text);
+}
+
+.cdw-method-note {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--ui-muted);
+}
+
+.cdw-method-restore {
+  font-size: 12px;
+  color: var(--ui-muted);
+}
+
+.cdw-apply-title {
+  font-size: 13px;
+  font-weight: 620;
+  color: var(--ui-text);
+}
+
+.cdw-pack-row {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.cdw-deep {
+  border: 1px dashed var(--ui-border);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+
+.cdw-deep summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ui-muted);
+  cursor: pointer;
+}
+
+.cdw-deep-body {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding-top: 10px;
+}
+
+@media (max-width: 640px) {
+  .cdw-grid {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  }
+
+  .cdw-method {
+    flex-direction: column;
+  }
+
+  .cdw-suite-row-name {
+    min-width: 0;
+  }
+}

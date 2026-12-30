@@ -700,3 +700,14 @@
     animation: none;
   }
 }
+
+
+/* Narrow windows / touch: bubble and picker never exceed the viewport,
+   quick bar is discoverable without hover. */
+@media (max-width: 640px) {
+  .ohlao-pet-cloud-wrap { min-width: 0; max-width: min(240px, calc(100vw - 96px)); }
+  .ohlao-pet-picker { width: min(288px, calc(100vw - 24px)); }
+}
+@media (hover: none) {
+  .ohlao-pet-hover-pill { opacity: 1; pointer-events: auto; }
+}
