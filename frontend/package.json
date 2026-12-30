@@ -10,11 +10,11 @@
     "check:layers": "node scripts/check-layers.mjs"
   },
   "dependencies": {
-    "@ai-design-system/effects": "file:./vendor/ai-design-system-effects-26.1230.2.tgz",
-    "@ai-design-system/react": "file:./vendor/ai-design-system-react-26.1230.2.tgz",
-    "@ai-design-system/stream": "file:./vendor/ai-design-system-stream-26.1230.2.tgz",
-    "@ai-design-system/styles": "file:./vendor/ai-design-system-styles-26.1230.2.tgz",
-    "@ai-design-system/tokens": "file:./vendor/ai-design-system-tokens-26.1230.2.tgz",
+    "@ai-design-system/effects": "file:./vendor/ai-design-system-effects-26.1230.5.tgz",
+    "@ai-design-system/react": "file:./vendor/ai-design-system-react-26.1230.5.tgz",
+    "@ai-design-system/stream": "file:./vendor/ai-design-system-stream-26.1230.5.tgz",
+    "@ai-design-system/styles": "file:./vendor/ai-design-system-styles-26.1230.5.tgz",
+    "@ai-design-system/tokens": "file:./vendor/ai-design-system-tokens-26.1230.5.tgz",
     "@radix-ui/react-slot": "1.2.4",
     "clsx": "^2.1.1",
     "lucide-react": "^0.564.0",
@@ -30,11 +30,11 @@
   },
   "pnpm": {
     "overrides": {
-      "@ai-design-system/effects": "file:./vendor/ai-design-system-effects-26.1230.2.tgz",
-      "@ai-design-system/react": "file:./vendor/ai-design-system-react-26.1230.2.tgz",
-      "@ai-design-system/stream": "file:./vendor/ai-design-system-stream-26.1230.2.tgz",
-      "@ai-design-system/styles": "file:./vendor/ai-design-system-styles-26.1230.2.tgz",
-      "@ai-design-system/tokens": "file:./vendor/ai-design-system-tokens-26.1230.2.tgz"
+      "@ai-design-system/effects": "file:./vendor/ai-design-system-effects-26.1230.5.tgz",
+      "@ai-design-system/react": "file:./vendor/ai-design-system-react-26.1230.5.tgz",
+      "@ai-design-system/stream": "file:./vendor/ai-design-system-stream-26.1230.5.tgz",
+      "@ai-design-system/styles": "file:./vendor/ai-design-system-styles-26.1230.5.tgz",
+      "@ai-design-system/tokens": "file:./vendor/ai-design-system-tokens-26.1230.5.tgz"
     }
   }
 }
