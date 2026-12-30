@@ -129,6 +129,33 @@ function billingRespToEntry(b: BillingResponse): ProviderBalanceEntry {
 const KEY_ORDER_STORAGE = 'ohlao_key_custom_order';
 type CredSortMode = 'active' | 'balance' | 'name' | 'custom';
 
+interface ExternalToolSourceSummary {
+  id: string;
+  name: string;
+  dir: string;
+  officialCount: number;
+  keyCount: number;
+  newCount: number;
+  platforms?: Record<string, number>;
+  items?: Array<{
+    kind: string;
+    source: string;
+    platform: string;
+    label: string;
+    email?: string;
+    plan?: string;
+    siteHost?: string;
+    alreadyImported?: boolean;
+  }>;
+}
+
+interface ExternalToolsScanResponse {
+  ok?: boolean;
+  sources?: ExternalToolSourceSummary[];
+  totalFound?: number;
+  totalNew?: number;
+}
+
 export function WorkbenchPage() {
   const {
     state,
@@ -169,6 +196,8 @@ export function WorkbenchPage() {
   const [hiddenOfficialIds, setHiddenOfficialIds] = useState<Set<string>>(() => new Set());
   const [editingOfficialId, setEditingOfficialId] = useState<string>('');
   const [editingOfficialLabel, setEditingOfficialLabel] = useState<string>('');
+  const [externalTools, setExternalTools] = useState<ExternalToolsScanResponse | null>(null);
+  const [importingExternal, setImportingExternal] = useState<'none' | 'all' | 'plat'>('none');
   const addMenuRef = useRef<HTMLDivElement | null>(null);
   const dirMenuRef = useRef<HTMLDivElement | null>(null);
   const autoFetchedKeysRef = useRef<Set<string>>(new Set());
@@ -221,6 +250,64 @@ export function WorkbenchPage() {
       cancelled = true;
     };
   }, [costAuditModal.open, state?.keys?.length]);
+
+  const loadExternalTools = async () => {
+    try {
+      const res = await apiGet<ExternalToolsScanResponse>('/api/accounts/external-tools');
+      if (res?.ok) setExternalTools(res);
+    } catch {
+      // non-blocking
+    }
+  };
+
+  useEffect(() => {
+    void loadExternalTools();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state?.officialAccounts?.length, state?.keys?.length]);
+
+  const handleImportExternalTools = async (platformOnly?: string) => {
+    const mode = platformOnly ? 'plat' : 'all';
+    setImportingExternal(mode);
+    try {
+      const res = await apiPost<{
+        ok?: boolean;
+        importedOfficial?: number;
+        importedKeys?: number;
+        skipped?: number;
+        sources?: ExternalToolSourceSummary[];
+        totalNew?: number;
+        error?: string;
+      }>('/api/accounts/external-tools/import', platformOnly ? { platform: platformOnly } : {});
+      if (!res?.ok) throw new Error(res?.error || '导入失败');
+      await refreshState();
+      setExternalTools({
+        ok: true,
+        sources: res.sources ?? [],
+        totalNew: res.totalNew ?? 0,
+      });
+      const total = (res.importedOfficial ?? 0) + (res.importedKeys ?? 0);
+      if (total > 0) {
+        const parts: string[] = [];
+        if (res.importedOfficial) parts.push(`${res.importedOfficial} 个官方账号`);
+        if (res.importedKeys) parts.push(`${res.importedKeys} 个 API KEY`);
+        pushToast({ text: `已迁移导入 ${parts.join('、')}`, tone: 'ok' });
+        if ((res.importedOfficial ?? 0) > 0) {
+          void apiPost('/api/official-accounts/quota', platformOnly ? { platform: platformOnly } : {})
+            .then(() => refreshState())
+            .catch(() => {});
+        }
+      } else {
+        pushToast({ text: '本机旧工具配置已全部同步，无新增项', tone: 'ok' });
+      }
+    } catch (err) {
+      pushToast({
+        text: `导入旧工具配置失败：${err instanceof Error ? err.message : String(err)}`,
+        tone: 'err',
+      });
+    } finally {
+      setImportingExternal('none');
+    }
+  };
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const pendingDeletesRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
@@ -1162,16 +1249,13 @@ export function WorkbenchPage() {
               <div className="cz-uninstalled-banner">
                 <div className="cz-card-bar-meta">
                   <div className="cz-card-bar-title">
-                    <span>本机尚未安装 {activePlat.name}</span>
-                  </div>
-                  <div className="cz-card-bar-sub">
-                    {activePlat.installHint || activePlat.shortDesc || '可通过引导向导一键安装，或提前在此预设凭证与规则。'}
+                    <span>未安装 {activePlat.name}</span>
                   </div>
                 </div>
                 <div className="cz-btn-row">
                   <UiButton variant="primary" size="sm" onClick={() => setInstallAppsOpen(true)}>
                     <Download size={13} />
-                    <span>打开安装向导</span>
+                    <span>安装向导</span>
                   </UiButton>
                   {activePlat.officialUrl && (
                     <UiButton
@@ -1180,7 +1264,7 @@ export function WorkbenchPage() {
                       onClick={() => openExternalUrl(activePlat.officialUrl!)}
                     >
                       <ExternalLink size={13} />
-                      <span>访问官网</span>
+                      <span>官网</span>
                     </UiButton>
                   )}
                 </div>
@@ -1368,6 +1452,22 @@ export function WorkbenchPage() {
                             <Cloud size={13} />
                             <span>从云端建 KEY 导入</span>
                           </button>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            className="wb-add-menu-item"
+                            disabled={importingExternal !== 'none'}
+                            onClick={() => {
+                              setAddMenuOpen(false);
+                              void handleImportExternalTools();
+                            }}
+                          >
+                            <Download size={13} />
+                            <span>
+                              从 Cockpit / CC-Switch 导入
+                              {(externalTools?.totalNew ?? 0) > 0 ? ` (${externalTools?.totalNew})` : ''}
+                            </span>
+                          </button>
                           <div className="wb-add-menu-sep" />
                           <button
                             type="button"
@@ -1387,6 +1487,54 @@ export function WorkbenchPage() {
                     </div>
                   </div>
                 </div>
+
+                {/* External Tools Auto-Discovery Bar (Cockpit Tools / Antigravity Tools / CC-Switch) */}
+                {(externalTools?.totalNew ?? 0) > 0 && (() => {
+                  const srcs = (externalTools?.sources ?? []).filter((s) => s.newCount > 0);
+                  const platNewCount = srcs.reduce(
+                    (acc, s) =>
+                      acc +
+                      (s.items ?? []).filter(
+                        (it) => !it.alreadyImported && it.platform === activePlat.id,
+                      ).length,
+                    0,
+                  );
+                  return (
+                    <div className="qt-live-banner">
+                      <div className="qt-live-info">
+                        <span className="ohlao-dot ok" />
+                        <span style={{ fontWeight: 600 }}>发现旧工具配置</span>
+                        {srcs.map((s) => (
+                          <span key={s.id} className="qt-plan-pill">
+                            {s.name} +{s.newCount}
+                          </span>
+                        ))}
+                      </div>
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                        {platNewCount > 0 && platNewCount < (externalTools?.totalNew ?? 0) && (
+                          <UiButton
+                            variant="outline"
+                            size="sm"
+                            loading={importingExternal === 'plat'}
+                            disabled={importingExternal !== 'none'}
+                            onClick={() => void handleImportExternalTools(activePlat.id)}
+                          >
+                            仅导 {activePlat.name} ({platNewCount})
+                          </UiButton>
+                        )}
+                        <UiButton
+                          variant="primary"
+                          size="sm"
+                          loading={importingExternal === 'all'}
+                          disabled={importingExternal !== 'none'}
+                          onClick={() => void handleImportExternalTools()}
+                        >
+                          一键导入 ({externalTools?.totalNew})
+                        </UiButton>
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {/* Live uncaptured official login quick-capture bar (only shown when detected & not yet saved) */}
                 {uncapturedLiveForPlat && credTypeFilter !== 'keys' && (

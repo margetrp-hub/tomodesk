@@ -136,7 +136,7 @@ export function CostReconciliationPanel({ headerSlot = null }: { headerSlot?: HT
 
         {monitors.length === 0 ? (
           <div className="ca-recon-row">
-            <span className="cm-hint">尚未配置定时巡检。点击任意 API Key 的「实扣核验」即可一键开启每 10 分钟后台巡检。</span>
+            <span className="cm-hint">暂无巡检任务</span>
           </div>
         ) : (
           <div className="ca-recon-list">
@@ -215,7 +215,7 @@ export function CostReconciliationPanel({ headerSlot = null }: { headerSlot?: HT
 
         {reconciliation.length === 0 ? (
           <div className="ca-recon-row">
-            <span className="cm-hint">暂无核验或余额快照记录。查询余额或点击「实扣核验」后将自动沉淀至此。</span>
+            <span className="cm-hint">暂无核验记录</span>
           </div>
         ) : (
           <div className="ca-recon-list">

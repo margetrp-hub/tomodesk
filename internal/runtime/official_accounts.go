@@ -72,3 +72,9 @@ func apiOfficialAccountsOAuthExchange(w http.ResponseWriter, r *http.Request) {
 func apiOfficialAccountsOAuthCancel(w http.ResponseWriter, r *http.Request) {
 	getAccountsService().HandleOfficialAccountsOAuthCancel(w, r)
 }
+func apiExternalToolsScan(w http.ResponseWriter, r *http.Request) {
+	getAccountsService().HandleExternalToolsScan(w, r)
+}
+func apiExternalToolsImport(w http.ResponseWriter, r *http.Request) {
+	getAccountsService().HandleExternalToolsImport(w, r)
+}

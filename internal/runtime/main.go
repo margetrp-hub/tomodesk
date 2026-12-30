@@ -123,7 +123,7 @@ var (
 		"/api/skins/splash-videos": true, "/api/skins/splash-video": true, "/api/skins/agtheme/catalog": true,
 		"/api/skins/agtheme/export": true, "/api/skins/agtheme/asset": true, "/api/skins/agtheme/remote-cover": true,
 		"/api/workshop/items": true, "/api/cockpit/overview": true, "/api/codex/pets": true, "/api/codex/pets/sprite": true,
-		"/api/account/state": true, "/api/account/groups": true, "/api/account/keys": true, "/api/official-accounts": true,
+		"/api/account/state": true, "/api/account/groups": true, "/api/account/keys": true, "/api/official-accounts": true, "/api/accounts/external-tools": true,
 		"/api/mcp/state": true, "/api/mcp/discover": true, "/api/skills/discover": true,
 		"/api/memory/rules": true, "/api/memory/rules/read": true, "/api/memory/mcp-status": true, "/api/memory/graph": true,
 		"/api/memory/native": true, "/api/memory/native/read": true, "/api/memory/health": true, "/api/memory/vault": true, "/api/guard/state": true,
@@ -498,6 +498,8 @@ func buildMux() *http.ServeMux {
 	mux.HandleFunc("/api/official-accounts/oauth/status", apiOfficialAccountsOAuthStatus)
 	mux.HandleFunc("/api/official-accounts/oauth/exchange", apiOfficialAccountsOAuthExchange)
 	mux.HandleFunc("/api/official-accounts/oauth/cancel", apiOfficialAccountsOAuthCancel)
+	mux.HandleFunc("/api/accounts/external-tools", apiExternalToolsScan)
+	mux.HandleFunc("/api/accounts/external-tools/import", apiExternalToolsImport)
 	mux.HandleFunc("/api/local-proxy/status", apiLocalProxyStatus)
 	mux.HandleFunc("/api/local-proxy/start", apiLocalProxyStart)
 	mux.HandleFunc("/api/local-proxy/stop", apiLocalProxyStop)

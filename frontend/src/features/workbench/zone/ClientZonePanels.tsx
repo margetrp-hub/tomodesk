@@ -250,7 +250,6 @@ export function ClientZoneRulesPanel({ platform }: { platform: PlatformInfo }) {
               <span className="wb-row-title">高危命令安全护栏</span>
               <span className={`wb-inline-pill${guardOn ? ' ok' : ''}`}>{guardOn ? '防护中' : '未开启'}</span>
             </div>
-            <div className="wb-row-meta">拦截 rm -rf / git push --force / DROP DATABASE 等破坏性操作</div>
           </div>
           <div className="wb-row-acts">
             <UiSwitch
@@ -327,9 +326,6 @@ export function ClientZoneCustomizePanel({
             <Sparkles size={14} style={{ color: 'var(--ui-accent)' }} />
             <span className="wb-row-title">全屏桌宠与主题配色</span>
           </div>
-          <div className="wb-row-meta">
-            为 {platform.name} 统一下发配色主题、字体光标，或切换 3D / 像素桌宠
-          </div>
         </div>
         <div className="wb-row-acts">
           <UiButton variant="outline" size="sm" onClick={() => openDiyItem('themes')}>
@@ -347,7 +343,6 @@ export function ClientZoneCustomizePanel({
             <div className="wb-row-top">
               <span className="wb-row-title">Antigravity 专属侧栏与 .agtheme</span>
             </div>
-            <div className="wb-row-meta">定制 Antigravity 动态侧栏、主题包导出与投稿</div>
           </div>
           <div className="wb-row-acts">
             <UiButton variant="outline" size="sm" onClick={() => openDiyItem('ag-sidebar')}>
@@ -363,7 +358,6 @@ export function ClientZoneCustomizePanel({
             <div className="wb-row-top">
               <span className="wb-row-title">终端状态栏 HUD</span>
             </div>
-            <div className="wb-row-meta">在终端底部实时展示余额、模型与上下文进度</div>
           </div>
           <div className="wb-row-acts">
             <UiButton variant="outline" size="sm" onClick={() => openDiyItem('cli-hud')}>

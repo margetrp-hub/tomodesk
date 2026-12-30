@@ -303,9 +303,9 @@ export function DeeplinkModal() {
               <div className="cm-row-main">
                 <div className="cm-row-title">
                   <Download size={14} />
-                  <span>{effectiveScheme}://import-profile 零密钥配置快照</span>
+                  <span>{effectiveScheme}://import-profile</span>
                 </div>
-                <span className="cm-row-sub">导入前会自动生成当前环境快照，支持一键撤销</span>
+                <span className="cm-row-sub">自动备份 · 支持撤销</span>
               </div>
             </div>
           </div>

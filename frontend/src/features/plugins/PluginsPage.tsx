@@ -1068,29 +1068,14 @@ export function PluginsPage() {
   }, [servers]);
 
   return (
-    <main className="ohlao-inset-pane" aria-label="扩展市场">
+    <main className="ohlao-inset-pane" aria-label={pluginSection === 'skills' ? 'Skills 技能' : 'MCP 服务器'}>
       <div className="hub-topbar">
         <div className="hub-topbar-title">
-          <Blocks size={16} strokeWidth={1.9} />
-          <span>扩展市场</span>
-        </div>
-        <div className="hub-seg-nav" role="tablist" aria-label="扩展市场导航">
-          {sidebarItems.map((item) => {
-            const active = pluginSection === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                className={`hub-seg-btn${active ? ' active' : ''}`}
-                onClick={() => setPluginSection(item.id as PluginSectionId)}
-              >
-                {item.icon}
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
+          {pluginSection === 'skills' ? <BookOpen size={16} strokeWidth={1.9} /> : <Server size={16} strokeWidth={1.9} />}
+          <span>{pluginSection === 'skills' ? 'Skills' : 'MCP'}</span>
+          <span className="plg-token-pill">
+            {pluginSection === 'skills' ? `${realInstalledSkillsCount} 个技能` : `${servers.length} 个 MCP`}
+          </span>
         </div>
       </div>
         {/* Section 1: MCP Servers — Flat single-row toolbar with inline category dropdown */}
@@ -1274,54 +1259,106 @@ export function PluginsPage() {
                     </div>
                   </div>
                 ) : (
-                  <div className="plg-srv-grid" role="list" aria-label="已配置 MCP 服务器">
-                    {filteredInstalledServers.map((srv) => {
-                      const activeCount = mcpClients.filter((c) => serverHasClient(srv, c.id)).length;
-                      const anyEnabled = activeCount > 0;
-                      const friendly = describeMcpServer(srv, presetByName.get(srv.name.toLowerCase()));
-                      const isAllBusy = busyKey === `all:${srv.name}`;
-                      const isDragOver = dragOverMcpName === srv.name && dragMcpName !== srv.name;
+                  <div className="plg-matrix-wrap">
+                    <div
+                      className="plg-matrix-head"
+                      style={{
+                        gridTemplateColumns: `minmax(220px, 1fr) repeat(${mcpClients.length}, 50px) 118px`,
+                      }}
+                    >
+                      <div className="plg-matrix-th plg-matrix-th-name">名称</div>
+                      {mcpClients.map((client) => {
+                        const colCnt = servers.filter((s) => serverHasClient(s, client.id)).length;
+                        return (
+                          <div
+                            key={client.id}
+                            className="plg-matrix-th plg-matrix-th-client"
+                            title={`${client.name}（已启用 ${colCnt} 个 MCP）`}
+                          >
+                            <PlatformLogo id={client.id} size={18} />
+                            <span className="plg-matrix-col-cnt">{colCnt}</span>
+                          </div>
+                        );
+                      })}
+                      <div className="plg-matrix-th plg-matrix-th-acts">开关 / 操作</div>
+                    </div>
 
-                      return (
-                        <article
-                          key={srv.name}
-                          className={`plg-srv-card${anyEnabled ? ' is-active' : ''}${isDragOver ? ' is-drag-over' : ''}`}
-                          role="listitem"
-                          data-mcp-server={srv.name}
-                          draggable
-                          onDragStart={(e) => {
-                            setDragMcpName(srv.name);
-                            e.dataTransfer.effectAllowed = 'move';
-                          }}
-                          onDragOver={(e) => {
-                            e.preventDefault();
-                            if (dragOverMcpName !== srv.name) setDragOverMcpName(srv.name);
-                          }}
-                          onDragLeave={() => {
-                            if (dragOverMcpName === srv.name) setDragOverMcpName('');
-                          }}
-                          onDrop={(e) => {
-                            e.preventDefault();
-                            handleDropMcpCard(srv.name);
-                          }}
-                          onDragEnd={() => {
-                            setDragMcpName('');
-                            setDragOverMcpName('');
-                          }}
-                        >
-                          <div className="plg-srv-head">
-                            <div className="plg-srv-title-row">
-                              <span className="plg-drag-handle" title="按住拖拽调整排序" aria-hidden="true">
+                    <div className="plg-matrix-body" role="list" aria-label="已配置 MCP 服务器">
+                      {filteredInstalledServers.map((srv) => {
+                        const activeCount = mcpClients.filter((c) => serverHasClient(srv, c.id)).length;
+                        const anyEnabled = activeCount > 0;
+                        const friendly = describeMcpServer(srv, presetByName.get(srv.name.toLowerCase()));
+                        const isAllBusy = busyKey === `all:${srv.name}`;
+                        const isDragOver = dragOverMcpName === srv.name && dragMcpName !== srv.name;
+                        const cmdPreview =
+                          srv.url ||
+                          [srv.command, ...(srv.args ?? [])].filter(Boolean).join(' ') ||
+                          srv.name;
+
+                        return (
+                          <div
+                            key={srv.name}
+                            className={`plg-matrix-row${anyEnabled ? ' is-active' : ''}${isDragOver ? ' is-drag-over' : ''}`}
+                            style={{
+                              gridTemplateColumns: `minmax(220px, 1fr) repeat(${mcpClients.length}, 50px) 118px`,
+                            }}
+                            role="listitem"
+                            data-mcp-server={srv.name}
+                            draggable
+                            onDragStart={(e) => {
+                              setDragMcpName(srv.name);
+                              e.dataTransfer.effectAllowed = 'move';
+                            }}
+                            onDragOver={(e) => {
+                              e.preventDefault();
+                              if (dragOverMcpName !== srv.name) setDragOverMcpName(srv.name);
+                            }}
+                            onDragLeave={() => {
+                              if (dragOverMcpName === srv.name) setDragOverMcpName('');
+                            }}
+                            onDrop={(e) => {
+                              e.preventDefault();
+                              handleDropMcpCard(srv.name);
+                            }}
+                            onDragEnd={() => {
+                              setDragMcpName('');
+                              setDragOverMcpName('');
+                            }}
+                          >
+                            <div className="plg-matrix-name-cell" title={`${friendly.title}\n${friendly.desc}\n${cmdPreview}`}>
+                              <span className="plg-drag-handle" title="拖拽排序" aria-hidden="true">
                                 <GripVertical size={13} />
                               </span>
-                              <span className={`ohlao-dot${anyEnabled ? ' ok' : ''}`} />
-                              <span className="plg-row-title" title={friendly.title}>
-                                {friendly.title}
-                              </span>
-                              <span className="plg-badge">{friendly.kindLabel}</span>
+                              <div className="plg-matrix-name-stack">
+                                <div className="plg-matrix-name-top">
+                                  <span className={`ohlao-dot${anyEnabled ? ' ok' : ''}`} />
+                                  <span className="plg-row-title">{friendly.title}</span>
+                                  {!anyEnabled && <span className="plg-badge">未启用</span>}
+                                </div>
+                                <div className="plg-matrix-cmd plg-mono">{cmdPreview}</div>
+                              </div>
                             </div>
 
-                            <div className="plg-srv-acts">
+                            {mcpClients.map((client) => {
+                              const on = serverHasClient(srv, client.id);
+                              return (
+                                <div key={client.id} className="plg-matrix-check-cell">
+                                  <button
+                                    type="button"
+                                    role="checkbox"
+                                    aria-checked={on}
+                                    aria-label={`${client.name} ${on ? '关闭' : '开启'} ${friendly.title}`}
+                                    title={`${client.name}：${on ? '已启用' : '未启用'}`}
+                                    className={`plg-matrix-chk${on ? ' checked' : ''}`}
+                                    onClick={() => void handleToggleMcpClient(srv, client.id)}
+                                  >
+                                    {on && <Check size={12} strokeWidth={2.8} />}
+                                  </button>
+                                </div>
+                              );
+                            })}
+
+                            <div className="plg-matrix-acts-cell">
                               <UiSwitch
                                 label=""
                                 checked={anyEnabled}
@@ -1332,7 +1369,7 @@ export function PluginsPage() {
                               <button
                                 type="button"
                                 className="plg-ico-btn"
-                                title="查看或编辑详细配置"
+                                title="编辑"
                                 aria-label={`编辑 ${friendly.title}`}
                                 onClick={() => openMcpModal({ mode: 'edit', server: srv })}
                               >
@@ -1341,7 +1378,7 @@ export function PluginsPage() {
                               <button
                                 type="button"
                                 className="plg-ico-btn danger"
-                                title="移除该扩展"
+                                title="删除"
                                 aria-label={`删除 ${friendly.title}`}
                                 onClick={() => handleSoftDeleteMcp(srv)}
                               >
@@ -1349,36 +1386,9 @@ export function PluginsPage() {
                               </button>
                             </div>
                           </div>
-
-                          <div className="plg-srv-desc" title={friendly.desc}>
-                            {friendly.desc}
-                          </div>
-
-                          <div className="plg-clients-row">
-                            <div className="plg-client-chips" role="group" aria-label={`${friendly.title} 客户端开关`}>
-                              {mcpClients.map((client) => {
-                                const on = serverHasClient(srv, client.id);
-                                return (
-                                  <button
-                                    key={client.id}
-                                    type="button"
-                                    className={`plg-client-chip${on ? ' on' : ''}`}
-                                    aria-pressed={on}
-                                    title={`${on ? '关闭' : '开启'} ${client.name} 中的 ${friendly.title}`}
-                                    onClick={() => void handleToggleMcpClient(srv, client.id)}
-                                  >
-                                    <PlatformLogo id={client.id} size={14} />
-                                    <span>{client.shortName ?? MCP_CLIENT_SHORT[client.id] ?? client.name}</span>
-                                    {on && <Check size={11} strokeWidth={2.5} />}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                            <span className="plg-clients-cnt">{activeCount}/{mcpClients.length} 端</span>
-                          </div>
-                        </article>
-                      );
-                    })}
+                        );
+                      })}
+                    </div>
                   </div>
                 )}
               </>
@@ -1475,7 +1485,7 @@ export function PluginsPage() {
                     ) : mcpDiscoverItems.length === 0 ? (
                       mcpMarketSource === 'official' && !mcpSearchQuery ? (
                         <div className="plg-empty-box" style={{ display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'center' }}>
-                          <span>输入关键词按需搜索 MCP 官方注册表，或点选常用开发者词条</span>
+                          <span>输入关键词或点选常用词条</span>
                           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'center' }}>
                             {['github', 'notion', 'postgres', 'supabase', 'cloudflare', 'docker', 'linear', 'slack', 'figma'].map((kw) => (
                               <button
@@ -2027,7 +2037,7 @@ export function PluginsPage() {
                     {skillDiscoverLoading && !skillDiscoverLoadedOnce ? (
                       <div className="plg-empty-box">正在同步开源技能订阅源…</div>
                     ) : skillDiscoverItems.length === 0 ? (
-                      <div className="plg-empty-box">未找到匹配的开源技能，可切换来源下拉或清空关键词重试</div>
+                      <div className="plg-empty-box">无匹配技能</div>
                     ) : (
                       <div className="plg-preset-grid">
                         {skillDiscoverItems.map((item) => {

@@ -344,7 +344,7 @@ export function SafetyGuardPanel() {
         </summary>
         <div className="sg-details-body">
           {guardEvents.length === 0 ? (
-            <span className="mem-safe-note">暂无拦截记录，安全护栏守护中。</span>
+            <span className="mem-safe-note">暂无拦截记录</span>
           ) : (
             <div className="ohlao-hairline-list">
               {guardEvents.slice(0, 20).map((ev, idx) => {

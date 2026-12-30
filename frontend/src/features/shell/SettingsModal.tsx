@@ -370,6 +370,7 @@ export function SettingsModal() {
   const [upgrading, setUpgrading] = useState(false);
   const [resetBusy, setResetBusy] = useState(false);
   const [petBusy, setPetBusy] = useState(false);
+  const [extImportBusy, setExtImportBusy] = useState(false);
 
   // Self-heal, zero-secret profile share, protocol & shortcut
   const [healPreview, setHealPreview] = useState<DoctorHealPreviewResp | null>(null);
@@ -1218,7 +1219,6 @@ export function SettingsModal() {
                             <Monitor size={14} />
                             <span>开机自动启动</span>
                           </div>
-                          <span className="cm-row-sub">登录系统后在托盘静默就绪，随时一键切号与拉起工具</span>
                         </div>
                         <UiSwitch
                           label="开机自动启动"
@@ -1237,7 +1237,6 @@ export function SettingsModal() {
                           <span>全局唤起热键</span>
                           <span className="cm-kbd">{hotkey.combo}</span>
                         </div>
-                        <span className="cm-row-sub">任意界面按下快捷键立即弹出或隐藏助手主窗口</span>
                       </div>
                       <UiSwitch
                         label="全局唤起热键"
@@ -1252,10 +1251,10 @@ export function SettingsModal() {
                       <div className="cm-row-main">
                         <div className="cm-row-title">
                           <Link2 size={14} />
-                          <span>系统协议与桌面快捷方式</span>
+                          <span>协议与快捷方式</span>
+                          <span className="cm-kbd">{deepLinkScheme}://</span>
                           {state?.protocolRegistered && <UiBadge variant="dot" tone="success">已注册</UiBadge>}
                         </div>
-                        <span className="cm-row-sub">支持网页点击 {deepLinkScheme}:// 链接直连本机助手</span>
                       </div>
                       <div className="cm-row-actions">
                         <UiButton
@@ -1317,9 +1316,7 @@ export function SettingsModal() {
                                   </UiBadge>
                                 )}
                               </div>
-                              <span className="cm-row-sub">
-                                {changelogText || '启动与后台定期检查更新，可一键同步更新桌面壳与核心'}
-                              </span>
+                              {changelogText && <span className="cm-row-sub">{changelogText}</span>}
                             </div>
                             <div className="cm-row-actions">
                               {hasNew && effUpdate?.canSelfUpgrade ? (
@@ -1450,7 +1447,6 @@ export function SettingsModal() {
                     <div className="ohlao-hairline-row">
                       <div className="cm-row-main">
                         <span className="cm-row-title">启用桌面桌宠</span>
-                        <span className="cm-row-sub">仅控制助手自带的 3D 陪伴桌宠，不影响 IDE 内像素宠</span>
                       </div>
                       <UiSwitch
                         label="启用桌面桌宠"
@@ -1471,7 +1467,6 @@ export function SettingsModal() {
                     <div className="ohlao-hairline-row">
                       <div className="cm-row-main">
                         <span className="cm-row-title">全电脑屏幕悬浮</span>
-                        <span className="cm-row-sub">脱离助手主窗口，可拖到全屏幕任意位置并常驻置顶</span>
                       </div>
                       <UiSwitch
                         label="全电脑屏幕悬浮"
@@ -1490,7 +1485,6 @@ export function SettingsModal() {
                     <div className="ohlao-hairline-row">
                       <div className="cm-row-main">
                         <span className="cm-row-title">显示对话气泡</span>
-                        <span className="cm-row-sub">额度偏低或操作完成时弹出简短提示气泡</span>
                       </div>
                       <UiSwitch
                         label="显示对话气泡"
@@ -1566,10 +1560,7 @@ export function SettingsModal() {
                   <div className="ohlao-hairline-list">
                     <div className="ohlao-hairline-row">
                       <div className="cm-row-main">
-                        <span className="cm-row-title">主题包与壁纸（.agtheme / 跨端配色）</span>
-                        <span className="cm-row-sub">
-                          向 Antigravity、Cursor、VS Code、Claude Code、Codex、Cherry 等客户端统一下发配色与壁纸
-                        </span>
+                        <span className="cm-row-title">主题包与壁纸</span>
                       </div>
                       <UiButton
                         variant="outline"
@@ -1584,10 +1575,7 @@ export function SettingsModal() {
                     </div>
                     <div className="ohlao-hairline-row">
                       <div className="cm-row-main">
-                        <span className="cm-row-title">客户端内置像素桌宠</span>
-                        <span className="cm-row-sub">
-                          管理写入 Antigravity 输入框与 Codex 客户端的像素伴游角色（与助手 3D 桌宠独立）
-                        </span>
+                        <span className="cm-row-title">客户端内置像素宠</span>
                       </div>
                       <UiButton
                         variant="outline"
@@ -1602,8 +1590,7 @@ export function SettingsModal() {
                     </div>
                     <div className="ohlao-hairline-row">
                       <div className="cm-row-main">
-                        <span className="cm-row-title">终端状态栏、开屏与提示音</span>
-                        <span className="cm-row-sub">为 Claude Code / Codex / 终端配置实时额度状态条与任务完成音效</span>
+                        <span className="cm-row-title">终端状态栏与提示音</span>
                       </div>
                       <UiButton
                         variant="outline"
@@ -1660,7 +1647,7 @@ export function SettingsModal() {
                   <div className="ohlao-hairline-list">
                     {installedPlatforms.length === 0 ? (
                       <div className="ohlao-hairline-row">
-                        <span className="cm-row-sub">暂未扫描到已安装客户端，可回到主页点「安装 AI 软件」</span>
+                        <span className="cm-row-sub">未检测到已装客户端</span>
                       </div>
                     ) : (
                       installedPlatforms.map((plat) => {
@@ -1674,7 +1661,7 @@ export function SettingsModal() {
                                 {plat.configured && <UiBadge variant="dot" tone="success">已接入</UiBadge>}
                               </div>
                               <span className="cm-row-sub cm-mono">
-                                {plat.configPath || '未检测到配置文件路径，可手动指定'}
+                                {plat.configPath || '未检测'}
                               </span>
                             </div>
                             <div className="cm-row-actions">
@@ -1742,7 +1729,7 @@ export function SettingsModal() {
                             {ws.isPrimary && <UiBadge variant="dot" tone="accent">主工作区</UiBadge>}
                           </div>
                           <span className="cm-row-sub">
-                            {ws.exists ? '已就绪 · 启动 CLI 工具时默认进入该目录' : '整理时自动初始化'}
+                            {ws.exists ? '已就绪' : '待初始化'}
                           </span>
                         </div>
                         <div className="cm-row-actions">
@@ -2043,13 +2030,12 @@ export function SettingsModal() {
                           </span>
                           {cloudState?.loggedIn && <UiBadge variant="dot" tone="success">已连接</UiBadge>}
                         </div>
-                        <span className="cm-row-sub cm-mono">
-                          {cloudState?.loggedIn
-                            ? `${cleanHost(cloudState.siteUrl)}${
-                                typeof cloudState.balance === 'number' ? ` · 余额 $${cloudState.balance.toFixed(2)}` : ''
-                              }`
-                            : '登录后可在客户端内直接查看分组、新建并加密导入 API KEY'}
-                        </span>
+                        {cloudState?.loggedIn && (
+                          <span className="cm-row-sub cm-mono">
+                            {cleanHost(cloudState.siteUrl)}
+                            {typeof cloudState.balance === 'number' ? ` · 余额 $${cloudState.balance.toFixed(2)}` : ''}
+                          </span>
+                        )}
                       </div>
                       <div className="cm-row-actions">
                         <UiButton variant="primary" size="sm" onClick={() => openCloudAccountModal('cloud')}>
@@ -2088,7 +2074,7 @@ export function SettingsModal() {
                   <div className="ohlao-hairline-list">
                     {!doctor && !healPreview ? (
                       <div className="ohlao-hairline-row">
-                        <span className="cm-row-sub">检测本机各端环境变量冲突、死代理、BOM 异常与可自愈配置问题</span>
+                        <span className="cm-row-sub">未体检</span>
                       </div>
                     ) : (
                       <>
@@ -2330,6 +2316,52 @@ export function SettingsModal() {
 
                 <div className="cm-section">
                   <div className="cm-section-head">
+                    <span className="cm-section-title">本机旧工具迁移</span>
+                  </div>
+                  <div className="ohlao-hairline-list">
+                    <div className="ohlao-hairline-row">
+                      <div className="cm-row-main">
+                        <span className="cm-row-title">Cockpit Tools · Antigravity Tools · CC-Switch</span>
+                      </div>
+                      <UiButton
+                        variant="outline"
+                        size="sm"
+                        loading={extImportBusy}
+                        onClick={async () => {
+                          setExtImportBusy(true);
+                          try {
+                            const res = await apiPost<{
+                              ok?: boolean;
+                              importedOfficial?: number;
+                              importedKeys?: number;
+                              error?: string;
+                            }>('/api/accounts/external-tools/import', {});
+                            if (!res?.ok) throw new Error(res?.error || '导入失败');
+                            await refreshState();
+                            const tot = (res.importedOfficial ?? 0) + (res.importedKeys ?? 0);
+                            pushToast({
+                              text:
+                                tot > 0
+                                  ? `已导入 ${res.importedOfficial ?? 0} 个官方账号、${res.importedKeys ?? 0} 个 API KEY`
+                                  : '无新增可导入配置',
+                              tone: 'ok',
+                            });
+                          } catch (err) {
+                            pushToast({ text: err instanceof Error ? err.message : String(err), tone: 'err' });
+                          } finally {
+                            setExtImportBusy(false);
+                          }
+                        }}
+                      >
+                        <Download size={13} />
+                        一键扫描导入
+                      </UiButton>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="cm-section">
+                  <div className="cm-section-head">
                     <span className="cm-section-title">危险操作</span>
                   </div>
                   <div className="ohlao-hairline-list">
@@ -2337,9 +2369,9 @@ export function SettingsModal() {
                       <div className="cm-row-main">
                         <div className="cm-row-title">
                           <RotateCcw size={14} />
-                          <span>无损还原各端出厂配置</span>
+                          <span>还原各端出厂配置</span>
                         </div>
-                        <span className="cm-row-sub">按住按钮 1.2 秒执行，还原各端默认配置并保留 .bak-ohlao 备份</span>
+                        <span className="cm-row-sub">保留 .bak-ohlao 备份</span>
                       </div>
                       <UiButton
                         variant="danger"

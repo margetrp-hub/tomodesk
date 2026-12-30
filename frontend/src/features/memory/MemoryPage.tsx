@@ -715,39 +715,39 @@ export function MemoryPage({ embeddedSection }: { embeddedSection?: 'rules' | 'r
     () => [
       {
         id: 'antigravity' as const,
-        name: 'Antigravity（桌面端 / IDE / CLI）',
+        name: 'Antigravity',
         enabled: Boolean(rehydrate?.antigravity),
-        desc: rehydrate?.antigravityPath || '在 ~/.gemini/antigravity/rules/ohlao-rehydrate.md 注入压缩后回灌指令',
+        desc: rehydrate?.antigravityPath || '~/.gemini/antigravity/rules/ohlao-rehydrate.md',
       },
       {
         id: 'claude' as const,
-        name: 'Claude Code（桌面端与 CLI）',
+        name: 'Claude Code',
         enabled: Boolean(rehydrate?.claude),
-        desc: rehydrate?.claudePath || '无损合并 ~/.claude/settings.json 的 SessionStart[compact] 钩子',
+        desc: rehydrate?.claudePath || '~/.claude/settings.json',
       },
       {
         id: 'codex' as const,
-        name: 'Codex（桌面端与 CLI）',
+        name: 'Codex',
         enabled: Boolean(rehydrate?.codex),
-        desc: rehydrate?.codexPath || '在 $CODEX_HOME/AGENTS.md 标记块注入压缩后回灌规则',
+        desc: rehydrate?.codexPath || '$CODEX_HOME/AGENTS.md',
       },
       {
         id: 'gemini' as const,
         name: 'Gemini CLI',
         enabled: Boolean(rehydrate?.gemini),
-        desc: rehydrate?.geminiPath || '在 ~/.gemini/GEMINI.md 标记块注入压缩后回灌规则',
+        desc: rehydrate?.geminiPath || '~/.gemini/GEMINI.md',
       },
       {
         id: 'opencode' as const,
-        name: 'OpenCode（桌面端与 CLI）',
+        name: 'OpenCode',
         enabled: Boolean(rehydrate?.opencode),
-        desc: rehydrate?.opencodePath || '在 ~/.config/opencode/AGENTS.md 标记块注入压缩后回灌规则',
+        desc: rehydrate?.opencodePath || '~/.config/opencode/AGENTS.md',
       },
       {
         id: 'cursor' as const,
-        name: 'Cursor IDE',
+        name: 'Cursor',
         enabled: Boolean(rehydrate?.cursor),
-        desc: rehydrate?.cursorPath || '在 ~/.cursor/rules/ohlao-rehydrate.mdc 注入压缩后回灌规则',
+        desc: rehydrate?.cursorPath || '~/.cursor/rules/ohlao-rehydrate.mdc',
       },
     ],
     [rehydrate],
@@ -1152,7 +1152,7 @@ export function MemoryPage({ embeddedSection }: { embeddedSection?: 'rules' | 'r
                   <div className="mem-editor-foot">
                     <span className="mem-safe-note">
                       <ShieldCheck size={14} />
-                      <span>以标记块无损合并，完整保留各端原有手写规则与 .bak-ohlao 备份</span>
+                      <span>标记块无损合并 · 保留 .bak-ohlao</span>
                     </span>
                     <UiButton
                       variant="outline"
@@ -1403,30 +1403,48 @@ export function MemoryPage({ embeddedSection }: { embeddedSection?: 'rules' | 'r
     >
       <div
         className="hub-topbar"
-        style={isFullHeightView ? { padding: '12px 16px', marginBottom: 0 } : undefined}
+        style={isFullHeightView ? { padding: '10px 16px', marginBottom: 0 } : undefined}
       >
         <div className="hub-topbar-title">
-          <Brain size={16} strokeWidth={1.9} />
-          <span>记忆与规则</span>
+          {activeSection === 'vault' ? (
+            <>
+              <BookMarked size={16} strokeWidth={1.9} />
+              <span>记忆库</span>
+            </>
+          ) : activeSection === 'graph' ? (
+            <>
+              <Network size={16} strokeWidth={1.9} />
+              <span>知识图谱</span>
+            </>
+          ) : (
+            <>
+              <ShieldCheck size={16} strokeWidth={1.9} />
+              <span>规则与安全护栏</span>
+            </>
+          )}
         </div>
-        <div className="hub-seg-nav" role="tablist" aria-label="记忆与规则导航">
-          {sidebarItems.map((item) => {
-            const active = activeSection === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                className={`hub-seg-btn${active ? ' active' : ''}`}
-                onClick={() => setSection(item.id as MemorySectionId)}
-              >
-                {item.icon}
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
-        </div>
+        {(activeSection === 'rules' || activeSection === 'guard') && (
+          <div className="hub-seg-nav" role="tablist" aria-label="规则与护栏切换">
+            {sidebarItems
+              .filter((item) => item.id === 'rules' || item.id === 'guard')
+              .map((item) => {
+                const active = activeSection === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    className={`hub-seg-btn${active ? ' active' : ''}`}
+                    onClick={() => setSection(item.id as MemorySectionId)}
+                  >
+                    {item.icon}
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+          </div>
+        )}
       </div>
       {innerSections}
     </main>

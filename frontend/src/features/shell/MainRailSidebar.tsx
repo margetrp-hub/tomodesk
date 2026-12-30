@@ -1,24 +1,39 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BarChart3,
+  BookMarked,
+  BookOpen,
   ChevronDown,
   ChevronRight,
   GripVertical,
+  LayoutGrid,
+  Network,
   PanelLeftClose,
   PanelLeftOpen,
-  Plus,
   RefreshCw,
   RotateCcw,
+  Server,
+  Settings,
+  ShieldCheck,
 } from 'lucide-react';
 import { PlatformLogo } from '@/shared/ui/PlatformLogo';
+import { apiGet } from '@/lib/api';
 import { sortPlatformsByTier } from '@/lib/platformOrder';
 import { useApp } from '@/store/AppContext';
 import type { PlatformInfo } from '@/shared/types';
 import './MainRailSidebar.css';
 
 const RAIL_WIDTH_KEY = 'ohlao_rail_width';
-const RAIL_DEFAULT_WIDTH = 184;
-const RAIL_MIN_WIDTH = 152;
+const RAIL_DEFAULT_WIDTH = 192;
+const RAIL_MIN_WIDTH = 160;
 const RAIL_MAX_WIDTH = 280;
+
+function formatTodayCost(usd: number | null): string {
+  if (usd == null || !Number.isFinite(usd) || usd <= 0) return '';
+  if (usd >= 100) return `今日 $${Math.round(usd)}`;
+  if (usd >= 10) return `今日 $${usd.toFixed(1)}`;
+  return `今日 $${usd.toFixed(2)}`;
+}
 
 function readSavedRailWidth(): number {
   try {
@@ -38,6 +53,14 @@ export function MainRailSidebar() {
     activeTab,
     selectedPlatform,
     openClientZone,
+    pluginSection,
+    openPluginSection,
+    memorySection,
+    openMemorySection,
+    openUsageTab,
+    settingsModal,
+    openSettingsModal,
+    updateInfo,
     platformOrder,
     reorderPlatforms,
     resetPlatformOrder,
@@ -53,7 +76,34 @@ export function MainRailSidebar() {
   const [dropTarget, setDropTarget] = useState<{ id: string; pos: 'before' | 'after' } | null>(null);
   const [railWidth, setRailWidth] = useState<number>(readSavedRailWidth);
   const [resizing, setResizing] = useState(false);
+  const [todayCostUsd, setTodayCostUsd] = useState<number | null>(null);
   const resizeStartRef = useRef<{ x: number; w: number } | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadDailyCost = () => {
+      void apiGet<{
+        totals?: { localTodayCostUsd?: number; todayCostUsd?: number };
+      }>('/api/usage/summary')
+        .then((res) => {
+          if (cancelled || !res?.totals) return;
+          const localVal = typeof res.totals.localTodayCostUsd === 'number' ? res.totals.localTodayCostUsd : 0;
+          const gwVal = typeof res.totals.todayCostUsd === 'number' ? res.totals.todayCostUsd : 0;
+          const best = Math.max(localVal, gwVal);
+          setTodayCostUsd(best > 0 ? best : null);
+        })
+        .catch(() => {});
+    };
+    loadDailyCost();
+    const timer = window.setInterval(loadDailyCost, 120_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  const hasNewVer = Boolean(updateInfo?.updateAvailable || updateInfo?.hasUpdate);
+  const todayCostLabel = formatTodayCost(todayCostUsd);
 
   useEffect(() => {
     if (!resizing) return;
@@ -288,15 +338,99 @@ export function MainRailSidebar() {
         )}
       </div>
 
-      <div className="ohlao-side-foot">
+      {/* Unified Utility Navigation (CC-Switch style: 1 click to MCP, Skills, Memory, Graph, Guard, Usage + live daily cost) */}
+      <nav className="rail-hub-section" aria-label="功能导航">
+        <div className="rail-hub-list">
+          <button
+            type="button"
+            className={`rail-nav-row${activeTab === 'plugins' && pluginSection !== 'skills' ? ' active' : ''}`}
+            title="MCP 服务器"
+            onClick={() => openPluginSection('mcp')}
+          >
+            <Server size={15} strokeWidth={1.85} className="rail-nav-ico" />
+            {!sidebarCollapsed && <span className="rail-nav-label">MCP</span>}
+          </button>
+
+          <button
+            type="button"
+            className={`rail-nav-row${activeTab === 'plugins' && pluginSection === 'skills' ? ' active' : ''}`}
+            title="Skills 技能"
+            onClick={() => openPluginSection('skills')}
+          >
+            <BookOpen size={15} strokeWidth={1.85} className="rail-nav-ico" />
+            {!sidebarCollapsed && <span className="rail-nav-label">Skills</span>}
+          </button>
+
+          <button
+            type="button"
+            className={`rail-nav-row${activeTab === 'memory' && memorySection === 'vault' ? ' active' : ''}`}
+            title="持久记忆库"
+            onClick={() => openMemorySection('vault')}
+          >
+            <BookMarked size={15} strokeWidth={1.85} className="rail-nav-ico" />
+            {!sidebarCollapsed && <span className="rail-nav-label">记忆库</span>}
+          </button>
+
+          <button
+            type="button"
+            className={`rail-nav-row${activeTab === 'memory' && memorySection === 'graph' ? ' active' : ''}`}
+            title="知识图谱"
+            onClick={() => openMemorySection('graph')}
+          >
+            <Network size={15} strokeWidth={1.85} className="rail-nav-ico" />
+            {!sidebarCollapsed && <span className="rail-nav-label">知识图谱</span>}
+          </button>
+
+          <button
+            type="button"
+            className={`rail-nav-row${activeTab === 'memory' && (memorySection === 'rules' || memorySection === 'guard') ? ' active' : ''}`}
+            title="规则与安全护栏"
+            onClick={() => openMemorySection('rules')}
+          >
+            <ShieldCheck size={15} strokeWidth={1.85} className="rail-nav-ico" />
+            {!sidebarCollapsed && <span className="rail-nav-label">规则护栏</span>}
+          </button>
+
+          <button
+            type="button"
+            className={`rail-nav-row${activeTab === 'usage' ? ' active' : ''}`}
+            title={todayCostLabel ? `用量统计 · ${todayCostLabel}` : '用量统计与实扣核验'}
+            onClick={() => openUsageTab('insights')}
+          >
+            <BarChart3 size={15} strokeWidth={1.85} className="rail-nav-ico" />
+            {!sidebarCollapsed && (
+              <>
+                <span className="rail-nav-label">用量统计</span>
+                {todayCostLabel && <span className="rail-nav-metric">{todayCostLabel}</span>}
+              </>
+            )}
+          </button>
+        </div>
+      </nav>
+
+      {/* Pinned Compact Footer Row: 应用 | 设置 */}
+      <div className="ohlao-side-foot rail-foot-bar">
         <button
           type="button"
-          className="rail-install-more-btn"
-          title="一键安装更多 AI 工具"
+          className="rail-foot-btn"
+          title="安装与管理 AI 客户端"
           onClick={() => setInstallAppsOpen(true)}
         >
-          <Plus size={13} strokeWidth={2} />
-          {!sidebarCollapsed && <span>安装更多工具</span>}
+          <LayoutGrid size={14} strokeWidth={1.85} />
+          {!sidebarCollapsed && <span>应用</span>}
+        </button>
+        <button
+          type="button"
+          className={`rail-foot-btn${settingsModal.open ? ' active' : ''}`}
+          data-testid="sidebar-settings-btn"
+          title="设置"
+          onClick={() => openSettingsModal('general')}
+        >
+          <span className="rail-foot-ico-wrap">
+            <Settings size={14} strokeWidth={1.85} />
+            {hasNewVer && <span className="rail-foot-dot" aria-hidden="true" />}
+          </span>
+          {!sidebarCollapsed && <span>设置</span>}
         </button>
       </div>
 

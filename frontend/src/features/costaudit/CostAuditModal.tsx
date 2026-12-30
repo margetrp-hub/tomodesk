@@ -698,7 +698,7 @@ export function CostAuditModal() {
                       ))}
                     </div>
                   ) : (
-                    <div className="ca-metric-sub">勾选「智商双题」后将同时询问 ciallo 与 叮咚鸡 并联合判定。</div>
+                    <div className="ca-metric-sub">未检测</div>
                   )}
                 </div>
 
@@ -741,7 +741,7 @@ export function CostAuditModal() {
                       <div className="ca-metric-sub">{rep.stream.diagnosis}</div>
                     </>
                   ) : (
-                    <div className="ca-metric-sub">勾选「SSE 假首字照妖镜」后将抓取真实流式分包，识别空包骗首字、首字卡顿与伪流式缓冲。</div>
+                    <div className="ca-metric-sub">未检测</div>
                   )}
                 </div>
               </div>
@@ -825,7 +825,7 @@ export function CostAuditModal() {
 
         <div className="ohlao-modal-foot">
           <span className="cm-hint" style={{ marginRight: 'auto' }}>
-            实扣探测约消耗 2k tokens；定时巡检仅开启后运行
+            ≈2k tok / 次
           </span>
           <UiButton variant="ghost" size="sm" onClick={closeCostAuditModal}>
             关闭

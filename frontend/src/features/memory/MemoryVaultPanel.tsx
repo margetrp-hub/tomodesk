@@ -863,7 +863,7 @@ export function MemoryVaultPanel() {
                   <span className="mem-safe-note">
                     <BookMarked size={13} />
                     <span>
-                      {liveStats.chars} 字 · ~{liveStats.tokens} tok · Markdown 标准格式（Obsidian 可直接打开）
+                      {liveStats.chars} 字 · ~{liveStats.tokens} tok · Markdown
                     </span>
                   </span>
                   <div className="mem-head-acts">

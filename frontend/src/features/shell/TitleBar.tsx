@@ -1,21 +1,10 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowUpCircle,
-  BarChart3,
-  Blocks,
-  Brain,
-  ChevronDown,
   Copy,
-  Download,
-  HeartPulse,
-  Layers,
   Minus,
-  Network,
-  Settings,
-  SlidersHorizontal,
   Sparkles,
   Square,
-  Wrench,
   X,
 } from 'lucide-react';
 import {
@@ -28,16 +17,7 @@ import {
   type ResizeEdge,
 } from '@/lib/api';
 import { useApp } from '@/store/AppContext';
-import type { TopTabId } from '@/shared/types';
 import { NotificationCenter } from './NotificationCenter';
-
-interface NavTabDef {
-  id: TopTabId;
-  label: string;
-  shortLabel: string;
-  shortcut: string;
-  Icon: React.ComponentType<{ size?: number; strokeWidth?: number }>;
-}
 
 const RESIZE_EDGES: ResizeEdge[] = ['n', 's', 'w', 'e', 'nw', 'ne', 'sw', 'se'];
 
@@ -45,91 +25,12 @@ export function TitleBar() {
   const {
     state,
     activeTab,
-    setActiveTab,
-    openUsageTab,
     openDiyItem,
-    setInstallAppsOpen,
-    setLocalProxyDrawerOpen,
-    settingsModal,
-    openSettingsModal,
     updateInfo,
     setUpdatePromptOpen,
   } = useApp();
 
   const [maximized, setMaximized] = useState(false);
-  const [toolboxOpen, setToolboxOpen] = useState(false);
-  const toolboxRef = useRef<HTMLDivElement | null>(null);
-
-  const localProxyEnabled = Boolean(state?.brand?.localProxyEnabled);
-
-  const navTabs = useMemo<NavTabDef[]>(
-    () => [
-      { id: 'main', label: '我的工具', shortLabel: '工具', shortcut: 'Ctrl+1', Icon: Layers },
-      {
-        id: 'usage',
-        label: localProxyEnabled ? '用量与代理' : '用量洞察',
-        shortLabel: '洞察',
-        shortcut: 'Ctrl+2',
-        Icon: BarChart3,
-      },
-      { id: 'memory', label: '记忆与规则', shortLabel: '记忆', shortcut: 'Ctrl+3', Icon: Brain },
-      { id: 'plugins', label: '扩展市场', shortLabel: '扩展', shortcut: 'Ctrl+4', Icon: Blocks },
-    ],
-    [localProxyEnabled],
-  );
-
-  const tablistRef = useRef<HTMLDivElement | null>(null);
-  const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
-  const [indicator, setIndicator] = useState<{ left: number; width: number; ready: boolean }>({
-    left: 0,
-    width: 0,
-    ready: false,
-  });
-
-  const syncIndicator = () => {
-    const btn = tabRefs.current[activeTab];
-    if (!btn) {
-      setIndicator((prev) => (prev.ready ? { ...prev, ready: false } : prev));
-      return;
-    }
-    setIndicator({ left: btn.offsetLeft, width: btn.offsetWidth, ready: true });
-  };
-
-  useLayoutEffect(() => {
-    syncIndicator();
-  }, [activeTab, localProxyEnabled]);
-
-  useEffect(() => {
-    if (!toolboxOpen) return;
-    const onDocDown = (e: MouseEvent) => {
-      if (toolboxRef.current && !toolboxRef.current.contains(e.target as Node)) {
-        setToolboxOpen(false);
-      }
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setToolboxOpen(false);
-    };
-    document.addEventListener('mousedown', onDocDown);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDocDown);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [toolboxOpen]);
-
-  useEffect(() => {
-    const onResize = () => syncIndicator();
-    window.addEventListener('resize', onResize);
-    let ro: ResizeObserver | null = null;
-    if (typeof ResizeObserver !== 'undefined' && tablistRef.current) {
-      ro = new ResizeObserver(() => syncIndicator());
-      ro.observe(tablistRef.current);
-    }
-    return () => {
-      window.removeEventListener('resize', onResize);
-      ro?.disconnect();
-    };
-  }, [activeTab]);
 
   const handleMouseDown = (e: React.MouseEvent<HTMLElement>) => {
     if (e.detail >= 2) return;
@@ -197,47 +98,12 @@ export function TitleBar() {
           </div>
         </div>
 
-        <nav
-          ref={tablistRef}
-          className="ohlao-nav-tabs"
-          role="tablist"
-          aria-label="主工作区切换"
-        >
-          <span
-            className={`ohlao-nav-ind${indicator.ready ? ' visible' : ''}`}
-            style={{ width: indicator.width, transform: `translateX(${indicator.left}px)` }}
-            aria-hidden="true"
-          />
-          {navTabs.map(({ id, label, shortLabel, shortcut, Icon }) => {
-            const active = activeTab === id;
-            return (
-              <button
-                key={id}
-                ref={(el) => {
-                  tabRefs.current[id] = el;
-                }}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                data-nav={id}
-                className={`ohlao-nav-tab${active ? ' active' : ''}`}
-                title={`${label} (${shortcut})`}
-                onClick={() => setActiveTab(id)}
-              >
-                <Icon size={14} strokeWidth={1.9} />
-                <span className="ohlao-tab-full">{label}</span>
-                <span className="ohlao-tab-short" aria-hidden="true">{shortLabel}</span>
-              </button>
-            );
-          })}
-        </nav>
-
         <div className="ohlao-winbtns">
           {hasNewVer && (
             <button
               type="button"
               className="ohlao-update-pill"
-              title={`发现新版本 v${updateInfo?.latestVersion ?? ''}，点击查看更新内容并确认升级`}
+              title={`发现新版本 v${updateInfo?.latestVersion ?? ''}`}
               onClick={() => setUpdatePromptOpen(true)}
             >
               <ArrowUpCircle size={13} strokeWidth={2} />
@@ -249,25 +115,14 @@ export function TitleBar() {
             type="button"
             className={`ohlao-toolbox-btn${activeTab === 'enhance' ? ' active' : ''}`}
             data-testid="topbar-appearance-btn"
-            title="给 AI 客户端换肤、壁纸与端内像素宠（助手外观与桌宠请在设置中修改）"
+            title="端外观工坊"
             onClick={() => openDiyItem('themes')}
           >
             <Sparkles size={13} strokeWidth={1.9} />
-            <span>端外观工坊</span>
+            <span>外观工坊</span>
           </button>
 
           <NotificationCenter />
-
-          <button
-            type="button"
-            className={`ohlao-icon-btn${settingsModal.open ? ' active' : ''}`}
-            title="设置、云端账号与环境快照"
-            aria-label="设置"
-            data-testid="topbar-settings-btn"
-            onClick={() => openSettingsModal('general')}
-          >
-            <Settings size={15} strokeWidth={1.85} />
-          </button>
 
           <div className="ohlao-vsep" aria-hidden="true" />
 

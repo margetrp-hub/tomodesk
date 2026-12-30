@@ -1431,9 +1431,6 @@ export function KnowledgeGraphPage() {
                   <X size={13} />
                 </button>
               </div>
-              <div className="kg-pop-hint">
-                支持直接挂载任意 Obsidian Vault 或 Markdown Wiki 目录，自动解析 [[双向链接]]、相对路径链接与 #标签。
-              </div>
               <form className="kg-pop-form" onSubmit={handleAddVault}>
                 <input
                   type="text"

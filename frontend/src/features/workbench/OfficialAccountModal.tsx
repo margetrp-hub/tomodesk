@@ -80,8 +80,10 @@ export function OfficialAccountModal() {
   const [oauthAuthUrl, setOauthAuthUrl] = useState('');
   const [oauthListening, setOauthListening] = useState(false);
   const [oauthCodeInput, setOauthCodeInput] = useState('');
-  const [busy, setBusy] = useState<'none' | 'capture' | 'captureAll' | 'login' | 'copy' | 'exchange' | 'import'>('none');
+  const [busy, setBusy] = useState<'none' | 'capture' | 'captureAll' | 'external' | 'login' | 'copy' | 'exchange' | 'import'>('none');
   const [feedback, setFeedback] = useState<{ text: string; tone: 'ok' | 'err' } | null>(null);
+  const [extSources, setExtSources] = useState<Array<{ id: string; name: string; newCount: number; officialCount: number; keyCount: number }>>([]);
+  const [extTotalNew, setExtTotalNew] = useState(0);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const activeOAuthRef = useRef<{ sessionId: string; platform: string } | null>(null);
@@ -123,6 +125,18 @@ export function OfficialAccountModal() {
     setOauthListening(false);
     setOauthCodeInput('');
     setFeedback(null);
+    void apiGet<{
+      ok?: boolean;
+      sources?: Array<{ id: string; name: string; newCount: number; officialCount: number; keyCount: number }>;
+      totalNew?: number;
+    }>('/api/accounts/external-tools')
+      .then((res) => {
+        if (res?.ok) {
+          setExtSources(res.sources ?? []);
+          setExtTotalNew(res.totalNew ?? 0);
+        }
+      })
+      .catch(() => {});
     return () => {
       stopPolling();
       cancelActiveOAuth();
@@ -513,7 +527,7 @@ export function OfficialAccountModal() {
               {oauthListening && (
                 <div className="cm-oauth-listening">
                   <span className="ohlao-dot ok" />
-                  <span>本机回调监听中，浏览器点击允许后将自动入库</span>
+                  <span>等待浏览器授权回调…</span>
                 </div>
               )}
 
@@ -615,13 +629,70 @@ export function OfficialAccountModal() {
             </div>
           )}
 
-          {/* Tab 3: Local Capture across ALL 4 Clients */}
+          {/* Tab 3: Local Capture across ALL 4 Clients + External Tools Migration */}
           {mode === 'capture' && (
             <div className="cm-action-card">
-              {allLiveDetected.length === 0 ? (
-                <div style={{ fontSize: 12.5, color: 'var(--ui-muted)' }}>
-                  本机暂未检测到已登录的官方客户端凭据，可切到「{meta.oauthTabLabel}」或「Token / JSON」直接接入。
+              {extSources.length > 0 && (
+                <div className="cm-capture-row">
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      <span style={{ fontSize: 13, fontWeight: 600 }}>旧工具配置迁移</span>
+                      {extSources.map((s) => (
+                        <span key={s.id} className="ohlao-side-count">
+                          {s.name} {s.newCount > 0 ? `+${s.newCount}` : `${s.officialCount + s.keyCount}`}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                  <UiButton
+                    variant="primary"
+                    size="sm"
+                    loading={busy === 'external'}
+                    disabled={busy !== 'none'}
+                    onClick={async () => {
+                      setBusy('external');
+                      setFeedback(null);
+                      try {
+                        const res = await apiPost<{
+                          ok?: boolean;
+                          importedOfficial?: number;
+                          importedKeys?: number;
+                          error?: string;
+                        }>('/api/accounts/external-tools/import', {});
+                        if (!res?.ok) throw new Error(res?.error || '导入失败');
+                        await refreshState();
+                        closeOfficialModal();
+                        const tot = (res.importedOfficial ?? 0) + (res.importedKeys ?? 0);
+                        pushToast({
+                          text:
+                            tot > 0
+                              ? `已导入 ${res.importedOfficial ?? 0} 个官方账号、${res.importedKeys ?? 0} 个 API KEY`
+                              : '无新增可导入账号',
+                          tone: 'ok',
+                        });
+                        if ((res.importedOfficial ?? 0) > 0) {
+                          void apiPost('/api/official-accounts/quota', {})
+                            .then(() => refreshState())
+                            .catch(() => {});
+                        }
+                      } catch (err) {
+                        setFeedback({ text: err instanceof Error ? err.message : String(err), tone: 'err' });
+                      } finally {
+                        setBusy('none');
+                      }
+                    }}
+                  >
+                    {extTotalNew > 0 ? `一键导入 (${extTotalNew})` : '重新扫描导入'}
+                  </UiButton>
                 </div>
+              )}
+
+              {allLiveDetected.length === 0 ? (
+                extSources.length === 0 && (
+                  <div style={{ fontSize: 12.5, color: 'var(--ui-muted)' }}>
+                    未检测到本机登录凭证
+                  </div>
+                )
               ) : (
                 <div className="cm-capture-list">
                   {allLiveDetected.map((p) => {
@@ -644,7 +715,7 @@ export function OfficialAccountModal() {
                                 textOverflow: 'ellipsis',
                               }}
                             >
-                              {lv?.email || lv?.label || '已检测到官方凭据'}
+                              {lv?.email || lv?.label || '已登录'}
                             </div>
                           </div>
                         </div>
@@ -669,15 +740,9 @@ export function OfficialAccountModal() {
                       disabled={busy !== 'none'}
                       onClick={() => void handleCaptureAllDetected()}
                     >
-                      <span>一键捕获全部本机登录（{allLiveDetected.length} 端）</span>
+                      <span>一键捕获全部（{allLiveDetected.length} 端）</span>
                     </UiButton>
                   )}
-                </div>
-              )}
-
-              {!hasLive && allLiveDetected.length > 0 && (
-                <div style={{ fontSize: 12, color: 'var(--ui-muted)' }}>
-                  当前未检测到 {meta.name} 本机登录；上方显示了其他已检测到的客户端。
                 </div>
               )}
             </div>

@@ -784,10 +784,7 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
           {pickerOpen && (
             <div className="ohlao-pet-picker" onPointerDown={(e) => e.stopPropagation()}>
               <div className="ohlao-pet-picker-head">
-                <div>
-                  <p className="ohlao-pet-picker-title">AI 天团</p>
-                  <p className="ohlao-pet-picker-sub">与 Antigravity 同源角色立绘</p>
-                </div>
+                <p className="ohlao-pet-picker-title">AI 天团</p>
                 <button
                   type="button"
                   className="ohlao-pet-pill-icon"

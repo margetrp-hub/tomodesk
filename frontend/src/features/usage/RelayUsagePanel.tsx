@@ -258,14 +258,9 @@ export function RelayUsagePanel({ headerSlot = null }: { headerSlot?: HTMLDivEle
               )}
             </>
           ) : (
-            <>
-              <span className="ru-cloud-title">
-                {isOhlao ? 'OHLAO 云端账户未登录' : '未连接中转站云端账户'}
-              </span>
-              <span className="ru-cloud-sub">
-                登录可查看账户钱包、全部分组倍率与云端 KEY 消耗明细
-              </span>
-            </>
+            <span className="ru-cloud-title">
+              {isOhlao ? 'OHLAO 云端账户未登录' : '未连接中转站云端账户'}
+            </span>
           )}
         </div>
         <UiButton variant={cloudState?.loggedIn ? 'outline' : 'primary'} size="sm" onClick={() => openCloudAccountModal('cloud')}>

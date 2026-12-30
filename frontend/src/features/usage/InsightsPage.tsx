@@ -1481,7 +1481,7 @@ export function InsightsPage({ headerSlot = null }: { headerSlot?: HTMLDivElemen
           <div className="ins-anomaly-banner" role="status">
             <div className="ins-anomaly-left">
               <Activity size={15} style={{ color: 'var(--ui-accent)', flexShrink: 0 }} />
-              <span>正在扫描本机全端 AI 会话并建立增量索引（首次建索视会话体量约需数秒，完成后秒开）…</span>
+              <span>正在建立会话索引…</span>
             </div>
           </div>
         )}

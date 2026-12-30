@@ -130,8 +130,8 @@ function ShellView() {
         <TitleBar />
 
         <div ref={mainStageRef} className="ohlao-main-stage">
-          <div className={`ohlao-split ohlao-shell-split${activeTab === 'main' ? '' : ' is-full-stage'}`}>
-            {activeTab === 'main' && <MainRailSidebar />}
+          <div className="ohlao-split ohlao-shell-split">
+            <MainRailSidebar />
             <div className="ohlao-shell-content">
               {activeTab === 'main' && <WorkbenchPage />}
               {activeTab === 'usage' && <UsageQuotaPage />}
