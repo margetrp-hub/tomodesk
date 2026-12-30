@@ -1597,7 +1597,7 @@ export function SettingsModal() {
                         size="sm"
                         onClick={() => {
                           closeSettingsModal();
-                          openDiyItem('sounds');
+                          openDiyItem('splash-sound');
                         }}
                       >
                         去配置

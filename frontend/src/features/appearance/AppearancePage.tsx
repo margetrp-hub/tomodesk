@@ -392,7 +392,7 @@ export function AppearancePage() {
 
   const equippedDotMap = useMemo<Record<string, boolean>>(() => {
     const scopes = skinsState?.activeScopes ?? {};
-    const hasPet = (diy.petType === '3d' && Boolean(diy.mascotEnabled)) || diy.petType === 'pixel';
+    const hasPet = (diy.petType === '3d' && Boolean(diy.mascotEnabled)) || diy.petType === 'pixel' || (diy.petType === 'codex' && Boolean(diy.mascotEnabled));
     return {
       themes: Boolean(liveSkinTheme || scopes.theme || skinsState?.activePack),
       wallpapers: Boolean(liveWallpaper?.src || skinsState?.activeWallpaperId || diy.wallpaperUrl),
@@ -429,6 +429,9 @@ export function AppearancePage() {
         diy.mascotMember;
       return `3D · ${name}`;
     }
+    if (pt === 'codex' && diy.mascotEnabled) {
+      return `Codex · ${diy.codexPetId || '精灵宠'}`;
+    }
     if (pt === 'pixel') {
       const name =
         userInstalledPlugins.find((p) => p.pluginId === diy.pixelPetPluginId)?.displayName ||
@@ -437,7 +440,7 @@ export function AppearancePage() {
       return `像素 · ${name}`;
     }
     return '';
-  }, [diy.petType, diy.mascotEnabled, diy.mascotMember, diy.pixelPetPluginId, customMascots, userInstalledPlugins]);
+  }, [diy.petType, diy.mascotEnabled, diy.mascotMember, diy.pixelPetPluginId, diy.codexPetId, customMascots, userInstalledPlugins]);
 
   const activeEditorLabel = useMemo(() => {
     if (diy.fontFamily) return diy.fontFamily.split(',')[0].replace(/['"]/g, '');
@@ -464,7 +467,7 @@ export function AppearancePage() {
     try {
       if (slotId === 'themes') {
         applyLiveSkinTheme(null);
-        pushToast({ text: '已恢复默认主题配色', tone: 'ok' });
+        pushToast({ text: '助手已恢复默认配色（其他端保留当前主题）', tone: 'ok' });
         return;
       }
       if (slotId === 'wallpapers') {
@@ -479,7 +482,7 @@ export function AppearancePage() {
       }
       if (slotId === 'pet') {
         await saveDiyScopes({
-          diyPatch: { petType: 'off', mascotEnabled: false, composerPetDisabled: true, pixelPetPluginId: '' },
+          diyPatch: { petType: 'off', mascotEnabled: false, desktopOverlay: false, composerPetDisabled: true, pixelPetPluginId: '', codexPetId: '' },
           applyNow: true,
         });
         pushToast({ text: '已关闭桌宠（保留其他模块）', tone: 'ok' });
