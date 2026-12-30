@@ -200,7 +200,7 @@ func CollectSkinsTargetsState() []skinTargetStatus {
 	// 5. Cherry Studio (Desktop CSS)
 	out = append(out, collectCherryTargetStatus(mf))
 
-	// 6. Nisoo · 阿栖 (Desktop Appearance JSON)
+	// 6. Nisoo (Desktop Appearance JSON)
 	out = append(out, collectNisooTargetStatus(mf))
 
 	// 7. OpenCode (Native CLI)

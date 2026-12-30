@@ -363,7 +363,7 @@ func cockpitSnapshotTargets() []cockpitSnapshotTarget {
 		},
 		{
 			Slot:        "nisoo_provider",
-			Client:      "Nisoo · 阿栖",
+			Client:      "Nisoo",
 			DisplayFile: "nisoo/ohlao-provider.json",
 			ResolvePath: clientpaths.NisooProviderConfigPath,
 		},

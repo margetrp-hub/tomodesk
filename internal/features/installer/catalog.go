@@ -905,7 +905,7 @@ func extractGitHubAssetDigestSHA256(a *GithubReleaseAsset) string {
 }
 
 func installNisooDesktop(ctx context.Context, item BootstrapAppCatalogItem, update func(pct int, stage, logLine string)) (string, error) {
-	update(10, "正在查询 Nisoo · 阿栖 最新版本…", "查询官方仓库 margetrp-hub/nisoo")
+	update(10, "正在查询 Nisoo 最新版本…", "查询官方仓库 margetrp-hub/nisoo")
 	rel, err := fetchLatestGitHubRelease(ctx, item.githubRepo)
 	if err != nil {
 		return "", fmt.Errorf("查询 Nisoo 版本信息失败: %w", err)
@@ -961,9 +961,9 @@ func installNisooDesktop(ctx context.Context, item BootstrapAppCatalogItem, upda
 		return "", fmt.Errorf("安全拦截：SHA256SUMS.txt 中未找到 %s 的 64 位 SHA-256 校验值", targetAsset.Name)
 	}
 
-	update(25, fmt.Sprintf("正在下载 Nisoo · 阿栖 %s…", rel.TagName), "下载文件: "+targetAsset.Name)
+	update(25, fmt.Sprintf("正在下载 Nisoo %s…", rel.TagName), "下载文件: "+targetAsset.Name)
 	tmpExe, err := downloadVerifiedArchiveToTemp(ctx, targetAsset.BrowserDownloadURL, expectedSHA, func(dlPct int) {
-		update(25+(dlPct*60/100), fmt.Sprintf("正在下载 Nisoo · 阿栖 %s（%d%%）…", rel.TagName, dlPct), "")
+		update(25+(dlPct*60/100), fmt.Sprintf("正在下载 Nisoo %s（%d%%）…", rel.TagName, dlPct), "")
 	})
 	if err != nil {
 		return "", err
@@ -989,7 +989,7 @@ func installNisooDesktop(ctx context.Context, item BootstrapAppCatalogItem, upda
 	}
 
 	update(90, "正在创建桌面快捷方式…", "保存路径: "+destExe)
-	_ = createAppDesktopShortcut(destExe, "Nisoo · 阿栖")
+	_ = createAppDesktopShortcut(destExe, "Nisoo")
 	return destExe, nil
 }
 

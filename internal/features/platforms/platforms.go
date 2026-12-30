@@ -106,7 +106,7 @@ func RequiredGroupForPlatform(meta PlatformMeta) (group, label string) {
 var PlatformRegistry = []PlatformMeta{
 	{
 		ID:              "nisoo",
-		Name:            "Nisoo · 阿栖",
+		Name:            "Nisoo",
 		Group:           "chat",
 		CategoryLabel:   "桌面对话",
 		BeginnerBadge:   "桌面端 · 角色对话",

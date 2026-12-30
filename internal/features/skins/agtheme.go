@@ -1171,7 +1171,7 @@ func skinReceiptTargetName(id string) string {
 	case "cherry":
 		return "Cherry Studio"
 	case "nisoo":
-		return "Nisoo · 阿栖"
+		return "Nisoo"
 	case "claude":
 		return "Claude Code"
 	case "codex":

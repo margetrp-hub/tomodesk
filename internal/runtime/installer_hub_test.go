@@ -514,7 +514,7 @@ func TestInstallerNisooSHA256MobileAPKGuidedThirdPartyAndNpm(t *testing.T) {
 	if doneOK.Status != "succeeded" || doneOK.GuidedOnly || !doneOK.Configured || !doneOK.CanLaunch {
 		t.Fatalf("expected Nisoo install + autoConfigure + canLaunch to succeed, got %+v", doneOK)
 	}
-	if !strings.HasPrefix(shortcutCreated, "Nisoo · 阿栖->") {
+	if !strings.HasPrefix(shortcutCreated, "Nisoo->") {
 		t.Fatalf("expected Nisoo desktop shortcut created, got %q", shortcutCreated)
 	}
 

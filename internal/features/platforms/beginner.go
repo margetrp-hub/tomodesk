@@ -183,7 +183,7 @@ func firstExistingFile(candidates ...string) string {
 	return ""
 }
 
-// ---------- 1. Nisoo · 阿栖 真实配置目录与供应商接入 ----------
+// ---------- 1. Nisoo 真实配置目录与供应商接入 ----------
 
 // nisooDataDir 严格对齐 nisoo/desktop/kernel.go 的 resolveDesktopDataDir 解析顺序。
 func nisooDataDir() string                { return clientpaths.NisooDataDir() }
@@ -346,7 +346,7 @@ func upsertNisooManagedEnvFile(path string, updates map[string]string, removeKey
 
 // trySyncRunningNisooQuickSetup 当检测到本机 Nisoo 实例正在运行时，最佳努力通过其本地 /api/v1/quick-setup 热更新模型通道。
 func trySyncRunningNisooQuickSetup(dataDir, apiBase, apiKey, model string) {
-	if !fsutil.Exists(filepath.Join(dataDir, "erdai-desktop.lock")) {
+	if !fsutil.Exists(filepath.Join(dataDir, "nisoo.lock")) && !fsutil.Exists(filepath.Join(dataDir, "erdai-desktop.lock")) {
 		return
 	}
 	secretsRaw, err := os.ReadFile(filepath.Join(dataDir, "lite-secrets.env"))

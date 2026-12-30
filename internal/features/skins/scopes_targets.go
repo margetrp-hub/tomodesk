@@ -1665,7 +1665,7 @@ func restoreCherrySkinTarget(scopes skinScopeSet, mf *skinBackupManifest) (bool,
 	return true, nil
 }
 
-// ---------- G. Nisoo · 阿栖桌面端外观联动 (ohlao-appearance.json) ----------
+// ---------- G. Nisoo 桌面端外观联动 (ohlao-appearance.json) ----------
 
 func nisooAppearanceConfigPath() string {
 	if custom := strings.TrimSpace(os.Getenv("AG_SKIN_NISOO_CONFIG")); custom != "" {
@@ -1696,7 +1696,7 @@ func collectNisooTargetStatus(mf skinBackupManifest) skinTargetStatus {
 	grp, caps := targetCapabilitiesAndGroup("nisoo")
 	return skinTargetStatus{
 		ID:           "nisoo",
-		Name:         "阿栖 · Nisoo",
+		Name:         "Nisoo",
 		Layer:        "native",
 		Group:        grp,
 		Capabilities: caps,

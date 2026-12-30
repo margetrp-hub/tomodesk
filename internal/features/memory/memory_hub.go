@@ -1752,7 +1752,7 @@ func memoryHealthWhitelistRoots() (tempDirs, backupDirs, logDirs []memoryHealthR
 	addBak("magpie", "Magpie", filepath.Dir(clientpaths.MagpieProvidersPath()))
 	addBak("zed", "Zed", filepath.Dir(clientpaths.ZedSettingsPath()))
 	addBak("roo-code", "Roo Code / Cline", filepath.Dir(clientpaths.RooCodeProfilePath()))
-	addBak("nisoo", "Nisoo · 阿栖", clientpaths.NisooDataDir())
+	addBak("nisoo", "Nisoo", clientpaths.NisooDataDir())
 	addBak("chatbox", "Chatbox", filepath.Dir(clientpaths.ChatboxConfigPath()))
 
 	// 14. 用户自定义多目录扫描源（仅清理白名单 tmp/debug/.tmp/logs 与过期 .bak-*）

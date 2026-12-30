@@ -326,7 +326,7 @@ func (j *BootstrapInstallJob) snapshot() BootstrapInstallJob {
 var BootstrapCatalogTemplate = []BootstrapAppCatalogItem{
 	{
 		AppID:           "nisoo",
-		Name:            "Nisoo · 阿栖",
+		Name:            "Nisoo",
 		Group:           "chat",
 		CategoryLabel:   "桌面对话",
 		BeginnerBadge:   "桌面对话",
@@ -709,7 +709,7 @@ var BootstrapCatalogTemplate = []BootstrapAppCatalogItem{
 var bootstrapMobileCatalogTemplate = []bootstrapMobileAppItem{
 	{
 		AppID:                "nisoo-mobile",
-		Name:                 "Nisoo · 阿栖 手机版",
+		Name:                 "Nisoo 手机版",
 		Platforms:            []string{"Android"},
 		Badge:                "Android 安装包",
 		PlainIntro:           "Nisoo 官方 Android 客户端，支持手机端日常问答、拍照识图与随身记录。",
@@ -785,7 +785,7 @@ func LookupBootstrapCatalogItem(appID string) (BootstrapAppCatalogItem, bool) {
 	if norm == "nisoo-mobile" {
 		return BootstrapAppCatalogItem{
 			AppID:         "nisoo-mobile",
-			Name:          "Nisoo · 阿栖 Android 安装包",
+			Name:          "Nisoo Android 安装包",
 			Group:         "mobile",
 			CategoryLabel: "手机端应用",
 			BeginnerBadge: "Android 安装包",
