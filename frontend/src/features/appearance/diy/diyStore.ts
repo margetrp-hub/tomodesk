@@ -63,7 +63,8 @@ export interface SkinDIYConfig {
   mascotHoverBar: boolean;
   mascotBubble: boolean;
   mascotSize: string;
-  petType?: '3d' | 'pixel' | 'live2d' | 'off';
+  petType?: '3d' | 'codex' | 'pixel' | 'live2d' | 'off';
+  codexPetId?: string;
   pixelPetPluginId?: string;
   desktopOverlay?: boolean;
   mascotVideoDir?: string;

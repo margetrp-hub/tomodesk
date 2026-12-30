@@ -11,6 +11,7 @@ import {
 import { UiBadge, UiButton, UiEmptyState } from '@ai-design-system/react/core';
 import { apiGet, apiPost, authedUrl } from '@/lib/api';
 import { useApp } from '@/store/AppContext';
+import { useSkinsStudio } from './diyStore';
 import type { CodexPetItem, CodexPetsResponse } from '@/shared/types';
 
 const CODEX_ANIM_ROWS = [
@@ -78,6 +79,7 @@ function CodexSpritePreview({
 
 export function CodexPetsPanel() {
   const { pushToast, appendLog, setWorkshopPublishOpen } = useApp();
+  const { diy, patchDiyDraft, saveDiyScopes } = useSkinsStudio();
   const [data, setData] = useState<CodexPetsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [importing, setImporting] = useState(false);
@@ -301,16 +303,48 @@ export function CodexPetsPanel() {
                 {pet.description && <div className="cz-codex-pet-desc">{pet.description}</div>}
                 <div className="cz-codex-pet-foot">
                   <span className="cz-mono-sm">{pet.id}</span>
-                  <UiButton
-                    variant="ghost"
-                    size="sm"
-                    style={{ color: 'var(--ui-danger)' }}
-                    loading={busyId === pet.dirName}
-                    onClick={() => void handleDelete(pet)}
-                  >
-                    <Trash2 size={12} />
-                    <span>移除</span>
-                  </UiButton>
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                    <UiButton
+                      variant={diy.petType === 'codex' && diy.codexPetId === pet.id ? 'secondary' : 'outline'}
+                      size="sm"
+                      onClick={async () => {
+                        patchDiyDraft({
+                          petType: 'codex',
+                          codexPetId: pet.id,
+                          mascotEnabled: true,
+                          desktopOverlay: true,
+                          composerPetDisabled: true,
+                        });
+                        try {
+                          await saveDiyScopes({
+                            diyPatch: {
+                              petType: 'codex',
+                              codexPetId: pet.id,
+                              mascotEnabled: true,
+                              desktopOverlay: true,
+                              composerPetDisabled: true,
+                            },
+                            applyNow: true,
+                          });
+                          pushToast({ text: `已将「${pet.displayName}」设为全屏透明桌宠（支持 16 向跟随）`, tone: 'ok' });
+                        } catch (err) {
+                          pushToast({ text: err instanceof Error ? err.message : String(err), tone: 'err' });
+                        }
+                      }}
+                    >
+                      {diy.petType === 'codex' && diy.codexPetId === pet.id ? '桌面值班中' : '设为桌面宠'}
+                    </UiButton>
+                    <UiButton
+                      variant="ghost"
+                      size="sm"
+                      style={{ color: 'var(--ui-danger)' }}
+                      loading={busyId === pet.dirName}
+                      onClick={() => void handleDelete(pet)}
+                    >
+                      <Trash2 size={12} />
+                      <span>移除</span>
+                    </UiButton>
+                  </div>
                 </div>
               </div>
             </article>

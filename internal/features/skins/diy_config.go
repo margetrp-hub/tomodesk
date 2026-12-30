@@ -150,7 +150,8 @@ type SkinDIYConfig struct {
 	MascotHoverBar            bool                    `json:"mascotHoverBar"`
 	MascotBubble              bool                    `json:"mascotBubble"`
 	MascotSize                string                  `json:"mascotSize"`
-	PetType                   string                  `json:"petType,omitempty"`          // "3d" | "pixel" | "live2d" | "off" (单选互斥)
+	PetType                   string                  `json:"petType,omitempty"`          // "3d" | "codex" | "pixel" | "live2d" | "off" (单选互斥)
+	CodexPetID                string                  `json:"codexPetId,omitempty"`       // 启用 Codex 精灵表全屏桌宠时的宠物 ID
 	PixelPetPluginID          string                  `json:"pixelPetPluginId,omitempty"` // 启用像素桌宠时的目标插件 ID
 	DesktopOverlay            bool                    `json:"desktopOverlay"`             // 全电脑屏幕透明置顶独立桌宠窗口
 	MascotVideoDir            string                  `json:"mascotVideoDir,omitempty"`
@@ -737,6 +738,9 @@ func NormalizeSkinDIYConfig(in SkinDIYConfig) SkinDIYConfig {
 	case "3d":
 		mascotEnabled = true
 		in.ComposerPetDisabled = true
+	case "codex":
+		mascotEnabled = true
+		in.ComposerPetDisabled = true
 	case "pixel":
 		mascotEnabled = false
 		in.ComposerPetDisabled = false
@@ -802,6 +806,7 @@ func NormalizeSkinDIYConfig(in SkinDIYConfig) SkinDIYConfig {
 		MascotBubble:              mascotBubble,
 		MascotSize:                mascotSize,
 		PetType:                   petType,
+		CodexPetID:                sanitizeSkinBadgeText(in.CodexPetID, 64),
 		PixelPetPluginID:          SanitizeAGPluginID(in.PixelPetPluginID),
 		DesktopOverlay:            in.DesktopOverlay,
 		MascotVideoDir:            strings.TrimSpace(in.MascotVideoDir),
@@ -911,7 +916,7 @@ func rawJSONHasAnyMascotKey(raw []byte) bool {
 		return false
 	}
 	checkMap := func(obj map[string]json.RawMessage) bool {
-		for _, k := range []string{"mascotEnabled", "mascotMember", "mascotQuickSwitch", "mascotHoverBar", "mascotBubble", "mascotSize"} {
+		for _, k := range []string{"mascotEnabled", "mascotMember", "mascotQuickSwitch", "mascotHoverBar", "mascotBubble", "mascotSize", "petType", "codexPetId", "pixelPetPluginId", "desktopOverlay"} {
 			if _, ok := obj[k]; ok {
 				return true
 			}

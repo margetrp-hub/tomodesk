@@ -220,6 +220,7 @@ func HandleSkinsDIYApply(w http.ResponseWriter, r *http.Request) {
 			nextDIY.MascotBubble = candidateDIY.MascotBubble
 			nextDIY.MascotSize = candidateDIY.MascotSize
 			nextDIY.PetType = candidateDIY.PetType
+			nextDIY.CodexPetID = candidateDIY.CodexPetID
 			nextDIY.PixelPetPluginID = candidateDIY.PixelPetPluginID
 			nextDIY.DesktopOverlay = candidateDIY.DesktopOverlay
 			nextDIY = NormalizeSkinDIYConfig(nextDIY)

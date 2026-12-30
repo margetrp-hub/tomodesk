@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BarChart3, MessageCircle, Monitor, SlidersHorizontal, X } from 'lucide-react';
-import { authedUrl } from '@/lib/api';
+import { BarChart3, MessageCircle, Monitor, SlidersHorizontal, Sparkles, X } from 'lucide-react';
+import { apiGet, authedUrl } from '@/lib/api';
 import { useApp } from '@/store/AppContext';
+import type { CodexPetItem, CodexPetsResponse } from '@/shared/types';
 import {
   useCustomMascots,
   useMascotMedia,
@@ -28,10 +29,19 @@ interface OverlayRegionPayload {
 declare global {
   interface Window {
     ohlaoPetDragWindow?: () => void;
+    ohlaoPetSetDragging?: (active: boolean) => void;
     ohlaoPetSetRegions?: (payload: OverlayRegionPayload) => void;
     ohlaoPetCloseOverlay?: () => void;
     ohlaoPetFocusMain?: () => void;
+    ohlaoPetOnCursor?: (cb: ((dx: number, dy: number, dist: number) => void) | null) => void;
   }
+}
+
+type CodexActionState = 'idle' | 'gaze' | 'follow' | 'wave' | 'jump' | 'working' | 'cheer';
+
+function angleToSector16(dx: number, dy: number): number {
+  const deg = ((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360;
+  return Math.round(deg / 22.5) % 16;
 }
 
 const MASCOT_POS_STORAGE = 'ohlao_mascot_pos';
@@ -207,6 +217,15 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
   const [pos, setPos] = useState<MascotPos>(loadSavedPos);
   const [collapsed, setCollapsed] = useState<boolean>(loadCollapsed);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerTab, setPickerTab] = useState<'squad' | 'codex'>(() =>
+    diy.petType === 'codex' ? 'codex' : 'squad',
+  );
+  const [codexPets, setCodexPets] = useState<CodexPetItem[]>([]);
+  const [spriteFrame, setSpriteFrame] = useState(0);
+  const [cursorSector, setCursorSector] = useState(0);
+  const [facingLeft, setFacingLeft] = useState(false);
+  const [leanVec, setLeanVec] = useState<{ x: number; y: number; tilt: number }>({ x: 0, y: 0, tilt: 0 });
+  const [codexAction, setCodexAction] = useState<CodexActionState>('idle');
   const [dragging, setDragging] = useState(false);
   const [bouncing, setBouncing] = useState(false);
   const [burstTick, setBurstTick] = useState(0);
@@ -224,6 +243,41 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
   const alertedLowQuotaRef = useRef<string>('');
   const alertedUpdateRef = useRef<string>('');
   const dockRef = useRef<HTMLDivElement | null>(null);
+  const idleDecayTimerRef = useRef<number | null>(null);
+  const jumpTimerRef = useRef<number | null>(null);
+  const lastCursorTsRef = useRef<number>(0);
+
+  const loadCodexPets = useCallback(() => {
+    void apiGet<CodexPetsResponse>('/api/codex/pets')
+      .then((res) => {
+        if (Array.isArray(res?.installed)) {
+          setCodexPets(res.installed);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    loadCodexPets();
+  }, [loadCodexPets]);
+
+  useEffect(() => {
+    if (pickerOpen) {
+      loadCodexPets();
+    }
+  }, [pickerOpen, loadCodexPets]);
+
+  const activeCodexPet = useMemo<CodexPetItem | null>(() => {
+    if (diy.petType !== 'codex' || codexPets.length === 0) return null;
+    if (diy.codexPetId) {
+      const hit = codexPets.find((p) => p.id === diy.codexPetId || p.dirName === diy.codexPetId);
+      if (hit) return hit;
+    }
+    return codexPets[0] ?? null;
+  }, [codexPets, diy.codexPetId, diy.petType]);
+
+  const isCodexSpriteMode = Boolean(activeCodexPet);
+  const activePetName = activeCodexPet ? activeCodexPet.displayName : activePersona.name;
 
   const reportOverlayHitRects = useCallback(() => {
     if (!overlayMode || typeof window.ohlaoPetSetRegions !== 'function') return;
@@ -249,7 +303,11 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
     if (collapsed) {
       addEl('.ohlao-pet-collapsed-pill', 'roundrect');
     } else {
-      addEl('.ohlao-pet-avatar-orb', 'ellipse');
+      if (isCodexSpriteMode) {
+        addEl('.ohlao-pet-codex-box', 'roundrect', 22);
+      } else {
+        addEl('.ohlao-pet-avatar-orb', 'ellipse');
+      }
       addEl('.ohlao-pet-hover-pill', 'roundrect');
       if (diy.mascotBubble !== false) {
         addEl('.ohlao-pet-cloud-body', 'roundrect', 22);
@@ -269,7 +327,7 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
         shapes,
       });
     }
-  }, [overlayMode, collapsed, pickerOpen, diy.mascotBubble]);
+  }, [overlayMode, collapsed, pickerOpen, diy.mascotBubble, isCodexSpriteMode]);
 
   useEffect(() => {
     if (!overlayMode) return;
@@ -476,11 +534,137 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
         ? ' is-size-large'
         : '';
 
+  // 16-direction global cursor follow (Rust desktop stream in overlayMode + window pointermove in main window)
+  useEffect(() => {
+    if (!enabled || hiddenByDesktopOverlay || collapsed) return;
+    const handleVector = (dx: number, dy: number, dist: number) => {
+      if (dragging) return;
+      const now = Date.now();
+      const sector = angleToSector16(dx, dy);
+      setCursorSector(sector);
+      if (dx < -16) setFacingLeft(true);
+      else if (dx > 16) setFacingLeft(false);
+
+      const rad = (sector * 22.5 * Math.PI) / 180;
+      const strength = Math.min(1, dist / 260);
+      setLeanVec({
+        x: Math.cos(rad) * 3.5 * strength,
+        y: Math.sin(rad) * 2.5 * strength,
+        tilt: Math.cos(rad) * 3.2 * strength,
+      });
+
+      const dt = now - lastCursorTsRef.current;
+      lastCursorTsRef.current = now;
+      setCodexAction((cur) => {
+        if (cur === 'jump' || cur === 'cheer' || cur === 'working') return cur;
+        if (dist < 105) return 'wave';
+        if (activeCodexPet && activeCodexPet.rows >= 11) {
+          return dt < 85 && dist > 180 ? 'follow' : 'gaze';
+        }
+        return 'follow';
+      });
+
+      if (idleDecayTimerRef.current) window.clearTimeout(idleDecayTimerRef.current);
+      idleDecayTimerRef.current = window.setTimeout(() => {
+        setCodexAction((cur) => (cur === 'jump' || cur === 'cheer' || cur === 'working' ? cur : 'idle'));
+        setLeanVec({ x: 0, y: 0, tilt: 0 });
+      }, 2200);
+    };
+
+    if (overlayMode && typeof window.ohlaoPetOnCursor === 'function') {
+      window.ohlaoPetOnCursor(handleVector);
+      return () => {
+        window.ohlaoPetOnCursor?.(null);
+        if (idleDecayTimerRef.current) window.clearTimeout(idleDecayTimerRef.current);
+      };
+    }
+
+    const onPointerMove = (e: PointerEvent) => {
+      const stage = dockRef.current?.querySelector<HTMLElement>('.ohlao-pet-stage');
+      if (!stage) return;
+      const r = stage.getBoundingClientRect();
+      const dx = e.clientX - (r.left + r.width / 2);
+      const dy = e.clientY - (r.top + r.height / 2);
+      handleVector(dx, dy, Math.hypot(dx, dy));
+    };
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    return () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      if (idleDecayTimerRef.current) window.clearTimeout(idleDecayTimerRef.current);
+    };
+  }, [enabled, hiddenByDesktopOverlay, collapsed, overlayMode, dragging, activeCodexPet]);
+
+  // Sync mood -> Codex sprite action
+  useEffect(() => {
+    if (mood === 'cheer') {
+      setCodexAction('cheer');
+    } else if (mood === 'working') {
+      setCodexAction('working');
+    } else {
+      setCodexAction((cur) => (cur === 'cheer' || cur === 'working' ? 'idle' : cur));
+    }
+  }, [mood]);
+
+  // Animate Codex spritesheet frames
+  const codexSpriteMeta = useMemo(() => {
+    if (!activeCodexPet) return null;
+    const cols = Math.max(1, activeCodexPet.cols || 8);
+    const rows = Math.max(1, activeCodexPet.rows || 9);
+    if (codexAction === 'gaze' && rows >= 11) {
+      const row = cursorSector < 8 ? 9 : 10;
+      const col = cursorSector % 8;
+      return { cols, rows, row, colFixed: col, frames: 1, ms: 200, flip: false };
+    }
+    switch (codexAction) {
+      case 'follow':
+        return { cols, rows, row: Math.min(rows - 1, 1), colFixed: -1, frames: Math.min(cols, 8), ms: 120, flip: facingLeft };
+      case 'wave':
+        return { cols, rows, row: Math.min(rows - 1, 3), colFixed: -1, frames: Math.min(cols, 4), ms: 170, flip: facingLeft };
+      case 'jump':
+        return { cols, rows, row: Math.min(rows - 1, 4), colFixed: -1, frames: Math.min(cols, 5), ms: 130, flip: facingLeft };
+      case 'working':
+        return { cols, rows, row: Math.min(rows - 1, 6), colFixed: -1, frames: Math.min(cols, 6), ms: 180, flip: facingLeft };
+      case 'cheer':
+        return { cols, rows, row: Math.min(rows - 1, 8), colFixed: -1, frames: Math.min(cols, 6), ms: 140, flip: false };
+      default:
+        return { cols, rows, row: 0, colFixed: -1, frames: Math.min(cols, 6), ms: 190, flip: facingLeft };
+    }
+  }, [activeCodexPet, codexAction, cursorSector, facingLeft]);
+
+  useEffect(() => {
+    if (!codexSpriteMeta || codexSpriteMeta.colFixed >= 0) return;
+    setSpriteFrame(0);
+    const total = Math.max(1, codexSpriteMeta.frames);
+    const id = window.setInterval(() => {
+      setSpriteFrame((f) => (f + 1) % total);
+    }, codexSpriteMeta.ms);
+    return () => window.clearInterval(id);
+  }, [codexSpriteMeta?.row, codexSpriteMeta?.frames, codexSpriteMeta?.ms, codexSpriteMeta?.colFixed]);
+
+  // Clear drag lock on window blur so native drag never sticks
+  useEffect(() => {
+    if (!overlayMode) return;
+    const release = () => {
+      dragRef.current = null;
+      setDragging(false);
+      window.ohlaoPetSetDragging?.(false);
+    };
+    window.addEventListener('blur', release);
+    window.addEventListener('pointerup', release);
+    return () => {
+      window.removeEventListener('blur', release);
+      window.removeEventListener('pointerup', release);
+    };
+  }, [overlayMode]);
+
   const startDrag = (e: React.PointerEvent<HTMLElement>) => {
     if (e.button !== 0) return;
     const hitBtn = (e.target as HTMLElement).closest('button');
     if (hitBtn && hitBtn !== e.currentTarget) return;
-    if (!overlayMode) {
+    if (overlayMode) {
+      // Lock click-through OFF immediately at pointerdown before OS native drag kicks in
+      window.ohlaoPetSetDragging?.(true);
+    } else {
       try {
         e.currentTarget.setPointerCapture(e.pointerId);
       } catch {
@@ -501,7 +685,9 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
     if (!dragRef.current) return;
     dragRef.current = null;
     setDragging(false);
-    if (!overlayMode) {
+    if (overlayMode) {
+      window.ohlaoPetSetDragging?.(false);
+    } else {
       try {
         e.currentTarget.releasePointerCapture(e.pointerId);
       } catch {
@@ -512,13 +698,16 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
 
   const moveDrag = (e: React.PointerEvent<HTMLElement>) => {
     if (!dragRef.current) return;
+    if (e.buttons === 0) {
+      cancelDrag(e);
+      return;
+    }
     const dx = e.clientX - dragRef.current.startX;
     const dy = e.clientY - dragRef.current.startY;
-    if (Math.abs(dx) > 4 || Math.abs(dy) > 4) {
+    if (Math.abs(dx) > 3 || Math.abs(dy) > 3) {
       dragRef.current.moved = true;
       if (overlayMode && typeof window.ohlaoPetDragWindow === 'function') {
         dragRef.current = null;
-        setDragging(false);
         window.ohlaoPetDragWindow();
         return;
       }
@@ -531,11 +720,19 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
   };
 
   const endDrag = (e: React.PointerEvent<HTMLElement>, onClick: () => void) => {
-    if (!dragRef.current) return;
+    if (!dragRef.current) {
+      if (overlayMode) {
+        setDragging(false);
+        window.ohlaoPetSetDragging?.(false);
+      }
+      return;
+    }
     const moved = dragRef.current.moved;
     dragRef.current = null;
     setDragging(false);
-    if (!overlayMode) {
+    if (overlayMode) {
+      window.ohlaoPetSetDragging?.(false);
+    } else {
       try {
         e.currentTarget.releasePointerCapture(e.pointerId);
       } catch {
@@ -558,10 +755,15 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
   const handlePoke = () => {
     setBouncing(true);
     setBurstTick((t) => t + 1);
+    setCodexAction('jump');
+    if (jumpTimerRef.current) window.clearTimeout(jumpTimerRef.current);
+    jumpTimerRef.current = window.setTimeout(() => {
+      setCodexAction((cur) => (cur === 'jump' ? 'idle' : cur));
+    }, 850);
     window.setTimeout(() => setBouncing(false), 340);
     setLineIdx((n) => n + 1);
     setCustomBubble(null);
-    triggerMood('cheer', `${activePersona.name} · 开心雀跃 ✦`, activePersona.idle[(lineIdx + 1) % activePersona.idle.length], 3600);
+    triggerMood('cheer', `${activePetName} · 开心雀跃 ✦`, activePersona.idle[(lineIdx + 1) % activePersona.idle.length], 3600);
   };
 
   const handleSelectPersona = async (memberId: string) => {
@@ -573,6 +775,21 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
     try {
       await saveDiyScopes({
         diyPatch: { mascotMember: next.id, mascotEnabled: true, petType: '3d', composerPetDisabled: true },
+        applyNow: true,
+      });
+    } catch {
+      // keep optimistic switch
+    }
+  };
+
+  const handleSelectCodexPet = async (pet: CodexPetItem) => {
+    setPickerOpen(false);
+    setCodexAction('wave');
+    setCustomBubble({ status: `${pet.displayName} · 16 向跟随中`, line: `${pet.displayName} 已上岗，移动鼠标看看我的视线跟随~` });
+    patchDiyDraft({ petType: 'codex', codexPetId: pet.id, mascotEnabled: true, composerPetDisabled: true });
+    try {
+      await saveDiyScopes({
+        diyPatch: { petType: 'codex', codexPetId: pet.id, mascotEnabled: true, composerPetDisabled: true },
         applyNow: true,
       });
     } catch {
@@ -685,13 +902,17 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
             <span className="ohlao-pet-tail tail-sm" aria-hidden="true" />
           </div>
 
-          {/* Real 60fps 3D video + anime portrait orb + bottom ✦ AI 天团 dock pill */}
+          {/* Real 60fps 3D video + anime portrait orb OR frameless Codex 16-dir sprite pet */}
           <div
-            className="ohlao-pet-stage"
+            className={`ohlao-pet-stage${isCodexSpriteMode ? ' is-codex-sprite' : ''}`}
             onPointerDown={startDrag}
             onPointerMove={moveDrag}
             onPointerUp={(e) => endDrag(e, handlePoke)}
             onPointerCancel={cancelDrag}
+            onDoubleClick={(e) => {
+              if ((e.target as HTMLElement).closest('button')) return;
+              if (overlayMode) window.ohlaoPetFocusMain?.();
+            }}
           >
             {burstTick > 0 && (
               <div key={burstTick} className="ohlao-pet-burst" aria-hidden="true">
@@ -701,33 +922,70 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
                 <span className="ohlao-pet-burst-p p4">⋆</span>
               </div>
             )}
-            <div className={`ohlao-pet-avatar-orb${bouncing ? ' is-bouncing' : ''}`}>
-              {imgSrc && (
-                <img
-                  className="ohlao-pet-avatar-img"
-                  src={imgSrc}
-                  alt={activePersona.name}
-                  width={90}
-                  height={90}
-                  draggable={false}
+            {isCodexSpriteMode && activeCodexPet && codexSpriteMeta ? (
+              <div
+                className={`ohlao-pet-codex-box${bouncing ? ' is-bouncing' : ''}`}
+                style={{
+                  transform: `translate3d(${leanVec.x.toFixed(1)}px, ${leanVec.y.toFixed(1)}px, 0)`,
+                }}
+              >
+                <div
+                  className="ohlao-pet-codex-sprite"
+                  role="img"
+                  aria-label={activeCodexPet.displayName}
+                  style={{
+                    backgroundImage: `url("${authedUrl(activeCodexPet.spriteUrl)}")`,
+                    backgroundSize: `${codexSpriteMeta.cols * 100}% ${codexSpriteMeta.rows * 100}%`,
+                    backgroundPosition: `${
+                      codexSpriteMeta.cols > 1
+                        ? ((codexSpriteMeta.colFixed >= 0 ? codexSpriteMeta.colFixed : spriteFrame) /
+                            (codexSpriteMeta.cols - 1)) *
+                          100
+                        : 0
+                    }% ${codexSpriteMeta.rows > 1 ? (codexSpriteMeta.row / (codexSpriteMeta.rows - 1)) * 100 : 0}%`,
+                    transform: codexSpriteMeta.flip ? 'scaleX(-1)' : undefined,
+                  }}
                 />
-              )}
-              {videoSrc && (
-                <video
-                  key={videoSrc}
-                  className={`ohlao-pet-avatar-video${videoReady ? ' is-ready' : ''}`}
-                  src={videoSrc}
-                  width={90}
-                  height={90}
-                  autoPlay
-                  loop
-                  muted
-                  playsInline
-                  onCanPlay={() => setVideoReady(true)}
-                  onError={() => setVideoReady(false)}
-                />
-              )}
-            </div>
+                <span className="ohlao-pet-codex-shadow" aria-hidden="true" />
+              </div>
+            ) : (
+              <div
+                className={`ohlao-pet-avatar-orb${bouncing ? ' is-bouncing' : ''}`}
+                style={
+                  bouncing
+                    ? undefined
+                    : {
+                        transform: `translate3d(${(leanVec.x * 0.7).toFixed(1)}px, ${(leanVec.y * 0.7).toFixed(1)}px, 0) rotate(${leanVec.tilt.toFixed(1)}deg)`,
+                      }
+                }
+              >
+                {imgSrc && (
+                  <img
+                    className="ohlao-pet-avatar-img"
+                    src={imgSrc}
+                    alt={activePersona.name}
+                    width={90}
+                    height={90}
+                    draggable={false}
+                  />
+                )}
+                {videoSrc && (
+                  <video
+                    key={videoSrc}
+                    className={`ohlao-pet-avatar-video${videoReady ? ' is-ready' : ''}`}
+                    src={videoSrc}
+                    width={90}
+                    height={90}
+                    autoPlay
+                    loop
+                    muted
+                    playsInline
+                    onCanPlay={() => setVideoReady(true)}
+                    onError={() => setVideoReady(false)}
+                  />
+                )}
+              </div>
+            )}
 
             {diy.mascotHoverBar !== false && (
               <div className="ohlao-pet-hover-pill" onPointerDown={(e) => e.stopPropagation()}>
@@ -780,11 +1038,30 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
             )}
           </div>
 
-          {/* Inline 4-col AI 天团 Character Picker */}
+          {/* Inline Character Picker: AI 天团 (3D) + Codex 精灵 */}
           {pickerOpen && (
             <div className="ohlao-pet-picker" onPointerDown={(e) => e.stopPropagation()}>
               <div className="ohlao-pet-picker-head">
-                <p className="ohlao-pet-picker-title">AI 天团</p>
+                <div className="ohlao-pet-picker-tabs" role="tablist" aria-label="桌宠类型">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={pickerTab === 'squad'}
+                    className={`ohlao-pet-ptab${pickerTab === 'squad' ? ' active' : ''}`}
+                    onClick={() => setPickerTab('squad')}
+                  >
+                    AI 天团
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={pickerTab === 'codex'}
+                    className={`ohlao-pet-ptab${pickerTab === 'codex' ? ' active' : ''}`}
+                    onClick={() => setPickerTab('codex')}
+                  >
+                    Codex 精灵 ({codexPets.length})
+                  </button>
+                </div>
                 <button
                   type="button"
                   className="ohlao-pet-pill-icon"
@@ -795,40 +1072,87 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
                 </button>
               </div>
 
-              <div className="ohlao-pet-picker-grid">
-                {allPersonas.map((p) => {
-                  const pImg = portraitPack[p.id]?.avatar;
-                  const active = p.id === activePersona.id;
-                  return (
-                    <button
-                      key={p.id}
-                      type="button"
-                      className={`ohlao-pet-member-card${active ? ' is-active' : ''}`}
-                      onClick={() => void handleSelectPersona(p.id)}
-                    >
-                      {pImg ? (
-                        <img className="ohlao-pet-member-avatar" src={pImg} alt={p.name} draggable={false} />
-                      ) : (
+              {pickerTab === 'squad' ? (
+                <div className="ohlao-pet-picker-grid">
+                  {allPersonas.map((p) => {
+                    const pImg = portraitPack[p.id]?.avatar;
+                    const active = !isCodexSpriteMode && p.id === activePersona.id;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        className={`ohlao-pet-member-card${active ? ' is-active' : ''}`}
+                        onClick={() => void handleSelectPersona(p.id)}
+                      >
+                        {pImg ? (
+                          <img className="ohlao-pet-member-avatar" src={pImg} alt={p.name} draggable={false} />
+                        ) : (
+                          <span
+                            className="ohlao-pet-member-avatar"
+                            style={{
+                              background: p.accent,
+                              color: 'var(--ui-on-accent)',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              fontWeight: 600,
+                              fontSize: 13,
+                            }}
+                          >
+                            {p.name.slice(0, 1)}
+                          </span>
+                        )}
+                        <span className="ohlao-pet-member-name">{p.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : codexPets.length === 0 ? (
+                <div className="ohlao-pet-codex-empty">
+                  <span>未安装 Codex 精灵</span>
+                  <button
+                    type="button"
+                    className="ohlao-pet-pill-btn"
+                    onClick={() => {
+                      setPickerOpen(false);
+                      if (overlayMode) {
+                        window.ohlaoPetFocusMain?.();
+                      } else {
+                        openDiyItem('pet');
+                      }
+                    }}
+                  >
+                    <Sparkles size={12} />
+                    <span>去导入 / 孵化</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="ohlao-pet-picker-grid">
+                  {codexPets.map((cp) => {
+                    const active = isCodexSpriteMode && activeCodexPet?.id === cp.id;
+                    const cols = Math.max(1, cp.cols || 8);
+                    const rows = Math.max(1, cp.rows || 9);
+                    return (
+                      <button
+                        key={cp.id}
+                        type="button"
+                        className={`ohlao-pet-member-card${active ? ' is-active' : ''}`}
+                        onClick={() => void handleSelectCodexPet(cp)}
+                      >
                         <span
-                          className="ohlao-pet-member-avatar"
+                          className="ohlao-pet-member-avatar ohlao-pet-codex-thumb"
                           style={{
-                            background: p.accent,
-                            color: 'var(--ui-on-accent)',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            fontWeight: 600,
-                            fontSize: 13,
+                            backgroundImage: `url("${authedUrl(cp.spriteUrl)}")`,
+                            backgroundSize: `${cols * 100}% ${rows * 100}%`,
+                            backgroundPosition: '0% 0%',
                           }}
-                        >
-                          {p.name.slice(0, 1)}
-                        </span>
-                      )}
-                      <span className="ohlao-pet-member-name">{p.name}</span>
-                    </button>
-                  );
-                })}
-              </div>
+                        />
+                        <span className="ohlao-pet-member-name">{cp.displayName}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
 
               <div className="ohlao-pet-picker-foot">
                 <button
