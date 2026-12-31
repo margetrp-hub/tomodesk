@@ -355,12 +355,7 @@ export function MainRailSidebar() {
                 onClick={() => openMemorySection('guard')}
               >
                 <ShieldCheck size={14.5} strokeWidth={1.8} className="rail-nav-ico" />
-                {!sidebarCollapsed && (
-                  <>
-                    <span className="rail-nav-label">护栏</span>
-                    <span className="rail-nav-action">打开</span>
-                  </>
-                )}
+                {!sidebarCollapsed && <span className="rail-nav-label">护栏</span>}
               </button>
               <button
                 type="button"
@@ -370,12 +365,7 @@ export function MainRailSidebar() {
                 onClick={() => openDiyItem('themes')}
               >
                 <Sparkles size={14.5} strokeWidth={1.8} className="rail-nav-ico" />
-                {!sidebarCollapsed && (
-                  <>
-                    <span className="rail-nav-label">外观与桌宠</span>
-                    <span className="rail-nav-action">打开</span>
-                  </>
-                )}
+                {!sidebarCollapsed && <span className="rail-nav-label">外观与桌宠</span>}
               </button>
               {localProxyEnabled && (
                 <button
@@ -385,12 +375,7 @@ export function MainRailSidebar() {
                   onClick={() => setLocalProxyDrawerOpen(true)}
                 >
                   <Network size={14.5} strokeWidth={1.8} className="rail-nav-ico" />
-                  {!sidebarCollapsed && (
-                    <>
-                      <span className="rail-nav-label">本地网关</span>
-                      <span className="rail-nav-action">打开</span>
-                    </>
-                  )}
+                  {!sidebarCollapsed && <span className="rail-nav-label">本地网关</span>}
                 </button>
               )}
               <button
@@ -400,12 +385,7 @@ export function MainRailSidebar() {
                 onClick={() => openSettingsModal('env')}
               >
                 <HeartPulse size={14.5} strokeWidth={1.8} className="rail-nav-ico" />
-                {!sidebarCollapsed && (
-                  <>
-                    <span className="rail-nav-label">环境体检</span>
-                    <span className="rail-nav-action">打开</span>
-                  </>
-                )}
+                {!sidebarCollapsed && <span className="rail-nav-label">环境体检</span>}
               </button>
             </div>
           )}

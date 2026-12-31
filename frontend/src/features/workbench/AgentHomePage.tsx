@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { UiButton } from '@ai-design-system/react/core';
+import { UiStepper, type StepperItem } from '@ai-design-system/react/domain';
 import { PlatformLogo } from '@/shared/ui/PlatformLogo';
 import { apiGet, apiPost } from '@/lib/api';
 import { sortPlatformsByTier } from '@/lib/platformOrder';
@@ -58,7 +59,8 @@ export function AgentHomePage() {
   } = useApp();
 
   const [dismissed, setDismissed] = useState<boolean>(readQuickstartDismissed);
-  const [allToolsOpen, setAllToolsOpen] = useState<boolean>(() => readQuickstartDismissed());
+  const [allToolsOpen, setAllToolsOpen] = useState<boolean>(true);
+  const [pickedStep, setPickedStep] = useState<string>('');
   const [installMoreOpen, setInstallMoreOpen] = useState<boolean>(false);
   const [copiedField, setCopiedField] = useState<string>('');
   const [proxyBrief, setProxyBrief] = useState<LocalProxyBrief | null>(null);
@@ -112,6 +114,35 @@ export function AgentHomePage() {
   const step3Done = totalAccounts >= 2;
   const step4Done = extNewCount === 0 && totalAccounts > 0;
   const completedCount = [step1Done, step2Done, step3Done, step4Done].filter(Boolean).length;
+  const defaultStepId = !step1Done ? 'provider' : !step2Done ? 'connect' : !step3Done ? 'multi' : 'migrate';
+  const activeStepId = pickedStep || defaultStepId;
+
+  const onboardingSteps: StepperItem[] = [
+    {
+      id: 'provider',
+      title: '添加供应商',
+      metric: totalAccounts > 0 ? `${totalAccounts} 个` : '0 个',
+      status: step1Done ? 'done' : activeStepId === 'provider' ? 'current' : 'pending',
+    },
+    {
+      id: 'connect',
+      title: '接入工具',
+      metric: installedTools.length > 0 ? `${connectedToolsCount}/${installedTools.length}` : '0/0',
+      status: step2Done ? 'done' : activeStepId === 'connect' ? 'current' : 'pending',
+    },
+    {
+      id: 'multi',
+      title: '多账号切换',
+      metric: step3Done ? '已启用' : '待加号',
+      status: step3Done ? 'done' : activeStepId === 'multi' ? 'current' : 'pending',
+    },
+    {
+      id: 'migrate',
+      title: '迁移资料',
+      metric: extNewCount > 0 ? `+${extNewCount}` : step4Done ? '已同步' : '可选',
+      status: step4Done ? 'done' : activeStepId === 'migrate' ? 'current' : 'pending',
+    },
+  ];
 
   const setDismissQuickstart = (next: boolean) => {
     setDismissed(next);
@@ -214,40 +245,31 @@ export function AgentHomePage() {
               </button>
             </div>
 
-            <ol className="ah-steps">
-              {/* Step 1: Single Primary CTA on entire canvas */}
-              <li className="ah-step">
-                <span className={`ah-step-num${step1Done ? ' is-done' : ''}`}>
-                  {step1Done ? <Check size={12} strokeWidth={2.4} /> : '1'}
-                </span>
-                <div className="ah-step-body">
-                  <div className="ah-step-title">登录已付费订阅或添加供应商</div>
-                  <div className="ah-step-sub">配置后，账号和模型在所有工具里都能直接切换使用</div>
-                  <div className="ah-step-actions">
-                    <UiButton variant="primary" size="sm" onClick={() => setActiveTab('providers')}>
-                      添加供应商
-                    </UiButton>
-                    {totalAccounts > 0 && (
-                      <span className="ah-step-meta">已配置 {totalAccounts} 个账号</span>
-                    )}
-                  </div>
+            <UiStepper
+              className="ah-stepper"
+              variant="dots"
+              clickable
+              label="快速上手步骤"
+              steps={onboardingSteps}
+              current={activeStepId}
+              onCurrentChange={setPickedStep}
+            />
+
+            <div className="ah-step-stage">
+              {activeStepId === 'provider' && (
+                <div className="ah-step-actions">
+                  <UiButton variant="primary" size="sm" onClick={() => setActiveTab('providers')}>
+                    添加供应商
+                  </UiButton>
+                  {totalAccounts > 0 && (
+                    <span className="ah-step-meta">已配置 {totalAccounts} 个账号</span>
+                  )}
                 </div>
-              </li>
+              )}
 
-              {/* Step 2: 1-Click Tool Pills + Inline Gateway/Endpoint Row */}
-              <li className="ah-step">
-                <span className={`ah-step-num${step2Done ? ' is-done' : ''}`}>
-                  {step2Done ? <Check size={12} strokeWidth={2.4} /> : '2'}
-                </span>
-                <div className="ah-step-body">
-                  <div className="ah-step-title">接入一个 AI 工具</div>
-                  <div className="ah-step-sub">
-                    {installedTools.length > 0
-                      ? `在这台电脑找到了 ${installedTools.length} 个工具，点一下即可配置：`
-                      : '尚未检测到已安装工具，点击下方「管理」即可安装：'}
-                  </div>
-
-                  {quickTools.length > 0 && (
+              {activeStepId === 'connect' && (
+                <div className="ah-step-stage-col">
+                  {quickTools.length > 0 ? (
                     <div className="ah-tool-pills">
                       {quickTools.map((p) => {
                         const isConn = Boolean(p.configured || p.mode === 'official');
@@ -270,144 +292,128 @@ export function AgentHomePage() {
                           className="ah-text-link muted"
                           onClick={() => setAllToolsOpen(true)}
                         >
-                          下方还有 {hiddenInstalledCount} 个
+                          +{hiddenInstalledCount} 个
                         </button>
                       )}
+                    </div>
+                  ) : (
+                    <div className="ah-step-actions">
+                      <UiButton variant="primary" size="sm" onClick={() => setInstallAppsOpen(true)}>
+                        安装工具
+                      </UiButton>
                     </div>
                   )}
 
                   {localProxyEnabled ? (
-                    <div className="ah-endpoint-block">
-                      <div className="ah-endpoint-hint">或将任意应用与 SDK 接入本地网关：</div>
-                      <div className="ah-endpoint-strip">
-                        <span className="ah-ep-pair">
-                          <span className="ah-ep-lbl">API 地址</span>
-                          <code className="ah-ep-val">{gatewayEndpoint}</code>
+                    <div className="ah-endpoint-strip">
+                      <span className="ah-ep-pair">
+                        <span className="ah-ep-lbl">本地网关</span>
+                        <code className="ah-ep-val">{gatewayEndpoint}</code>
+                        <button
+                          type="button"
+                          className="ah-copy-ico"
+                          title="复制地址"
+                          aria-label="复制 API 地址"
+                          onClick={() => void copyText('ep', gatewayEndpoint, 'API 地址')}
+                        >
+                          {copiedField === 'ep' ? <Check size={12} /> : <Copy size={12} />}
+                        </button>
+                      </span>
+                      <span className="ah-ep-divider" aria-hidden="true" />
+                      <span className="ah-ep-pair">
+                        <span className="ah-ep-lbl">密钥</span>
+                        <code className="ah-ep-val">{maskedGatewayKey}</code>
+                        {gatewayKey && (
                           <button
                             type="button"
                             className="ah-copy-ico"
-                            title="复制地址"
-                            aria-label="复制 API 地址"
-                            onClick={() => void copyText('ep', gatewayEndpoint, 'API 地址')}
+                            title="复制密钥"
+                            aria-label="复制 API 密钥"
+                            onClick={() => void copyText('key', gatewayKey, 'API 密钥')}
                           >
-                            {copiedField === 'ep' ? <Check size={12} /> : <Copy size={12} />}
+                            {copiedField === 'key' ? <Check size={12} /> : <Copy size={12} />}
                           </button>
-                        </span>
-                        <span className="ah-ep-divider" aria-hidden="true" />
-                        <span className="ah-ep-pair">
-                          <span className="ah-ep-lbl">API 密钥</span>
-                          <code className="ah-ep-val">{maskedGatewayKey}</code>
-                          {gatewayKey && (
-                            <button
-                              type="button"
-                              className="ah-copy-ico"
-                              title="复制密钥"
-                              aria-label="复制 API 密钥"
-                              onClick={() => void copyText('key', gatewayKey, 'API 密钥')}
-                            >
-                              {copiedField === 'key' ? <Check size={12} /> : <Copy size={12} />}
-                            </button>
-                          )}
-                        </span>
-                      </div>
-                      <div>
-                        <button
-                          type="button"
-                          className="ah-text-link"
-                          onClick={() => setLocalProxyDrawerOpen(true)}
-                        >
-                          打开网关
-                        </button>
-                      </div>
+                        )}
+                      </span>
+                      <button
+                        type="button"
+                        className="ah-text-link"
+                        onClick={() => setLocalProxyDrawerOpen(true)}
+                      >
+                        网关设置
+                      </button>
                     </div>
                   ) : relayEndpoint ? (
-                    <div className="ah-endpoint-block">
-                      <div className="ah-endpoint-strip">
-                        <span className="ah-ep-pair">
-                          <span className="ah-ep-lbl">当前线路</span>
-                          <code className="ah-ep-val">{relayEndpoint}</code>
-                          <button
-                            type="button"
-                            className="ah-copy-ico"
-                            title="复制线路地址"
-                            aria-label="复制线路地址"
-                            onClick={() => void copyText('relay', relayEndpoint, '线路地址')}
-                          >
-                            {copiedField === 'relay' ? <Check size={12} /> : <Copy size={12} />}
-                          </button>
-                        </span>
-                      </div>
-                      <div>
+                    <div className="ah-endpoint-strip">
+                      <span className="ah-ep-pair">
+                        <span className="ah-ep-lbl">当前线路</span>
+                        <code className="ah-ep-val">{relayEndpoint}</code>
                         <button
                           type="button"
-                          className="ah-text-link"
-                          onClick={() => openCloudAccountModal('cloud')}
+                          className="ah-copy-ico"
+                          title="复制线路地址"
+                          aria-label="复制线路地址"
+                          onClick={() => void copyText('relay', relayEndpoint, '线路地址')}
                         >
-                          管理云端账号
+                          {copiedField === 'relay' ? <Check size={12} /> : <Copy size={12} />}
                         </button>
-                      </div>
+                      </span>
+                      <button
+                        type="button"
+                        className="ah-text-link"
+                        onClick={() => openCloudAccountModal('cloud')}
+                      >
+                        云端账号
+                      </button>
                     </div>
                   ) : null}
                 </div>
-              </li>
+              )}
 
-              {/* Step 3 */}
-              <li className="ah-step">
-                <span className={`ah-step-num${step3Done ? ' is-done' : ''}`}>
-                  {step3Done ? <Check size={12} strokeWidth={2.4} /> : '3'}
-                </span>
-                <div className="ah-step-body">
-                  <div className="ah-step-title">再加一个账号</div>
-                  <div className="ah-step-sub">一个额度用完，随时一键切换下一个</div>
-                  <div className="ah-step-actions">
-                    <button
-                      type="button"
-                      className="ah-text-link"
-                      onClick={() => openOfficialModal('antigravity')}
-                    >
-                      打开
-                    </button>
-                  </div>
+              {activeStepId === 'multi' && (
+                <div className="ah-step-actions">
+                  <UiButton variant="outline" size="sm" onClick={() => openOfficialModal('antigravity')}>
+                    添加官方账号
+                  </UiButton>
+                  <button
+                    type="button"
+                    className="ah-text-link"
+                    onClick={() => setActiveTab('providers')}
+                  >
+                    全部供应商
+                  </button>
                 </div>
-              </li>
+              )}
 
-              {/* Step 4 */}
-              <li className="ah-step">
-                <span className={`ah-step-num${step4Done ? ' is-done' : ''}`}>
-                  {step4Done ? <Check size={12} strokeWidth={2.4} /> : '4'}
-                </span>
-                <div className="ah-step-body">
-                  <div className="ah-step-title">把已有的资料带进来</div>
-                  <div className="ah-step-sub">各个工具里的旧账号、记忆、规则、MCP 和 Skills</div>
-                  <div className="ah-step-actions">
-                    {extNewCount > 0 && (
-                      <button
-                        type="button"
-                        className="ah-text-link accent"
-                        disabled={importingExt}
-                        onClick={() => void handleImportExternal()}
-                      >
-                        {importingExt ? '导入中…' : `一键导入 ${extNewCount} 个旧工具账号`}
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      className="ah-text-link"
-                      onClick={() => openMemorySection('vault')}
+              {activeStepId === 'migrate' && (
+                <div className="ah-step-actions">
+                  {extNewCount > 0 && (
+                    <UiButton
+                      variant="primary"
+                      size="sm"
+                      loading={importingExt}
+                      onClick={() => void handleImportExternal()}
                     >
-                      打开记忆库
-                    </button>
-                    <button
-                      type="button"
-                      className="ah-text-link"
-                      onClick={() => openPluginSection('mcp')}
-                    >
-                      管理 MCP
-                    </button>
-                  </div>
+                      一键导入 {extNewCount} 个旧账号
+                    </UiButton>
+                  )}
+                  <button
+                    type="button"
+                    className="ah-text-link"
+                    onClick={() => openMemorySection('vault')}
+                  >
+                    记忆库
+                  </button>
+                  <button
+                    type="button"
+                    className="ah-text-link"
+                    onClick={() => openPluginSection('mcp')}
+                  >
+                    管理 MCP
+                  </button>
                 </div>
-              </li>
-            </ol>
+              )}
+            </div>
           </section>
         )}
 

@@ -21,6 +21,14 @@ import {
   Zap,
 } from 'lucide-react';
 import { UiButton, UiEmptyState } from '@ai-design-system/react/core';
+import {
+  UiDropdownMenu,
+  UiPopover,
+  UiSelect,
+  UiTabs,
+  type UiMenuItem,
+  type UiOption,
+} from '@ai-design-system/react/primitives';
 import { PlatformLogo } from '@/shared/ui/PlatformLogo';
 import {
   formatPlatformName,
@@ -186,8 +194,6 @@ export function WorkbenchPage() {
   const [keyOrder, setKeyOrder] = useState<string[]>(() => loadSavedOrder(KEY_ORDER_STORAGE));
   const [dragKeyId, setDragKeyId] = useState<string>('');
   const [dragOverKeyId, setDragOverKeyId] = useState<string>('');
-  const [addMenuOpen, setAddMenuOpen] = useState(false);
-  const [dirMenuOpen, setDirMenuOpen] = useState(false);
   const [busyId, setBusyId] = useState<string>('');
   const [testing, setTesting] = useState(false);
   const [syncingAll, setSyncingAll] = useState(false);
@@ -201,35 +207,8 @@ export function WorkbenchPage() {
   const [editingOfficialLabel, setEditingOfficialLabel] = useState<string>('');
   const [externalTools, setExternalTools] = useState<ExternalToolsScanResponse | null>(null);
   const [importingExternal, setImportingExternal] = useState<'none' | 'all' | 'plat'>('none');
-  const addMenuRef = useRef<HTMLDivElement | null>(null);
-  const dirMenuRef = useRef<HTMLDivElement | null>(null);
   const autoFetchedKeysRef = useRef<Set<string>>(new Set());
   const pendingOfficialDeletesRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
-
-  useEffect(() => {
-    if (!addMenuOpen && !dirMenuOpen) return;
-    const onDown = (e: MouseEvent) => {
-      const target = e.target as Node;
-      if (addMenuOpen && addMenuRef.current && !addMenuRef.current.contains(target)) {
-        setAddMenuOpen(false);
-      }
-      if (dirMenuOpen && dirMenuRef.current && !dirMenuRef.current.contains(target)) {
-        setDirMenuOpen(false);
-      }
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setAddMenuOpen(false);
-        setDirMenuOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [addMenuOpen, dirMenuOpen]);
 
   useEffect(() => {
     if (costAuditModal.open) return;
@@ -1062,24 +1041,17 @@ export function WorkbenchPage() {
             <span>Agent</span>
           </button>
           {installedPlats.length > 1 && (
-            <div className="wb-switcher-pills" role="tablist" aria-label="切换已安装工具">
-              {installedPlats.map((p) => {
-                const isCur = activePlat?.id === p.id;
-                return (
-                  <button
-                    key={p.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={isCur}
-                    className={`wb-switcher-pill${isCur ? ' active' : ''}`}
-                    onClick={() => openClientZone(p.id)}
-                  >
-                    <PlatformLogo id={p.id} size={14} />
-                    <span>{p.name}</span>
-                  </button>
-                );
-              })}
-            </div>
+            <UiTabs
+              className="wb-switcher-tabs"
+              variant="segment"
+              size="sm"
+              hidePanels
+              edgeFade
+              label="切换已安装工具"
+              value={activePlat?.id ?? ''}
+              onValueChange={(id) => openClientZone(id)}
+              items={installedPlats.map((p) => ({ value: p.id, label: p.name }))}
+            />
           )}
         </div>
         {!activePlat ? (
@@ -1142,21 +1114,25 @@ export function WorkbenchPage() {
                     </UiButton>
                   )
                 )}
-                <div className="wb-add-menu-wrap" ref={dirMenuRef}>
-                  <UiButton
-                    variant="outline"
-                    size="sm"
-                    aria-expanded={dirMenuOpen}
-                    aria-haspopup="menu"
-                    title={activePlat.configPath || '管理配置目录'}
-                    onClick={() => setDirMenuOpen((v) => !v)}
-                  >
-                    <FolderOpen size={13} />
-                    <span>目录</span>
-                    <ChevronDown size={12} />
-                  </UiButton>
-                  {dirMenuOpen && (
-                    <div className="wb-add-menu wb-dir-menu" role="menu">
+                <UiPopover
+                  label="管理配置目录"
+                  side="bottom"
+                  align="end"
+                  className="wb-dir-popover"
+                  trigger={
+                    <UiButton
+                      variant="outline"
+                      size="sm"
+                      title={activePlat.configPath || '管理配置目录'}
+                    >
+                      <FolderOpen size={13} />
+                      <span>目录</span>
+                      <ChevronDown size={12} />
+                    </UiButton>
+                  }
+                >
+                  {({ close }) => (
+                    <div className="wb-popover-menu" role="menu">
                       <button
                         type="button"
                         role="menuitem"
@@ -1164,7 +1140,7 @@ export function WorkbenchPage() {
                         title={activePlat.configPath ? `点击复制：${activePlat.configPath}` : '尚未检测到配置文件'}
                         disabled={!activePlat.configPath}
                         onClick={() => {
-                          setDirMenuOpen(false);
+                          close();
                           void handleCopyPath(activePlat.configPath ?? '');
                         }}
                       >
@@ -1180,7 +1156,7 @@ export function WorkbenchPage() {
                         className="wb-add-menu-item"
                         disabled={!activePlat.configPath}
                         onClick={() => {
-                          setDirMenuOpen(false);
+                          close();
                           void handleOpenConfigDir(activePlat);
                         }}
                       >
@@ -1193,7 +1169,7 @@ export function WorkbenchPage() {
                         className="wb-add-menu-item"
                         disabled={busyId.startsWith(`cfgdir:${activePlat.id}`)}
                         onClick={() => {
-                          setDirMenuOpen(false);
+                          close();
                           if (isAG) {
                             void apiPost('/api/pick-dir', {}).then(() => refreshState());
                           } else {
@@ -1210,7 +1186,7 @@ export function WorkbenchPage() {
                         className="wb-add-menu-item"
                         disabled={busyId.startsWith(`cfgdir:${activePlat.id}`)}
                         onClick={() => {
-                          setDirMenuOpen(false);
+                          close();
                           if (isAG) {
                             void apiPost('/api/redetect', {}).then(() => {
                               void refreshState();
@@ -1232,7 +1208,7 @@ export function WorkbenchPage() {
                             role="menuitem"
                             className="wb-add-menu-item"
                             onClick={async () => {
-                              setDirMenuOpen(false);
+                              close();
                               await apiPost('/api/agy-fast', {});
                               await refreshState();
                               pushToast({ text: '已安装/更新 agy-fast 插件', tone: 'ok' });
@@ -1250,7 +1226,7 @@ export function WorkbenchPage() {
                             role="menuitem"
                             className="wb-add-menu-item"
                             onClick={async () => {
-                              setDirMenuOpen(false);
+                              close();
                               await apiPost('/api/repair', {});
                               await refreshState();
                               pushToast({ text: '已执行 Antigravity 代理通道修复', tone: 'ok' });
@@ -1263,7 +1239,7 @@ export function WorkbenchPage() {
                       )}
                     </div>
                   )}
-                </div>
+                </UiPopover>
                 <UiButton
                   variant="outline"
                   size="sm"
@@ -1304,19 +1280,16 @@ export function WorkbenchPage() {
 
             {/* Dynamic Client-Centric Zone Tabs (only tabs supported by this tool) */}
             {zoneTabItems.length > 1 && (
-              <div className="uq-tabs" role="tablist" aria-label={`${activePlat.name} 专区功能`} style={{ marginBottom: 10 }}>
-                {zoneTabItems.map((tab) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={zoneTab === tab.id}
-                    className={`uq-tab${zoneTab === tab.id ? ' active' : ''}`}
-                    onClick={() => setZoneTab(tab.id)}
-                  >
-                    <span>{tab.label}</span>
-                  </button>
-                ))}
+              <div style={{ marginBottom: 10 }}>
+                <UiTabs
+                  variant="segment"
+                  size="sm"
+                  hidePanels
+                  label={`${activePlat.name} 专区功能`}
+                  value={zoneTab}
+                  onValueChange={(v) => setZoneTab(v as typeof zoneTab)}
+                  items={zoneTabItems.map((tab) => ({ value: tab.id, label: tab.label }))}
+                />
               </div>
             )}
 
@@ -1349,54 +1322,67 @@ export function WorkbenchPage() {
                     </div>
 
                     {/* Unified Type / Group Category Dropdown */}
-                    <select
-                      className="wb-cat-select"
-                      aria-label="筛选账号类型"
-                      value={credTypeFilter}
-                      onChange={(e) => setCredTypeFilter(e.target.value as 'all' | 'official' | 'keys' | 'all_groups')}
-                    >
-                      <option value="all">
-                        全部账号 ({Math.max(1, officialAccountsForPlat.length) + visibleKeys.length})
-                      </option>
-                      <option value="official">
-                        官方账号 ({Math.max(1, officialAccountsForPlat.length)})
-                      </option>
-                      <option value="keys">API Key ({visibleKeys.length})</option>
-                      {otherGroupCount > 0 && (
-                        <option value="all_groups">含跨协议 Key (+{otherGroupCount})</option>
-                      )}
-                    </select>
+                    <div className="wb-cat-select-wrap">
+                      <UiSelect
+                        label="筛选账号类型"
+                        hideLabel
+                        portal
+                        className="wb-cat-select"
+                        value={credTypeFilter}
+                        onValueChange={(v) => setCredTypeFilter(v as 'all' | 'official' | 'keys' | 'all_groups')}
+                        options={[
+                          {
+                            value: 'all',
+                            label: `全部账号 (${Math.max(1, officialAccountsForPlat.length) + visibleKeys.length})`,
+                          },
+                          {
+                            value: 'official',
+                            label: `官方账号 (${Math.max(1, officialAccountsForPlat.length)})`,
+                          },
+                          { value: 'keys', label: `API Key (${visibleKeys.length})` },
+                          ...(otherGroupCount > 0
+                            ? [{ value: 'all_groups', label: `含跨协议 Key (+${otherGroupCount})` }]
+                            : []),
+                        ] satisfies UiOption[]}
+                      />
+                    </div>
 
                     {/* Sort Dropdown for Credentials */}
                     {credTypeFilter !== 'official' && visibleKeys.length > 1 && (
-                      <select
-                        className="wb-cat-select"
-                        aria-label="账号排序方式"
-                        value={credSort}
-                        onChange={(e) => setCredSort(e.target.value as CredSortMode)}
-                      >
-                        <option value="active">当前优先</option>
-                        <option value="balance">余额最高</option>
-                        <option value="name">名称 A–Z</option>
-                        <option value="custom">手动拖拽</option>
-                      </select>
+                      <div className="wb-cat-select-wrap">
+                        <UiSelect
+                          label="账号排序方式"
+                          hideLabel
+                          portal
+                          className="wb-cat-select"
+                          value={credSort}
+                          onValueChange={(v) => setCredSort(v as CredSortMode)}
+                          options={[
+                            { value: 'active', label: '当前优先' },
+                            { value: 'balance', label: '余额最高' },
+                            { value: 'name', label: '名称 A–Z' },
+                            { value: 'custom', label: '手动拖拽' },
+                          ]}
+                        />
+                      </div>
                     )}
 
                     {/* Protocol Dropdown when multiple protocols exist */}
                     {credTypeFilter !== 'official' && protocolCounts.length > 1 && (
-                      <select
-                        className="wb-cat-select"
-                        aria-label="按协议筛选"
-                        value={protoFilter}
-                        onChange={(e) => setProtoFilter(e.target.value)}
-                      >
-                        <option value="all">全部协议</option>
-                        {protocolCounts.map(([lbl, cnt]) => (
-                          <option key={lbl} value={lbl}>
-                            {lbl} ({cnt})
-                          </option>
-                        ))}
-                      </select>
+                      <div className="wb-cat-select-wrap">
+                        <UiSelect
+                          label="按协议筛选"
+                          hideLabel
+                          portal
+                          className="wb-cat-select"
+                          value={protoFilter}
+                          onValueChange={(v) => setProtoFilter(v)}
+                          options={[
+                            { value: 'all', label: '全部协议' },
+                            ...protocolCounts.map(([lbl, cnt]) => ({ value: lbl, label: `${lbl} (${cnt})` })),
+                          ]}
+                        />
+                      </div>
                     )}
 
                     <div className="qt-filter-tabs" role="group" aria-label="视图切换">
@@ -1431,91 +1417,55 @@ export function WorkbenchPage() {
                     </UiButton>
 
                     {/* Consolidated "+ 添加" Dropdown Menu */}
-                    <div className="wb-add-menu-wrap" ref={addMenuRef}>
-                      <UiButton
-                        variant="primary"
-                        size="sm"
-                        aria-expanded={addMenuOpen}
-                        aria-haspopup="menu"
-                        onClick={() => setAddMenuOpen((v) => !v)}
-                      >
-                        <Plus size={13} />
-                        <span>添加</span>
-                        <ChevronDown size={12} />
-                      </UiButton>
-                      {addMenuOpen && (
-                        <div className="wb-add-menu" role="menu">
-                          <button
-                            type="button"
-                            role="menuitem"
-                            className="wb-add-menu-item"
-                            onClick={() => {
-                              setAddMenuOpen(false);
-                              openCcsKeyModal({ mode: 'add', platformId: activePlat.id });
-                            }}
-                          >
-                            <KeyRound size={13} />
-                            <span>添加 API Key</span>
-                          </button>
-                          {OFFICIAL_MULTI_PLATFORMS.has(activePlat.id) && (
-                            <button
-                              type="button"
-                              role="menuitem"
-                              className="wb-add-menu-item"
-                              onClick={() => {
-                                setAddMenuOpen(false);
-                                openOfficialModal(activePlat.id);
-                              }}
-                            >
-                              <UserCheck size={13} />
-                              <span>添加 {activePlat.name} 官方账号</span>
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            role="menuitem"
-                            className="wb-add-menu-item"
-                            onClick={() => {
-                              setAddMenuOpen(false);
-                              openCloudAccountModal('cloud');
-                            }}
-                          >
-                            <Cloud size={13} />
-                            <span>云端创建 Key</span>
-                          </button>
-                          <button
-                            type="button"
-                            role="menuitem"
-                            className="wb-add-menu-item"
-                            disabled={importingExternal !== 'none'}
-                            onClick={() => {
-                              setAddMenuOpen(false);
-                              void handleImportExternalTools();
-                            }}
-                          >
-                            <Download size={13} />
-                            <span>
-                              导入外部账号
-                              {(externalTools?.totalNew ?? 0) > 0 ? ` (${externalTools?.totalNew})` : ''}
-                            </span>
-                          </button>
-                          <div className="wb-add-menu-sep" />
-                          <button
-                            type="button"
-                            role="menuitem"
-                            className="wb-add-menu-item"
-                            disabled={syncingAll}
-                            onClick={() => {
-                              setAddMenuOpen(false);
-                              void handleSyncInstalled();
-                            }}
-                          >
-                            <Zap size={13} />
-                            <span>{matchedSyncCount > 0 ? `一键同步多端 (${matchedSyncCount})` : '一键同步多端'}</span>
-                          </button>
-                        </div>
-                      )}
-                    </div>
+                    <UiDropdownMenu
+                      label="添加或同步凭证"
+                      items={
+                        [
+                          { id: 'add-key', label: '添加 API Key' },
+                          ...(OFFICIAL_MULTI_PLATFORMS.has(activePlat.id)
+                            ? [{ id: 'add-official', label: `添加 ${activePlat.name} 官方账号` }]
+                            : []),
+                          { id: 'cloud-key', label: '云端创建 Key' },
+                          {
+                            id: 'import-ext',
+                            label:
+                              (externalTools?.totalNew ?? 0) > 0
+                                ? `导入外部账号 (${externalTools?.totalNew})`
+                                : '导入外部账号',
+                            disabled: importingExternal !== 'none',
+                          },
+                          {
+                            id: 'sync-all',
+                            label:
+                              matchedSyncCount > 0
+                                ? `一键同步多端 (${matchedSyncCount})`
+                                : '一键同步多端',
+                            disabled: syncingAll,
+                            separator: true,
+                          },
+                        ] satisfies UiMenuItem[]
+                      }
+                      onSelect={(id) => {
+                        if (id === 'add-key') {
+                          openCcsKeyModal({ mode: 'add', platformId: activePlat.id });
+                        } else if (id === 'add-official') {
+                          openOfficialModal(activePlat.id);
+                        } else if (id === 'cloud-key') {
+                          openCloudAccountModal('cloud');
+                        } else if (id === 'import-ext') {
+                          void handleImportExternalTools();
+                        } else if (id === 'sync-all') {
+                          void handleSyncInstalled();
+                        }
+                      }}
+                      trigger={
+                        <UiButton variant="primary" size="sm">
+                          <Plus size={13} />
+                          <span>添加</span>
+                          <ChevronDown size={12} />
+                        </UiButton>
+                      }
+                    />
                   </div>
                 </div>
 

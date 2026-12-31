@@ -10,6 +10,7 @@ import {
   type McpModalState,
   type OfficialModalState,
   type OverlayFeedbackContextValue,
+  type SessionReplayItemRef,
   type SessionReplayModalState,
   type SettingsModalState,
   type ToastItem,
@@ -27,6 +28,7 @@ export type {
   OfficialModalState,
   CloudAccountModalState,
   SettingsModalState,
+  SessionReplayItemRef,
   SessionReplayModalState,
   McpModalState,
 };

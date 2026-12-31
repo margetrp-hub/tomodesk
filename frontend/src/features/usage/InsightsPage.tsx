@@ -21,7 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { UiBadge, UiButton, UiEmptyState, UiSkeleton } from '@ai-design-system/react/core';
-import { UiTabs } from '@ai-design-system/react/primitives';
+import { UiPopover, UiSelect, UiTabs } from '@ai-design-system/react/primitives';
 import { PlatformLogo } from '@/shared/ui/PlatformLogo';
 import { apiGet, apiPost } from '@/lib/api';
 import { useApp } from '@/store/AppContext';
@@ -1165,6 +1165,15 @@ export function InsightsPage({ headerSlot = null }: { headerSlot?: HTMLDivElemen
       ? Math.max(filteredSessions.length, data.totalMatchedSessions)
       : filteredSessions.length;
 
+  const replayQueue = useMemo(
+    () =>
+      filteredSessions.slice(0, 80).map((r) => ({
+        sessionId: r.id,
+        client: r.client || r.source || '',
+      })),
+    [filteredSessions],
+  );
+
   const anomalies = useMemo(() => (Array.isArray(data?.cacheAnomalies) ? data.cacheAnomalies : []), [data?.cacheAnomalies]);
   const topAnomaly = anomalies[0] ?? null;
 
@@ -1262,32 +1271,94 @@ export function InsightsPage({ headerSlot = null }: { headerSlot?: HTMLDivElemen
         <span className={`ins-billing-val ${billingDisplay.tone}`}>{billingDisplay.text}</span>
       </button>
 
-      <div className="ins-seg" role="tablist" aria-label="时间范围">
-        {RANGE_OPTIONS.map((opt) => (
-          <button
-            key={opt.key}
-            type="button"
-            role="tab"
-            aria-selected={range === opt.key}
-            className={`ins-seg-btn${range === opt.key ? ' active' : ''}`}
-            onClick={() => {
-              setRange(opt.key);
-              setDate('');
-            }}
-          >
-            {opt.label}
-          </button>
-        ))}
-      </div>
-
-      <UiButton
-        variant={sourcesOpen ? 'secondary' : 'outline'}
+      <UiTabs
+        variant="segment"
         size="sm"
-        onClick={() => setSourcesOpen((v) => !v)}
+        hidePanels
+        label="时间范围"
+        value={range}
+        onValueChange={(v) => {
+          setRange(v as RangeKey);
+          setDate('');
+        }}
+        items={RANGE_OPTIONS.map((opt) => ({ value: opt.key, label: opt.label }))}
+      />
+
+      <UiPopover
+        label="本地会话扫描数据源"
+        side="bottom"
+        align="end"
+        open={sourcesOpen}
+        onOpenChange={setSourcesOpen}
+        className="ins-sources-popover"
+        trigger={
+          <UiButton variant={sourcesOpen ? 'secondary' : 'outline'} size="sm">
+            <FolderPlus size={13} />
+            <span>数据源 ({discoveredSources.length + extraDirs.length})</span>
+          </UiButton>
+        }
       >
-        <FolderPlus size={13} />
-        <span>数据源 ({discoveredSources.length + extraDirs.length})</span>
-      </UiButton>
+        {({ close }) => (
+          <div className="ins-sources-panel">
+            <div className="ins-sources-head">
+              <span className="ins-sources-title">
+                本地会话扫描源 · 自动识别 {discoveredSources.length} 个目录 · 自定义 {extraDirs.length} 个
+              </span>
+              <button type="button" className="ohlao-icon-btn" aria-label="关闭数据源面板" onClick={close}>
+                <X size={13} />
+              </button>
+            </div>
+
+            <form className="ins-sources-form" onSubmit={handleAddSourceDir}>
+              <input
+                type="text"
+                className="ins-sources-input"
+                placeholder="添加额外本地会话/配置目录（如 G:\CodexHome、D:\Backup\.claude）"
+                value={newSourceDir}
+                onChange={(e) => setNewSourceDir(e.target.value)}
+              />
+              <UiButton type="submit" variant="primary" size="sm" loading={sourceBusy} disabled={!newSourceDir.trim()}>
+                <Plus size={13} />
+                <span>添加目录</span>
+              </UiButton>
+            </form>
+
+            {extraDirs.length > 0 && (
+              <div className="ins-sources-list">
+                {extraDirs.map((dir) => (
+                  <div key={dir} className="ins-source-row">
+                    <UiBadge variant="quiet" tone="accent">自定义</UiBadge>
+                    <span className="ins-source-path" title={dir}>
+                      {dir}
+                    </span>
+                    <UiButton
+                      variant="ghost"
+                      size="sm"
+                      disabled={sourceBusy}
+                      onClick={() => void handleRemoveSourceDir(dir)}
+                      aria-label={`移除 ${dir}`}
+                    >
+                      <Trash2 size={12} />
+                    </UiButton>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {discoveredSources.length > 0 && (
+              <div className="ins-sources-tags">
+                {discoveredSources.map((s) => (
+                  <span key={`${s.client}:${s.path}`} className="ins-source-chip" title={s.path}>
+                    <PlatformLogo id={s.client} size={16} />
+                    <strong>{CLIENT_BADGE_MAP[s.client] || s.client}</strong>
+                    <span>{s.path}</span>
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </UiPopover>
 
       <UiButton
         variant="outline"
@@ -1339,68 +1410,6 @@ export function InsightsPage({ headerSlot = null }: { headerSlot?: HTMLDivElemen
         {!headerSlot && rightToolbarControls}
       </div>
 
-      {/* Multi-Client & Multi-Directory Sources Drawer */}
-      {sourcesOpen && (
-        <div className="ins-sources-panel">
-          <div className="ins-sources-head">
-            <span className="ins-sources-title">
-              本地会话扫描源 · 自动识别 {discoveredSources.length} 个目录 · 自定义 {extraDirs.length} 个
-            </span>
-            <button type="button" className="ohlao-icon-btn" aria-label="关闭数据源面板" onClick={() => setSourcesOpen(false)}>
-              <X size={13} />
-            </button>
-          </div>
-
-          <form className="ins-sources-form" onSubmit={handleAddSourceDir}>
-            <input
-              type="text"
-              className="ins-sources-input"
-              placeholder="添加额外本地会话/配置目录（如 G:\CodexHome、D:\Backup\.claude 或便携版根目录）"
-              value={newSourceDir}
-              onChange={(e) => setNewSourceDir(e.target.value)}
-            />
-            <UiButton type="submit" variant="primary" size="sm" loading={sourceBusy} disabled={!newSourceDir.trim()}>
-              <Plus size={13} />
-              <span>添加目录</span>
-            </UiButton>
-          </form>
-
-          {extraDirs.length > 0 && (
-            <div className="ins-sources-list">
-              {extraDirs.map((dir) => (
-                <div key={dir} className="ins-source-row">
-                  <UiBadge variant="quiet" tone="accent">自定义</UiBadge>
-                  <span className="ins-source-path" title={dir}>
-                    {dir}
-                  </span>
-                  <UiButton
-                    variant="ghost"
-                    size="sm"
-                    disabled={sourceBusy}
-                    onClick={() => void handleRemoveSourceDir(dir)}
-                    aria-label={`移除 ${dir}`}
-                  >
-                    <Trash2 size={12} />
-                  </UiButton>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {discoveredSources.length > 0 && (
-            <div className="ins-sources-tags">
-              {discoveredSources.map((s) => (
-                <span key={`${s.client}:${s.path}`} className="ins-source-chip" title={s.path}>
-                  <PlatformLogo id={s.client} size={16} />
-                  <strong>{CLIENT_BADGE_MAP[s.client] || s.client}</strong>
-                  <span>{s.path}</span>
-                </span>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
       {/* Active Filter Chips */}
       {filterTags.length > 0 && (
         <div className="ins-active-filters">
@@ -1444,12 +1453,14 @@ export function InsightsPage({ headerSlot = null }: { headerSlot?: HTMLDivElemen
                 <UiButton
                   variant="outline"
                   size="sm"
-                  onClick={() =>
-                    openSessionReplayModal(
-                      topAnomaly.id || topAnomaly.sessionId || '',
-                      topAnomaly.client || topAnomaly.source || '',
-                    )
-                  }
+                  onClick={() => {
+                    const targetId = topAnomaly.id || topAnomaly.sessionId || '';
+                    const targetClient = topAnomaly.client || topAnomaly.source || '';
+                    const queue = replayQueue.some((it) => it.sessionId === targetId)
+                      ? replayQueue
+                      : [{ sessionId: targetId, client: targetClient }, ...replayQueue];
+                    openSessionReplayModal(targetId, targetClient, queue);
+                  }}
                 >
                   回放归因
                 </UiButton>
@@ -1738,16 +1749,21 @@ export function InsightsPage({ headerSlot = null }: { headerSlot?: HTMLDivElemen
             </div>
 
             <div className="ins-sess-controls">
-              <select
-                className="ins-select"
-                aria-label="归档筛选"
-                value={archMode}
-                onChange={(e) => setArchMode(e.target.value as ArchMode)}
-              >
-                <option value="all">全部状态</option>
-                <option value="active">仅活跃</option>
-                <option value="archived">仅已归档</option>
-              </select>
+              <div className="ins-select-wrap">
+                <UiSelect
+                  label="归档筛选"
+                  hideLabel
+                  portal
+                  className="ins-select"
+                  value={archMode}
+                  onValueChange={(v) => setArchMode(v as ArchMode)}
+                  options={[
+                    { value: 'all', label: '全部状态' },
+                    { value: 'active', label: '仅活跃' },
+                    { value: 'archived', label: '仅已归档' },
+                  ]}
+                />
+              </div>
 
               <UiTabs
                 variant="segment"
@@ -1825,7 +1841,7 @@ export function InsightsPage({ headerSlot = null }: { headerSlot?: HTMLDivElemen
                       <UiButton
                         variant="outline"
                         size="sm"
-                        onClick={() => openSessionReplayModal(r.id, r.client || r.source || '')}
+                        onClick={() => openSessionReplayModal(r.id, r.client || r.source || '', replayQueue)}
                       >
                         回放
                       </UiButton>

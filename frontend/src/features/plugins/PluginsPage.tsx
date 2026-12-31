@@ -21,6 +21,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { UiButton, UiEmptyState, UiSwitch } from '@ai-design-system/react/core';
+import { UiPopover, UiSelect, UiTabs } from '@ai-design-system/react/primitives';
 import { PlatformLogo } from '@/shared/ui/PlatformLogo';
 import { apiGet, apiPost, openExternalUrl } from '@/lib/api';
 import { describeMcpServer, loadSavedOrder, moveIdBefore, saveOrder } from '@/lib/mcpFriendly';
@@ -1083,63 +1084,69 @@ export function PluginsPage() {
           <>
             <div className="plg-market-bar">
               <div className="plg-head-left">
-                <div className="plg-subtabs" role="tablist" aria-label="MCP 页面切换">
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={mcpViewTab === 'installed'}
-                    className={`plg-subtab${mcpViewTab === 'installed' ? ' active' : ''}`}
-                    onClick={() => setMcpViewTab('installed')}
-                  >
-                    <span>已安装 ({servers.length})</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={mcpViewTab === 'market'}
-                    className={`plg-subtab${mcpViewTab === 'market' ? ' active' : ''}`}
-                    onClick={() => setMcpViewTab('market')}
-                  >
-                    <Store size={13} />
-                    <span>MCP 市场</span>
-                  </button>
-                </div>
+                <UiTabs
+                  variant="segment"
+                  size="sm"
+                  hidePanels
+                  label="MCP 页面切换"
+                  value={mcpViewTab}
+                  onValueChange={(v) => setMcpViewTab(v as SubPageMode)}
+                  items={[
+                    { value: 'installed', label: '已安装', badge: servers.length },
+                    { value: 'market', label: 'MCP 市场' },
+                  ]}
+                />
 
                 {mcpViewTab === 'installed' ? (
                   <>
-                    <select
-                      className="plg-cat-select"
-                      aria-label="按启用状态筛选 MCP"
-                      value={mcpStatusFilter}
-                      onChange={(e) => setMcpStatusFilter(e.target.value as 'all' | 'enabled' | 'disabled')}
-                    >
-                      <option value="all">全部 ({servers.length})</option>
-                      <option value="enabled">已开启 ({enabledServerCount})</option>
-                      <option value="disabled">未开启 ({Math.max(0, servers.length - enabledServerCount)})</option>
-                    </select>
-                    <select
-                      className="plg-cat-select"
-                      aria-label="MCP 排序方式"
-                      value={mcpSort}
-                      onChange={(e) => setMcpSort(e.target.value as McpSortMode)}
-                    >
-                      <option value="enabled">已开启优先</option>
-                      <option value="clients">启用端最多</option>
-                      <option value="name">名称 A–Z</option>
-                      <option value="custom">手动拖拽</option>
-                    </select>
+                    <div className="plg-cat-select-wrap">
+                      <UiSelect
+                        label="按启用状态筛选 MCP"
+                        hideLabel
+                        portal
+                        className="plg-cat-select"
+                        value={mcpStatusFilter}
+                        onValueChange={(v) => setMcpStatusFilter(v as 'all' | 'enabled' | 'disabled')}
+                        options={[
+                          { value: 'all', label: `全部 (${servers.length})` },
+                          { value: 'enabled', label: `已开启 (${enabledServerCount})` },
+                          { value: 'disabled', label: `未开启 (${Math.max(0, servers.length - enabledServerCount)})` },
+                        ]}
+                      />
+                    </div>
+                    <div className="plg-cat-select-wrap">
+                      <UiSelect
+                        label="MCP 排序方式"
+                        hideLabel
+                        portal
+                        className="plg-cat-select"
+                        value={mcpSort}
+                        onValueChange={(v) => setMcpSort(v as McpSortMode)}
+                        options={[
+                          { value: 'enabled', label: '已开启优先' },
+                          { value: 'clients', label: '启用端最多' },
+                          { value: 'name', label: '名称 A–Z' },
+                          { value: 'custom', label: '手动拖拽' },
+                        ]}
+                      />
+                    </div>
                   </>
                 ) : (
-                  <select
-                    className="plg-cat-select"
-                    aria-label="选择 MCP 市场来源"
-                    value={mcpMarketSource}
-                    onChange={(e) => setMcpMarketSource(e.target.value as McpMarketSource)}
-                  >
-                    <option value="presets">内置精选 ({presets.length})</option>
-                    <option value="official">官方注册表</option>
-                    <option value="workshop">创意工坊</option>
-                  </select>
+                  <div className="plg-cat-select-wrap">
+                    <UiSelect
+                      label="选择 MCP 市场来源"
+                      hideLabel
+                      portal
+                      className="plg-cat-select"
+                      value={mcpMarketSource}
+                      onValueChange={(v) => setMcpMarketSource(v as McpMarketSource)}
+                      options={[
+                        { value: 'presets', label: `内置精选 (${presets.length})` },
+                        { value: 'official', label: '官方注册表' },
+                        { value: 'workshop', label: '创意工坊' },
+                      ]}
+                    />
+                  </div>
                 )}
               </div>
 
@@ -1633,79 +1640,91 @@ export function PluginsPage() {
           <>
             <div className="plg-market-bar">
               <div className="plg-head-left">
-                <div className="plg-subtabs" role="tablist" aria-label="Skills 视图切换">
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={skillViewTab === 'installed'}
-                    className={`plg-subtab${skillViewTab === 'installed' ? ' active' : ''}`}
-                    onClick={() => setSkillViewTab('installed')}
-                  >
-                    <span>已安装 ({realInstalledSkillsCount})</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={skillViewTab === 'market'}
-                    className={`plg-subtab${skillViewTab === 'market' ? ' active' : ''}`}
-                    onClick={() => setSkillViewTab('market')}
-                  >
-                    <Store size={13} />
-                    <span>技能市场</span>
-                  </button>
-                </div>
+                <UiTabs
+                  variant="segment"
+                  size="sm"
+                  hidePanels
+                  label="Skills 视图切换"
+                  value={skillViewTab}
+                  onValueChange={(v) => setSkillViewTab(v as SubPageMode)}
+                  items={[
+                    { value: 'installed', label: '已安装', badge: realInstalledSkillsCount },
+                    { value: 'market', label: '技能市场' },
+                  ]}
+                />
 
                 {skillViewTab === 'installed' ? (
                   <>
-                    <select
-                      className="plg-cat-select"
-                      aria-label="筛选已装技能来源"
-                      value={skillInstalledKind}
-                      onChange={(e) => setSkillInstalledKind(e.target.value as 'all' | 'builtin' | 'local')}
-                    >
-                      <option value="all">全部来源 ({realInstalledSkillsCount})</option>
-                      <option value="builtin">内置精选 ({installedBuiltinSkills.length})</option>
-                      <option value="local">本机技能 ({customSkills.length})</option>
-                    </select>
-                    <select
-                      className="plg-cat-select"
-                      aria-label="技能排序方式"
-                      value={skillSort}
-                      onChange={(e) => setSkillSort(e.target.value as SkillSortMode)}
-                    >
-                      <option value="kind">默认顺序</option>
-                      <option value="name">名称 A–Z</option>
-                      <option value="custom">手动拖拽</option>
-                    </select>
+                    <div className="plg-cat-select-wrap">
+                      <UiSelect
+                        label="筛选已装技能来源"
+                        hideLabel
+                        portal
+                        className="plg-cat-select"
+                        value={skillInstalledKind}
+                        onValueChange={(v) => setSkillInstalledKind(v as 'all' | 'builtin' | 'local')}
+                        options={[
+                          { value: 'all', label: `全部来源 (${realInstalledSkillsCount})` },
+                          { value: 'builtin', label: `内置精选 (${installedBuiltinSkills.length})` },
+                          { value: 'local', label: `本机技能 (${customSkills.length})` },
+                        ]}
+                      />
+                    </div>
+                    <div className="plg-cat-select-wrap">
+                      <UiSelect
+                        label="技能排序方式"
+                        hideLabel
+                        portal
+                        className="plg-cat-select"
+                        value={skillSort}
+                        onValueChange={(v) => setSkillSort(v as SkillSortMode)}
+                        options={[
+                          { value: 'kind', label: '默认顺序' },
+                          { value: 'name', label: '名称 A–Z' },
+                          { value: 'custom', label: '手动拖拽' },
+                        ]}
+                      />
+                    </div>
                   </>
                 ) : (
-                  <select
-                    className="plg-cat-select"
-                    aria-label="选择技能订阅源"
-                    value={skillSource}
-                    onChange={(e) => setSkillSource(e.target.value as SkillMarketSource | 'featured')}
-                  >
-                    <option value="all">全部开源</option>
-                    <option value="featured">内置精选 ({builtinSkills.length})</option>
-                    <option value="anthropic">
-                      Anthropic 官方
-                      {skillDiscoverSources.find((s) => s.id === 'anthropic')?.ok
-                        ? ` (${skillDiscoverSources.find((s) => s.id === 'anthropic')?.count ?? 0})`
-                        : ''}
-                    </option>
-                    <option value="openai">
-                      OpenAI 官方
-                      {skillDiscoverSources.find((s) => s.id === 'openai')?.ok
-                        ? ` (${skillDiscoverSources.find((s) => s.id === 'openai')?.count ?? 0})`
-                        : ''}
-                    </option>
-                    <option value="workshop">
-                      创意工坊
-                      {skillDiscoverSources.find((s) => s.id === 'workshop')?.ok
-                        ? ` (${skillDiscoverSources.find((s) => s.id === 'workshop')?.count ?? 0})`
-                        : ''}
-                    </option>
-                  </select>
+                  <div className="plg-cat-select-wrap">
+                    <UiSelect
+                      label="选择技能订阅源"
+                      hideLabel
+                      portal
+                      className="plg-cat-select"
+                      value={skillSource}
+                      onValueChange={(v) => setSkillSource(v as SkillMarketSource | 'featured')}
+                      options={[
+                        { value: 'all', label: '全部开源' },
+                        { value: 'featured', label: `内置精选 (${builtinSkills.length})` },
+                        {
+                          value: 'anthropic',
+                          label: `Anthropic 官方${
+                            skillDiscoverSources.find((s) => s.id === 'anthropic')?.ok
+                              ? ` (${skillDiscoverSources.find((s) => s.id === 'anthropic')?.count ?? 0})`
+                              : ''
+                          }`,
+                        },
+                        {
+                          value: 'openai',
+                          label: `OpenAI 官方${
+                            skillDiscoverSources.find((s) => s.id === 'openai')?.ok
+                              ? ` (${skillDiscoverSources.find((s) => s.id === 'openai')?.count ?? 0})`
+                              : ''
+                          }`,
+                        },
+                        {
+                          value: 'workshop',
+                          label: `创意工坊${
+                            skillDiscoverSources.find((s) => s.id === 'workshop')?.ok
+                              ? ` (${skillDiscoverSources.find((s) => s.id === 'workshop')?.count ?? 0})`
+                              : ''
+                          }`,
+                        },
+                      ]}
+                    />
+                  </div>
                 )}
               </div>
 
@@ -1745,14 +1764,52 @@ export function PluginsPage() {
                   </div>
                 )}
 
-                <UiButton
-                  variant={ghBarOpen ? 'secondary' : 'outline'}
-                  size="sm"
-                  onClick={() => setGhBarOpen((v) => !v)}
+                <UiPopover
+                  label="从 GitHub 安装技能"
+                  side="bottom"
+                  align="end"
+                  open={ghBarOpen}
+                  onOpenChange={setGhBarOpen}
+                  className="plg-gh-popover"
+                  trigger={
+                    <UiButton variant={ghBarOpen ? 'secondary' : 'outline'} size="sm">
+                      <Github size={13} />
+                      <span>GitHub 安装</span>
+                    </UiButton>
+                  }
                 >
-                  <Github size={13} />
-                  <span>GitHub 安装</span>
-                </UiButton>
+                  <div className="plg-gh-popover-body">
+                    <div className="plg-gh-popover-title">从 GitHub 仓库或 SKILL.md 直装</div>
+                    <div className="plg-gh-bar">
+                      <Github size={15} strokeWidth={1.9} style={{ color: 'var(--ui-muted)', flexShrink: 0 }} />
+                      <input
+                        type="url"
+                        className="plg-gh-inp"
+                        value={ghUrl}
+                        onChange={(e) => setGhUrl(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') void handleInstallGithubSkill();
+                        }}
+                        placeholder="https://github.com/owner/repo/..."
+                        aria-label="GitHub 技能链接"
+                      />
+                      <UiButton
+                        variant="primary"
+                        size="sm"
+                        loading={ghInstalling}
+                        disabled={!ghUrl.trim()}
+                        onClick={() => void handleInstallGithubSkill()}
+                      >
+                        安装
+                      </UiButton>
+                    </div>
+                    {ghFeedback && (
+                      <div className={`plg-feedback ${ghFeedback.tone}`} role="status">
+                        {ghFeedback.text}
+                      </div>
+                    )}
+                  </div>
+                </UiPopover>
 
                 <UiButton
                   variant="outline"
@@ -1773,39 +1830,6 @@ export function PluginsPage() {
                 </UiButton>
               </div>
             </div>
-
-            {ghBarOpen && (
-              <>
-                <div className="plg-gh-bar">
-                  <Github size={15} strokeWidth={1.9} style={{ color: 'var(--ui-muted)', flexShrink: 0 }} />
-                  <input
-                    type="url"
-                    className="plg-gh-inp"
-                    value={ghUrl}
-                    onChange={(e) => setGhUrl(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') void handleInstallGithubSkill();
-                    }}
-                    placeholder="粘贴 GitHub 仓库或 SKILL.md 链接（https://github.com/owner/repo/...）"
-                    aria-label="GitHub 技能链接"
-                  />
-                  <UiButton
-                    variant="primary"
-                    size="sm"
-                    loading={ghInstalling}
-                    disabled={!ghUrl.trim()}
-                    onClick={() => void handleInstallGithubSkill()}
-                  >
-                    一键安装
-                  </UiButton>
-                </div>
-                {ghFeedback && (
-                  <div className={`plg-feedback ${ghFeedback.tone}`} role="status">
-                    {ghFeedback.text}
-                  </div>
-                )}
-              </>
-            )}
 
             {skillViewTab === 'installed' ? (
               realInstalledSkillsCount === 0 ? (

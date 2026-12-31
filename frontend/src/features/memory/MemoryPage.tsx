@@ -18,6 +18,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { UiBadge, UiButton, UiEmptyState, UiSkeleton } from '@ai-design-system/react/core';
+import { UiTabs } from '@ai-design-system/react/primitives';
 import { PlatformLogo } from '@/shared/ui/PlatformLogo';
 import { KnowledgeGraphPage } from './KnowledgeGraphPage';
 import { MemoryVaultPanel } from './MemoryVaultPanel';
@@ -868,38 +869,19 @@ export function MemoryPage({ embeddedSection }: { embeddedSection?: 'rules' | 'r
         {activeSection === 'rules' && !embeddedSection && (
           <div className="mem-head">
             <div className="mem-head-left">
-              <div className="mem-subtabs" role="tablist" aria-label="规则模式切换">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={rulesSubTab === 'inspect'}
-                  className={`mem-subtab${rulesSubTab === 'inspect' ? ' active' : ''}`}
-                  onClick={() => setRulesSubTab('inspect')}
-                >
-                  <FileCode2 size={13} />
-                  <span>本机文件</span>
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={rulesSubTab === 'sync'}
-                  className={`mem-subtab${rulesSubTab === 'sync' ? ' active' : ''}`}
-                  onClick={() => setRulesSubTab('sync')}
-                >
-                  <Layers size={13} />
-                  <span>预设同步 ({presets.length})</span>
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={rulesSubTab === 'rehydrate'}
-                  className={`mem-subtab${rulesSubTab === 'rehydrate' ? ' active' : ''}`}
-                  onClick={() => setRulesSubTab('rehydrate')}
-                >
-                  <Sparkles size={13} />
-                  <span>自动回灌 ({rehydrateActiveCount}/6)</span>
-                </button>
-              </div>
+              <UiTabs
+                variant="segment"
+                size="sm"
+                hidePanels
+                label="规则模式切换"
+                value={rulesSubTab}
+                onValueChange={(v) => setRulesSubTab(v as 'inspect' | 'sync' | 'rehydrate')}
+                items={[
+                  { value: 'inspect', label: '本机文件' },
+                  { value: 'sync', label: '预设同步', badge: presets.length },
+                  { value: 'rehydrate', label: '自动回灌', badge: `${rehydrateActiveCount}/6` },
+                ]}
+              />
             </div>
             {rulesSubTab !== 'rehydrate' && (
               <div className="mem-head-acts">
@@ -930,27 +912,20 @@ export function MemoryPage({ embeddedSection }: { embeddedSection?: 'rules' | 'r
           <>
             {rulesSubTab === 'inspect' ? (
               <>
-                <div className="mem-client-tabs" role="tablist" aria-label="按客户端查看原规则文件">
-                  {ruleTargets.map((t) => {
-                    const active = inspectTargetId === t.id;
-                    return (
-                      <button
-                        key={t.id}
-                        type="button"
-                        role="tab"
-                        aria-selected={active}
-                        className={`mem-preset-pill${active ? ' active' : ''}`}
-                        onClick={() => setInspectTargetId(t.id)}
-                      >
-                        <span className={`ohlao-dot${t.hasUserContent || t.synced ? ' ok' : ''}`} />
-                        <span>{t.name}</span>
-                        {typeof t.sizeBytes === 'number' && t.sizeBytes > 0 && (
-                          <span className="mem-preset-tag">{fmtBytes(t.sizeBytes)}</span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
+                <UiTabs
+                  variant="segment"
+                  size="sm"
+                  hidePanels
+                  edgeFade
+                  label="按客户端查看原规则文件"
+                  value={inspectTargetId}
+                  onValueChange={(v) => setInspectTargetId(v)}
+                  items={ruleTargets.map((t) => ({
+                    value: t.id,
+                    label: t.name,
+                    badge: typeof t.sizeBytes === 'number' && t.sizeBytes > 0 ? fmtBytes(t.sizeBytes) : undefined,
+                  }))}
+                />
 
                 {inspectLoading && !inspectData ? (
                   <UiSkeleton lines={6} />
@@ -977,26 +952,19 @@ export function MemoryPage({ embeddedSection }: { embeddedSection?: 'rules' | 'r
 
                       <div className="mem-head-acts">
                         {inspectData?.synced && (
-                          <div className="mem-subtabs" role="tablist" aria-label="规则内容视图">
-                            {(
-                              [
-                                { id: 'raw', label: '完整原文件' },
-                                { id: 'user', label: '仅手写部分' },
-                                { id: 'synced', label: '仅同步块' },
-                              ] as const
-                            ).map((m) => (
-                              <button
-                                key={m.id}
-                                type="button"
-                                role="tab"
-                                aria-selected={inspectViewMode === m.id}
-                                className={`mem-subtab${inspectViewMode === m.id ? ' active' : ''}`}
-                                onClick={() => setInspectViewMode(m.id)}
-                              >
-                                {m.label}
-                              </button>
-                            ))}
-                          </div>
+                          <UiTabs
+                            variant="segment"
+                            size="sm"
+                            hidePanels
+                            label="规则内容视图"
+                            value={inspectViewMode}
+                            onValueChange={(v) => setInspectViewMode(v as 'raw' | 'user' | 'synced')}
+                            items={[
+                              { value: 'raw', label: '完整原文件' },
+                              { value: 'user', label: '仅手写部分' },
+                              { value: 'synced', label: '仅同步块' },
+                            ]}
+                          />
                         )}
                         <UiButton
                           variant="ghost"
@@ -1086,30 +1054,28 @@ export function MemoryPage({ embeddedSection }: { embeddedSection?: 'rules' | 'r
             ) : (
               <>
                 <div className="mem-preset-bar">
-                  <div className="mem-preset-pills" role="tablist" aria-label="规则预设">
-                    {presets.map((p) => {
-                      const active = !isNewDraft && p.id === selectedPresetId;
-                      return (
-                        <button
-                          key={p.id}
-                          type="button"
-                          role="tab"
-                          aria-selected={active}
-                          className={`mem-preset-pill${active ? ' active' : ''}`}
-                          onClick={() => handleSelectPreset(p)}
-                        >
-                          <span>{p.name}</span>
-                          {p.builtIn && <span className="mem-preset-tag">内置</span>}
-                        </button>
-                      );
-                    })}
-                    {isNewDraft && (
-                      <button type="button" role="tab" aria-selected className="mem-preset-pill active">
-                        <span>{draftName || '未命名预设'}</span>
-                        <span className="mem-preset-tag">新建</span>
-                      </button>
-                    )}
-                  </div>
+                  <UiTabs
+                    variant="segment"
+                    size="sm"
+                    hidePanels
+                    edgeFade
+                    label="规则预设"
+                    value={isNewDraft ? '__new__' : selectedPresetId}
+                    onValueChange={(id) => {
+                      const found = presets.find((p) => p.id === id);
+                      if (found) handleSelectPreset(found);
+                    }}
+                    items={[
+                      ...presets.map((p) => ({
+                        value: p.id,
+                        label: p.name,
+                        badge: p.builtIn ? '内置' : undefined,
+                      })),
+                      ...(isNewDraft
+                        ? [{ value: '__new__', label: draftName || '未命名预设', badge: '新建' }]
+                        : []),
+                    ]}
+                  />
                   {currentPreset && !currentPreset.builtIn && (
                     <UiButton variant="ghost" size="sm" onClick={() => void handleDeletePreset(currentPreset)}>
                       <Trash2 size={13} />
@@ -1424,26 +1390,17 @@ export function MemoryPage({ embeddedSection }: { embeddedSection?: 'rules' | 'r
           )}
         </div>
         {(activeSection === 'rules' || activeSection === 'guard') && (
-          <div className="hub-seg-nav" role="tablist" aria-label="规则与护栏切换">
-            {sidebarItems
+          <UiTabs
+            variant="segment"
+            size="sm"
+            hidePanels
+            label="规则与护栏切换"
+            value={activeSection}
+            onValueChange={(v) => setSection(v as MemorySectionId)}
+            items={sidebarItems
               .filter((item) => item.id === 'rules' || item.id === 'guard')
-              .map((item) => {
-                const active = activeSection === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    className={`hub-seg-btn${active ? ' active' : ''}`}
-                    onClick={() => setSection(item.id as MemorySectionId)}
-                  >
-                    {item.icon}
-                    <span>{item.label}</span>
-                  </button>
-                );
-              })}
-          </div>
+              .map((item) => ({ value: item.id, label: item.label }))}
+          />
         )}
       </div>
       {innerSections}

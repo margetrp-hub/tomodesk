@@ -144,15 +144,20 @@
 .cz-rule-editor {
   width: 100%;
   min-height: 200px;
-  padding: 12px;
-  border-radius: 10px;
+  padding: 12px 14px;
+  border-radius: var(--ui-radius);
   border: 1px solid var(--ui-border);
   background: var(--ui-surface);
   color: var(--ui-text);
   font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
   font-size: 12.5px;
-  line-height: 1.55;
+  line-height: 1.6;
   resize: vertical;
+  box-sizing: border-box;
+}
+
+.cz-rule-editor-tall {
+  min-height: 280px;
 }
 
 .cz-rule-editor:focus {

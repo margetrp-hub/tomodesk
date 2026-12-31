@@ -6,9 +6,9 @@ import {
   FileDown,
   RefreshCw,
   Wrench,
-  X,
 } from 'lucide-react';
 import { UiBadge, UiButton, UiEmptyState, UiSkeleton } from '@ai-design-system/react/core';
+import { UiDrawer } from '@ai-design-system/react/primitives';
 import { apiGet } from '@/lib/api';
 import { useApp } from '@/store/AppContext';
 import './InsightsPage.css';
@@ -116,7 +116,7 @@ async function copyClipboardText(txt: string): Promise<void> {
 }
 
 export function SessionReplayModal() {
-  const { sessionReplayModal, closeSessionReplayModal, pushToast } = useApp();
+  const { sessionReplayModal, stepSessionReplayModal, closeSessionReplayModal, pushToast } = useApp();
   const [loading, setLoading] = useState(false);
   const [data, setData] = useState<SessionReplayResponse | null>(null);
   const [errMsg, setErrMsg] = useState<string>('');
@@ -156,43 +156,24 @@ export function SessionReplayModal() {
         if (!ctrl.signal.aborted) setLoading(false);
       });
 
-    const handleExportMd = async () => {
-    const src = data?.source || client;
-    if (!sessionId) return;
-    setExportingMd(true);
-    try {
-      const qs = new URLSearchParams({ id: sessionId });
-      if (src) qs.set('source', src);
-      const res = await apiGet<{ ok?: boolean; filename?: string; markdown?: string; error?: string }>(
-        `/api/insights/export-md?${qs.toString()}`,
-      );
-      if (!res?.ok || !res.markdown) {
-        pushToast({ text: `导出 Markdown 失败：${res?.error || '未找到会话记录'}`, tone: 'err' });
-        return;
-      }
-      const fname = res.filename || `session-${sessionId.slice(0, 12)}.md`;
-      const blob = new Blob([res.markdown], { type: 'text/markdown;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = fname;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      await copyClipboardText(res.markdown).catch(() => {});
-      pushToast({ text: `已导出 Markdown：${fname}`, tone: 'ok' });
-    } catch (e) {
-      pushToast({ text: `导出 Markdown 失败：${e instanceof Error ? e.message : String(e)}`, tone: 'err' });
-    } finally {
-      setExportingMd(false);
-    }
-  };
-
-  return () => ctrl.abort();
+    return () => ctrl.abort();
   }, [open, sessionId, client, reloadTick]);
 
-  if (!open) return null;
+  const items = sessionReplayModal.items ?? [];
+  const currentIdx = items.findIndex(
+    (it) => it.sessionId === sessionId && (!it.client || !client || it.client === client),
+  );
+  const pager =
+    items.length > 1 && currentIdx >= 0
+      ? {
+          current: currentIdx + 1,
+          total: items.length,
+          prevLabel: '上一条',
+          nextLabel: '下一条',
+          hasPrev: currentIdx > 0,
+          hasNext: currentIdx < items.length - 1,
+        }
+      : undefined;
 
   const sum = data?.summary ?? {};
   const dropCount = Number(sum.dropCount ?? 0);
@@ -262,53 +243,55 @@ export function SessionReplayModal() {
   };
 
   return (
-    <div
-      className="ohlao-modal-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-label="会话回放"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) closeSessionReplayModal();
+    <UiDrawer
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) closeSessionReplayModal();
       }}
-    >
-      <div className="ohlao-modal-card xl">
-        <div className="ohlao-modal-head">
-          <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <div className="ohlao-modal-title" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              {titleText}
-            </div>
-            {subParts.length > 0 && (
-              <div style={{ fontSize: 12, color: 'var(--ui-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {subParts.join(' · ')}
-              </div>
-            )}
-          </div>
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-            <UiButton
-              variant="outline"
-              size="sm"
-              loading={exportingMd}
-              onClick={() => void handleExportMd()}
-            >
-              {!exportingMd && <FileDown size={13} />}
-              <span>导出 MD</span>
+      side="right"
+      title={titleText}
+      description={subParts.length > 0 ? subParts.join(' · ') : undefined}
+      pager={pager}
+      onPrev={() => stepSessionReplayModal(-1)}
+      onNext={() => stepSessionReplayModal(1)}
+      className="rp-ui-drawer"
+      headerActions={
+        <>
+          <UiButton
+            variant="outline"
+            size="sm"
+            loading={exportingMd}
+            onClick={() => void handleExportMd()}
+          >
+            {!exportingMd && <FileDown size={13} />}
+            <span>导出 MD</span>
+          </UiButton>
+          <button
+            type="button"
+            className="ohlao-icon-btn"
+            aria-label="重新加载"
+            title="重新加载"
+            onClick={() => setReloadTick((t) => t + 1)}
+          >
+            <RefreshCw size={14} />
+          </button>
+        </>
+      }
+      footer={
+        <>
+          {data && (
+            <UiButton variant="outline" size="sm" loading={copyingHandoff} onClick={() => void handleCopyHandoff()}>
+              {!copyingHandoff && <Copy size={13} />}
+              <span>复制接力包</span>
             </UiButton>
-            <button
-              type="button"
-              className="ohlao-icon-btn"
-              aria-label="重新加载"
-              title="重新加载"
-              onClick={() => setReloadTick((t) => t + 1)}
-            >
-              <RefreshCw size={14} />
-            </button>
-            <button type="button" className="ohlao-icon-btn" aria-label="关闭" onClick={closeSessionReplayModal}>
-              <X size={15} />
-            </button>
-          </div>
-        </div>
-
-        <div className="ohlao-modal-body">
+          )}
+          <UiButton variant="ghost" size="sm" onClick={closeSessionReplayModal}>
+            关闭
+          </UiButton>
+        </>
+      }
+    >
+      <div className="rp-drawer-body">
           {loading ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <UiSkeleton lines={2} />
@@ -486,20 +469,7 @@ export function SessionReplayModal() {
               )}
             </>
           ) : null}
-        </div>
-
-        <div className="ohlao-modal-foot">
-          {data && (
-            <UiButton variant="outline" size="sm" loading={copyingHandoff} onClick={() => void handleCopyHandoff()}>
-              {!copyingHandoff && <Copy size={13} />}
-              <span>复制接力包</span>
-            </UiButton>
-          )}
-          <UiButton variant="ghost" size="sm" onClick={closeSessionReplayModal}>
-            关闭
-          </UiButton>
-        </div>
       </div>
-    </div>
+    </UiDrawer>
   );
 }

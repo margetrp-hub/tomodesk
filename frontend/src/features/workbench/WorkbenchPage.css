@@ -423,9 +423,23 @@
   color: var(--ui-muted);
 }
 
-.wb-cat-select {
+.wb-cat-select-wrap {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.wb-cat-select-wrap > .ui-field {
+  display: inline-flex;
+  gap: 0;
+}
+
+.wb-cat-select.ui-combobox-select-trigger {
+  width: auto;
+  min-width: 108px;
   height: 32px;
-  padding: 0 26px 0 10px;
+  min-height: 32px;
+  padding: 0 9px;
+  gap: 6px;
   border-radius: 8px;
   border: 1px solid var(--ui-border);
   background: var(--ui-surface);
@@ -439,8 +453,25 @@
   transition: border-color 140ms ease;
 }
 
-.wb-cat-select:focus {
+.wb-cat-select.ui-combobox-select-trigger:focus-visible {
   border-color: var(--ui-accent);
+}
+
+.wb-dir-popover {
+  padding: 6px;
+  min-width: 248px;
+  max-width: min(360px, 90vw);
+}
+
+.wb-popover-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.wb-switcher-tabs {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .wb-add-menu-wrap {

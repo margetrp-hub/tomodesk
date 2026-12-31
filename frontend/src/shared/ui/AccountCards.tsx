@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { UiButton } from '@ai-design-system/react/core';
+import { UiSelect, type UiOption } from '@ai-design-system/react/primitives';
 import { PlatformLogo } from '@/shared/ui/PlatformLogo';
 import { cleanHost } from '@/lib/api';
 import type {
@@ -378,6 +379,11 @@ export function OfficialAccountCard({
   const noteLabel = account.label && account.email && account.label !== account.email ? account.label : '';
   const { tier: tierTxt, tone: tierTone, provider: providerTxt } = resolveOfficialTierInfo(account);
   const tierPresets = PLATFORM_TIER_PRESETS[account.platform] ?? ['Free', 'Plus', 'Pro', 'Ultra', 'Team'];
+  const tierOptions: UiOption[] = [
+    { value: '', label: '待识别套餐' },
+    ...(!tierPresets.includes(tierTxt) && tierTxt ? [{ value: tierTxt, label: tierTxt.toUpperCase() }] : []),
+    ...tierPresets.map((p) => ({ value: p, label: p.toUpperCase() })),
+  ];
   const q = account.quota;
   const families = q?.status === 'ok' && q.buckets?.length ? groupBucketsIntoFamilies(account.platform, q.buckets) : [];
   const timeStamp = formatDateSlash(account.lastUsedAt || q?.fetchedAt || account.capturedAt);
@@ -422,21 +428,21 @@ export function OfficialAccountCard({
         <div className="ac-head-badges">
           {active && <span className="ac-badge-cur">当前</span>}
           {onUpdatePlan ? (
-            <select
-              className={`ac-tier-select is-${tierTone}`}
-              aria-label="订阅套餐类型"
+            <div
+              className="ac-tier-select-wrap"
               title="订阅类型（刷新额度自动识别，也可手动标注）"
-              value={tierTxt}
-              onChange={(e) => onUpdatePlan(e.target.value)}
             >
-              <option value="">待识别套餐</option>
-              {!tierPresets.includes(tierTxt) && tierTxt && <option value={tierTxt}>{tierTxt.toUpperCase()}</option>}
-              {tierPresets.map((p) => (
-                <option key={p} value={p}>
-                  {p.toUpperCase()}
-                </option>
-              ))}
-            </select>
+              <UiSelect
+                label="订阅套餐类型"
+                hideLabel
+                portal
+                align="end"
+                className={`ac-tier-select is-${tierTone}`}
+                value={tierTxt}
+                options={tierOptions}
+                onValueChange={(v) => onUpdatePlan(v)}
+              />
+            </div>
           ) : tierTxt ? (
             <span className={`ac-badge-tier is-${tierTone}`}>{tierTxt.toUpperCase()}</span>
           ) : (

@@ -287,23 +287,10 @@ export function ClientZoneRulesPanel({ platform }: { platform: PlatformInfo }) {
       </div>
 
       <textarea
+        className="cz-rule-editor cz-rule-editor-tall"
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
         placeholder={`直接编写 ${platform.name} 的长期协作规则（保存后立即生效）…`}
-        style={{
-          width: '100%',
-          minHeight: 280,
-          resize: 'vertical',
-          padding: '12px 14px',
-          borderRadius: 10,
-          border: '1px solid var(--ui-border)',
-          background: 'var(--ui-surface)',
-          color: 'var(--ui-text)',
-          fontFamily: "ui-monospace, 'Cascadia Mono', Consolas, monospace",
-          fontSize: 12.5,
-          lineHeight: 1.6,
-          boxSizing: 'border-box',
-        }}
       />
     </div>
   );

@@ -132,10 +132,11 @@
   gap: 10px;
 }
 
+.diy-mini-thumb.ui-media-thumb,
 .diy-mini-thumb {
   width: 38px;
   height: 28px;
-  border-radius: 5px;
+  aspect-ratio: auto;
   object-fit: cover;
   border: 1px solid var(--ui-border);
   flex-shrink: 0;
@@ -356,9 +357,11 @@
   box-shadow: inset 0 0 0 1px var(--ui-accent);
 }
 
+.diy-wp-thumb.ui-media-thumb,
 .diy-wp-thumb {
   height: 92px;
   width: 100%;
+  aspect-ratio: auto;
   object-fit: cover;
   display: block;
   background: var(--ui-soft);

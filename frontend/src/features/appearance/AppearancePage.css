@@ -140,82 +140,30 @@
   transition: border-color 140ms ease;
 }
 
-.app-adv-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 85;
-  background: color-mix(in srgb, var(--ui-text) 28%, transparent);
-  display: flex;
-  justify-content: flex-end;
-}
-
-.app-adv-drawer {
+.ui-dialog.app-adv-ui-drawer {
   width: min(760px, 92vw);
-  height: 100%;
-  background: var(--ui-canvas);
-  border-left: 1px solid var(--ui-border);
-  box-shadow: var(--ui-shadow-lg, -8px 0 32px color-mix(in srgb, var(--ui-text) 16%, transparent));
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
+  padding: 0;
+  overflow: hidden;
 }
 
-.app-adv-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+.app-adv-ui-drawer .ui-dialog-heading {
   padding: 14px 18px 10px;
+  margin-bottom: 0;
   border-bottom: 1px solid var(--ui-border);
   flex-shrink: 0;
-}
-
-.app-adv-title {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 14.5px;
-  font-weight: 600;
-  color: var(--ui-text);
 }
 
 .app-adv-tabs {
   display: flex;
   align-items: center;
-  gap: 4px;
   padding: 8px 16px;
   border-bottom: 1px solid var(--ui-border);
   background: var(--ui-soft);
-  flex-wrap: wrap;
   flex-shrink: 0;
 }
 
-.app-adv-tab {
-  height: 28px;
-  padding: 0 10px;
-  border: 1px solid transparent;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--ui-muted);
-  font-family: inherit;
-  font-size: 12.5px;
-  font-weight: 500;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  cursor: pointer;
-  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
-}
-
-.app-adv-tab:hover {
-  color: var(--ui-text);
-}
-
-.app-adv-tab.active {
-  background: var(--ui-surface);
-  color: var(--ui-text);
-  border-color: var(--ui-border);
-  font-weight: 600;
+.app-adv-tabs .ui-tabs {
+  max-width: 100%;
 }
 
 .app-adv-body {
@@ -247,9 +195,11 @@
   flex: 1;
 }
 
+.app-real-cover.ui-media-thumb,
 .app-real-cover {
   width: 100%;
   height: 100%;
+  aspect-ratio: auto;
   object-fit: cover;
   display: block;
 }

@@ -346,7 +346,7 @@ export function WallpapersPanel() {
                 />
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
                   {resolvedChatPreview && (
-                    <img className="diy-mini-thumb" src={resolvedChatPreview} alt="对话背景预览" />
+                    <img className="ui-media-thumb diy-mini-thumb" src={resolvedChatPreview} alt="对话背景预览" />
                   )}
                   <div style={{ minWidth: 0 }}>
                     <div style={{ fontSize: 13, fontWeight: 560 }}>独立对话背景图（仅 Antigravity）</div>
@@ -526,7 +526,7 @@ export function WallpapersPanel() {
                 return (
                   <div key={wp.id} className={`diy-wp-card${isActive ? ' is-active' : ''}`}>
                     <img
-                      className="diy-wp-thumb"
+                      className="ui-media-thumb diy-wp-thumb"
                       src={authedUrl(wp.previewUrl)}
                       alt={wp.name}
                       loading="lazy"

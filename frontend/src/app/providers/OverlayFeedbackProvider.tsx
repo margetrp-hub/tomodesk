@@ -41,10 +41,16 @@ export interface SettingsModalState {
   tab: 'general' | 'env' | 'ext';
 }
 
+export interface SessionReplayItemRef {
+  sessionId: string;
+  client?: string;
+}
+
 export interface SessionReplayModalState {
   open: boolean;
   sessionId?: string;
   client?: string;
+  items?: SessionReplayItemRef[];
 }
 
 export interface McpModalState {
@@ -96,7 +102,8 @@ export interface OverlayFeedbackContextValue {
   setCommandPaletteOpen: (open: boolean | ((v: boolean) => boolean)) => void;
 
   sessionReplayModal: SessionReplayModalState;
-  openSessionReplayModal: (sessionId: string, client?: string) => void;
+  openSessionReplayModal: (sessionId: string, client?: string, items?: SessionReplayItemRef[]) => void;
+  stepSessionReplayModal: (delta: -1 | 1) => void;
   closeSessionReplayModal: () => void;
 
   workshopPublishOpen: boolean;
@@ -271,12 +278,26 @@ export function OverlayFeedbackProvider({ children }: { children: React.ReactNod
   const closeSettingsModal = useCallback(() => setSettingsModal((prev) => ({ ...prev, open: false })), []);
 
   const openSessionReplayModal = useCallback(
-    (sessionId: string, client?: string) => {
+    (sessionId: string, client?: string, items?: SessionReplayItemRef[]) => {
       closeAllPrimaryModals();
-      setSessionReplayModal({ open: true, sessionId, client });
+      setSessionReplayModal({ open: true, sessionId, client, items });
     },
     [closeAllPrimaryModals],
   );
+  const stepSessionReplayModal = useCallback((delta: -1 | 1) => {
+    setSessionReplayModal((prev) => {
+      const list = prev.items;
+      if (!prev.open || !list || list.length <= 1) return prev;
+      const curIdx = list.findIndex(
+        (it) => it.sessionId === prev.sessionId && (!it.client || !prev.client || it.client === prev.client),
+      );
+      if (curIdx < 0) return prev;
+      const nextIdx = curIdx + delta;
+      if (nextIdx < 0 || nextIdx >= list.length) return prev;
+      const next = list[nextIdx];
+      return { ...prev, sessionId: next.sessionId, client: next.client };
+    });
+  }, []);
   const closeSessionReplayModal = useCallback(() => setSessionReplayModal((prev) => ({ ...prev, open: false })), []);
 
   const closeTopmostModal = useCallback((): boolean => {
@@ -313,7 +334,7 @@ export function OverlayFeedbackProvider({ children }: { children: React.ReactNod
       installAppsOpen, setInstallAppsOpen,
       settingsModal, openSettingsModal, closeSettingsModal,
       commandPaletteOpen, setCommandPaletteOpen,
-      sessionReplayModal, openSessionReplayModal, closeSessionReplayModal,
+      sessionReplayModal, openSessionReplayModal, stepSessionReplayModal, closeSessionReplayModal,
       workshopPublishOpen, setWorkshopPublishOpen,
       updatePromptOpen, setUpdatePromptOpen,
       localProxyDrawerOpen, setLocalProxyDrawerOpen,
@@ -328,7 +349,7 @@ export function OverlayFeedbackProvider({ children }: { children: React.ReactNod
       officialModal, openOfficialModal, closeOfficialModal,
       cloudAccountModal, openCloudAccountModal, closeCloudAccountModal,
       installAppsOpen, settingsModal, openSettingsModal, closeSettingsModal,
-      commandPaletteOpen, sessionReplayModal, openSessionReplayModal, closeSessionReplayModal,
+      commandPaletteOpen, sessionReplayModal, openSessionReplayModal, stepSessionReplayModal, closeSessionReplayModal,
       workshopPublishOpen, updatePromptOpen, localProxyDrawerOpen, closeAllPrimaryModals, closeTopmostModal,
     ],
   );

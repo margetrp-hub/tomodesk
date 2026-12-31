@@ -138,14 +138,28 @@
   font-weight: 500;
 }
 
-.ac-tier-select {
+.ac-tier-select-wrap {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.ac-tier-select-wrap > .ui-field {
+  display: inline-flex;
+  gap: 0;
+}
+
+.ac-tier-select.ui-combobox-select-trigger {
+  width: auto;
   height: 21px;
-  padding: 0 6px;
+  min-height: 21px;
+  padding: 0 7px;
+  gap: 4px;
   border-radius: 999px;
   font-family: inherit;
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.015em;
+  line-height: 1;
   cursor: pointer;
   outline: none;
   border: 1px solid var(--ui-border);
@@ -154,35 +168,36 @@
   transition: border-color 140ms ease, background-color 140ms ease;
 }
 
-.ac-tier-select.is-ultra {
+.ac-tier-select.ui-combobox-select-trigger > svg {
+  width: 11px;
+  height: 11px;
+  flex-shrink: 0;
+}
+
+.ac-tier-select.ui-combobox-select-trigger.is-ultra {
   color: var(--ui-on-accent);
   background: var(--ui-accent);
   border-color: var(--ui-accent);
 }
 
-.ac-tier-select.is-pro {
+.ac-tier-select.ui-combobox-select-trigger.is-pro {
   color: var(--ui-accent);
   background: color-mix(in srgb, var(--ui-accent) 12%, var(--ui-surface));
   border-color: color-mix(in srgb, var(--ui-accent) 34%, transparent);
 }
 
-.ac-tier-select.is-team {
+.ac-tier-select.ui-combobox-select-trigger.is-team {
   color: var(--ui-info);
   background: color-mix(in srgb, var(--ui-info) 12%, var(--ui-surface));
   border-color: color-mix(in srgb, var(--ui-info) 32%, transparent);
 }
 
-.ac-tier-select.is-free,
-.ac-tier-select.is-unknown {
+.ac-tier-select.ui-combobox-select-trigger.is-free,
+.ac-tier-select.ui-combobox-select-trigger.is-unknown {
   color: var(--ui-muted);
   background: var(--ui-soft);
   border-color: var(--ui-border);
   font-weight: 500;
-}
-
-.ac-tier-select option {
-  background: var(--ui-surface);
-  color: var(--ui-text);
 }
 
 .ac-badge-provider {
