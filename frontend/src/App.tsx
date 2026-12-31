@@ -17,6 +17,7 @@ import {
   StatusBar,
   TitleBar,
   ToastHost,
+  TrayPopover,
   UpdatePromptModal,
 } from '@/features/shell';
 import {
@@ -67,6 +68,7 @@ function ShellView() {
     setActiveTab,
     agentView,
     openAgentHome,
+    openClientZone,
     usageSubTab,
     memorySection,
     appearanceView,
@@ -77,6 +79,28 @@ function ShellView() {
     liveWallpaper,
   } = useApp();
   const mainStageRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const onTrayNav = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ tab?: string; platformId?: string; openSettings?: boolean }>).detail;
+      if (!detail) return;
+      if (detail.openSettings) {
+        openSettingsModal('general');
+        return;
+      }
+      if (detail.platformId) {
+        openClientZone(detail.platformId);
+        return;
+      }
+      if (detail.tab === 'providers' || detail.tab === 'usage' || detail.tab === 'plugins' || detail.tab === 'memory' || detail.tab === 'enhance') {
+        setActiveTab(detail.tab);
+      } else if (detail.tab === 'main') {
+        openAgentHome();
+      }
+    };
+    window.addEventListener('ohlao:tray-nav', onTrayNav);
+    return () => window.removeEventListener('ohlao:tray-nav', onTrayNav);
+  }, [openSettingsModal, openClientZone, setActiveTab, openAgentHome]);
 
   useEffect(() => {
     const cleanups: Array<() => void> = [observeScrollPause(window)];
@@ -232,18 +256,64 @@ function PetOverlayShell() {
   );
 }
 
+function TrayPopoverShell() {
+  const { appearance, resolvedMode } = useApp();
+
+  useEffect(() => {
+    document.documentElement.classList.add('ohlao-pet-overlay-html');
+    document.body.classList.add('ohlao-pet-overlay-body');
+    return () => {
+      document.documentElement.classList.remove('ohlao-pet-overlay-html');
+      document.body.classList.remove('ohlao-pet-overlay-body');
+    };
+  }, []);
+
+  const fontScale = Number((appearance.fontSize / 15).toFixed(3));
+
+  return (
+    <UiTheme
+      design={appearance.design as never}
+      mode={resolvedMode}
+      palette={appearance.palette as never}
+      material="solid"
+      glassVariant="clear"
+      transparency={100}
+      decoration="none"
+      font={appearance.font as never}
+      headingFont={appearance.headingFont as never}
+      density={appearance.density}
+      buttonFeel={appearance.buttonFeel as never}
+      motion={appearance.motion as never}
+      scale={fontScale}
+      locale="zh-CN"
+      className="ohlao-tray-popover-root"
+    >
+      <TrayPopover />
+    </UiTheme>
+  );
+}
+
 export function App() {
-  const isPetOverlay = useMemo(() => {
+  const shellMode = useMemo<'pet' | 'tray' | 'main'>(() => {
     try {
-      return new URLSearchParams(window.location.search).get('petOverlay') === '1';
+      const qs = new URLSearchParams(window.location.search);
+      if (qs.get('petOverlay') === '1') return 'pet';
+      if (qs.get('trayPopover') === '1') return 'tray';
+      return 'main';
     } catch {
-      return false;
+      return 'main';
     }
   }, []);
 
   return (
     <AppProvider>
-      {isPetOverlay ? <PetOverlayShell /> : <ShellView />}
+      {shellMode === 'pet' ? (
+        <PetOverlayShell />
+      ) : shellMode === 'tray' ? (
+        <TrayPopoverShell />
+      ) : (
+        <ShellView />
+      )}
     </AppProvider>
   );
 }

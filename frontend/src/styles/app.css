@@ -1103,11 +1103,12 @@ body,
   opacity: 0.7;
 }
 
-/* Full-screen desktop pet overlay mode (true DWM per-pixel alpha transparency) */
+/* Full-screen desktop pet overlay & floating tray popover (true DWM per-pixel alpha transparency) */
 html.ohlao-pet-overlay-html,
 body.ohlao-pet-overlay-body,
 body.ohlao-pet-overlay-body #root,
-.ohlao-pet-overlay-root {
+.ohlao-pet-overlay-root,
+.ohlao-tray-popover-root {
   background: transparent !important;
   background-color: transparent !important;
   overflow: hidden !important;
@@ -1118,6 +1119,8 @@ body.ohlao-pet-overlay-body #root,
 }
 
 .ohlao-pet-overlay-root::before,
-.ohlao-pet-overlay-root::after {
+.ohlao-pet-overlay-root::after,
+.ohlao-tray-popover-root::before,
+.ohlao-tray-popover-root::after {
   display: none !important;
 }

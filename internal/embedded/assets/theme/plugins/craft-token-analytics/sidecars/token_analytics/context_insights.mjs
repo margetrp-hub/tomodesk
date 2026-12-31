@@ -2297,6 +2297,12 @@ export function computeContextInsights(opts = {}) {
   // Filter sessions for KPI, Breakdown, Rankings, and Table
   const matched = [];
   const rangeDailyMap = new Map();
+  const todayHourlyBuckets = Array.from({ length: 24 }, (_, h) => ({
+    date: `${String(h).padStart(2, "0")}:00`,
+    tokens: 0,
+    costUsd: 0,
+    calls: 0,
+  }));
   const projectsRank = new Map();
   const skillsRank = new Map();
   const toolsRank = new Map();
@@ -2370,6 +2376,17 @@ export function computeContextInsights(opts = {}) {
       rd.calls += dv.calls;
     }
 
+    if (range === "today" || sessDate === endDateStr) {
+      const hr = new Date(s.updatedAtMs || Date.now()).getHours();
+      const hb = todayHourlyBuckets[Math.max(0, Math.min(23, hr))];
+      if (hb) {
+        const daySlice = s.daily[endDateStr];
+        hb.tokens += daySlice ? daySlice.tokens : s.totalTokens;
+        hb.costUsd += daySlice ? daySlice.costUsd : s.costUsd;
+        hb.calls += daySlice ? daySlice.calls : (s.modelCalls || s.turns || 1);
+      }
+    }
+
     // Rankings
     const pEntry = projectsRank.get(s.project) || { name: s.project, dir: s.cwd, sessions: 0, tokens: 0 };
     pEntry.sessions += 1;
@@ -2403,6 +2420,15 @@ export function computeContextInsights(opts = {}) {
   const cacheSavedUsd = (cacheReadTokens / 1e6) * 2.2;
 
   const rangeSeries = [...rangeDailyMap.values()].sort((a, b) => a.date.localeCompare(b.date));
+  const nowHour = new Date().getHours();
+  const hourlySeries = todayHourlyBuckets
+    .slice(0, Math.max(nowHour + 1, 1))
+    .map((b) => ({
+      date: b.date,
+      tokens: Math.round(b.tokens),
+      costUsd: Number(b.costUsd.toFixed(4)),
+      calls: Math.round(b.calls),
+    }));
   const activityHeatmap = [...activityMap.values()].sort((a, b) => a.date.localeCompare(b.date));
 
   let filteredSessionRows = matched.map((s) => ({
@@ -2517,6 +2543,10 @@ export function computeContextInsights(opts = {}) {
       pricedSessions,
       cacheHitSessions,
       totalTokens,
+      inputTokens,
+      outputTokens,
+      cacheReadTokens,
+      cacheWriteTokens,
       totalTurns,
       estimatedCostUsd: Number(totalCostUsd.toFixed(2)),
       cacheSavedUsd: Number(cacheSavedUsd.toFixed(2)),
@@ -2528,6 +2558,7 @@ export function computeContextInsights(opts = {}) {
       outputTokPerSec,
     },
     rangeSeries,
+    hourlySeries,
     activityHeatmap,
     tokenBreakdown: sumTokenBreak,
     timingBreakdown: {

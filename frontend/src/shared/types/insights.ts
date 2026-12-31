@@ -17,6 +17,7 @@ export interface InsightsDailyPoint {
   tokens: number;
   costUsd: number;
   sessions?: number;
+  calls?: number;
 }
 
 export interface InsightsSession {
@@ -53,6 +54,10 @@ export interface InsightsPayload {
     totalSessions?: number;
     archivedSessions?: number;
     totalTokens?: number;
+    inputTokens?: number;
+    outputTokens?: number;
+    cacheReadTokens?: number;
+    cacheWriteTokens?: number;
     totalTurns?: number;
     estimatedCostUsd?: number;
     cacheSavedUsd?: number;
@@ -66,6 +71,7 @@ export interface InsightsPayload {
     outputTokPerSec?: number;
   };
   rangeSeries?: InsightsDailyPoint[];
+  hourlySeries?: InsightsDailyPoint[];
   activityHeatmap?: InsightsDailyPoint[];
   tokenBreakdown?: Record<string, number>;
   timingBreakdown?: Record<string, number>;
