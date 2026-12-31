@@ -21,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { UiBadge, UiButton, UiEmptyState, UiSkeleton } from '@ai-design-system/react/core';
+import { UiTabs } from '@ai-design-system/react/primitives';
 import { PlatformLogo } from '@/shared/ui/PlatformLogo';
 import { apiGet, apiPost } from '@/lib/api';
 import { useApp } from '@/store/AppContext';
@@ -1573,26 +1574,18 @@ export function InsightsPage({ headerSlot = null }: { headerSlot?: HTMLDivElemen
                 <Clock size={14} />
                 <span>活跃度热力图</span>
               </span>
-              <div className="ins-seg" role="tablist" aria-label="热力图指标">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={hmMetric === 'sessions'}
-                  className={`ins-seg-btn${hmMetric === 'sessions' ? ' active' : ''}`}
-                  onClick={() => setHmMetric('sessions')}
-                >
-                  会话
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={hmMetric === 'tokens'}
-                  className={`ins-seg-btn${hmMetric === 'tokens' ? ' active' : ''}`}
-                  onClick={() => setHmMetric('tokens')}
-                >
-                  Token
-                </button>
-              </div>
+              <UiTabs
+                variant="segment"
+                size="sm"
+                hidePanels
+                label="热力图指标"
+                value={hmMetric}
+                onValueChange={(v) => setHmMetric(v as HeatmapMetric)}
+                items={[
+                  { value: 'sessions', label: '会话' },
+                  { value: 'tokens', label: 'Token' },
+                ]}
+              />
             </div>
 
             <div ref={hmHostRef} className="ins-hm-wrap">
@@ -1756,20 +1749,15 @@ export function InsightsPage({ headerSlot = null }: { headerSlot?: HTMLDivElemen
                 <option value="archived">仅已归档</option>
               </select>
 
-              <div className="ins-seg" role="tablist" aria-label="排序方式">
-                {SORT_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.key}
-                    type="button"
-                    role="tab"
-                    aria-selected={sortBy === opt.key}
-                    className={`ins-seg-btn${sortBy === opt.key ? ' active' : ''}`}
-                    onClick={() => setSortBy(opt.key)}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
+              <UiTabs
+                variant="segment"
+                size="sm"
+                hidePanels
+                label="排序方式"
+                value={sortBy}
+                onValueChange={(v) => setSortBy(v as SortKey)}
+                items={SORT_OPTIONS.map((opt) => ({ value: opt.key, label: opt.label }))}
+              />
             </div>
           </div>
 

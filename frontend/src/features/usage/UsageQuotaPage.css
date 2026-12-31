@@ -52,44 +52,6 @@
   color: var(--ui-text);
 }
 
-.uq-tabs {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 3px;
-  border-radius: 9px;
-  background: var(--ui-soft);
-  border: 1px solid var(--ui-border);
-}
-
-.uq-tab {
-  height: 28px;
-  padding: 0 13px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--ui-muted);
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  transition: background-color 140ms ease, color 140ms ease;
-}
-
-.uq-tab:hover {
-  color: var(--ui-text);
-}
-
-.uq-tab.active {
-  background: var(--ui-surface);
-  color: var(--ui-text);
-  font-weight: 600;
-  box-shadow: var(--ui-shadow-sm);
-}
-
 .uq-body {
   flex: 1;
   min-height: 0;

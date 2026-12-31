@@ -8,6 +8,7 @@ import {
   ProviderKeyCard,
   type ProviderBalanceEntry,
 } from '@/shared/ui/AccountCards';
+import { QuotaOverviewPanel } from '@/shared/ui/QuotaOverviewPanel';
 import { apiGet, apiPost } from '@/lib/api';
 import { useApp } from '@/store/AppContext';
 import type { BillingResponse, KeyEntry, OfficialAccount, OfficialLiveStatus } from '@/shared/types';
@@ -500,6 +501,14 @@ export function QuotaBoardPage({
               </div>
             ))}
           </div>
+        )}
+
+        {/* Split-Arc Quota Rings & 7-Day Reset Calendar */}
+        {filterPlat !== 'keys' && visibleAccounts.length > 0 && (
+          <QuotaOverviewPanel
+            accounts={visibleAccounts}
+            activeIds={new Set(visibleAccounts.filter((acc) => isAccountActive(acc)).map((acc) => acc.id))}
+          />
         )}
 
         {/* Official Accounts 3-Column Card Grid / List */}

@@ -10,6 +10,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { UiButton, UiEmptyState } from '@ai-design-system/react/core';
+import { UiTabs } from '@ai-design-system/react/primitives';
 import {
   formatPlatformName,
   formatTimeShort,
@@ -17,6 +18,7 @@ import {
   ProviderKeyCard,
   type ProviderBalanceEntry,
 } from '@/shared/ui/AccountCards';
+import { QuotaOverviewPanel } from '@/shared/ui/QuotaOverviewPanel';
 import { apiGet, apiPost, cleanHost } from '@/lib/api';
 import { useApp } from '@/store/AppContext';
 import type {
@@ -450,35 +452,19 @@ export function ProvidersPage() {
         <header className="pv-header">
           <div className="pv-header-left">
             <h2 className="pv-title">供应商</h2>
-            <div className="pv-tabs" role="tablist" aria-label="筛选账号类型">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={filter === 'all'}
-                className={`pv-tab${filter === 'all' ? ' active' : ''}`}
-                onClick={() => setFilter('all')}
-              >
-                全部 ({officialAccounts.length + apiKeys.length})
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={filter === 'official'}
-                className={`pv-tab${filter === 'official' ? ' active' : ''}`}
-                onClick={() => setFilter('official')}
-              >
-                官方订阅 ({officialAccounts.length})
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={filter === 'keys'}
-                className={`pv-tab${filter === 'keys' ? ' active' : ''}`}
-                onClick={() => setFilter('keys')}
-              >
-                API Key ({apiKeys.length})
-              </button>
-            </div>
+            <UiTabs
+              variant="segment"
+              size="sm"
+              hidePanels
+              label="筛选账号类型"
+              value={filter}
+              onValueChange={(v) => setFilter(v as typeof filter)}
+              items={[
+                { value: 'all', label: '全部', badge: officialAccounts.length + apiKeys.length },
+                { value: 'official', label: '官方订阅', badge: officialAccounts.length },
+                { value: 'keys', label: 'API Key', badge: apiKeys.length },
+              ]}
+            />
           </div>
 
           <div className="pv-header-right">
@@ -638,6 +624,10 @@ export function ProvidersPage() {
               <span className="pv-sec-title">官方订阅</span>
               <span className="pv-sec-count">{officialAccounts.length}</span>
             </div>
+            <QuotaOverviewPanel
+              accounts={officialAccounts}
+              activeIds={new Set(officialAccounts.filter((acc) => isOfficialActive(acc)).map((acc) => acc.id))}
+            />
             <div className="pv-card-grid">
               {officialAccounts.map((acc) => (
                 <OfficialAccountCard

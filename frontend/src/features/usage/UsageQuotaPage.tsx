@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { BarChart3, Network, Server, ShieldCheck } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { Network } from 'lucide-react';
+import { UiTabs, type UiTabItem } from '@ai-design-system/react/primitives';
 import { InsightsPage } from './InsightsPage';
 import { RelayUsagePanel } from './RelayUsagePanel';
 import { CostReconciliationPanel } from '@/features/costaudit';
@@ -19,6 +20,15 @@ export function UsageQuotaPage() {
         ? 'relay'
         : 'insights';
 
+  const tabItems = useMemo<UiTabItem[]>(
+    () => [
+      { value: 'insights', label: '本地会话' },
+      ...(showRelayTab ? [{ value: 'relay', label: '中转用量' }] : []),
+      { value: 'audit', label: '费用核验' },
+    ],
+    [showRelayTab],
+  );
+
   return (
     <main
       className="ohlao-inset-pane uq-shell"
@@ -28,40 +38,15 @@ export function UsageQuotaPage() {
       <div className="uq-subbar">
         <div className="uq-subbar-left">
           <h2 className="uq-title">用量</h2>
-          <div className="uq-tabs" role="tablist" aria-label="用量视图切换">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={effectiveTab === 'insights'}
-              className={`uq-tab${effectiveTab === 'insights' ? ' active' : ''}`}
-              onClick={() => setUsageSubTab('insights')}
-            >
-              <BarChart3 size={14} strokeWidth={1.9} />
-              <span>本地会话</span>
-            </button>
-            {showRelayTab && (
-              <button
-                type="button"
-                role="tab"
-                aria-selected={effectiveTab === 'relay'}
-                className={`uq-tab${effectiveTab === 'relay' ? ' active' : ''}`}
-                onClick={() => setUsageSubTab('relay')}
-              >
-                <Server size={14} strokeWidth={1.9} />
-                <span>中转用量</span>
-              </button>
-            )}
-            <button
-              type="button"
-              role="tab"
-              aria-selected={effectiveTab === 'audit'}
-              className={`uq-tab${effectiveTab === 'audit' ? ' active' : ''}`}
-              onClick={() => setUsageSubTab('audit')}
-            >
-              <ShieldCheck size={14} strokeWidth={1.9} />
-              <span>费用核验</span>
-            </button>
-          </div>
+          <UiTabs
+            variant="segment"
+            size="sm"
+            hidePanels
+            label="用量视图切换"
+            value={effectiveTab}
+            onValueChange={(v) => setUsageSubTab(v as 'insights' | 'relay' | 'audit')}
+            items={tabItems}
+          />
         </div>
         <div className="uq-subbar-right">
           <div className="uq-header-slot" ref={setHeaderSlotEl} />
