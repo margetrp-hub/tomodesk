@@ -225,8 +225,35 @@ export function WorkbenchPage() {
   const [editingOfficialLabel, setEditingOfficialLabel] = useState<string>('');
   const [externalTools, setExternalTools] = useState<ExternalToolsScanResponse | null>(null);
   const [importingExternal, setImportingExternal] = useState<'none' | 'all' | 'plat'>('none');
+  const [switchProgress, setSwitchProgress] = useState<{
+    title: string;
+    step: string;
+    pct: number;
+    status: 'running' | 'done' | 'err';
+  } | null>(null);
+  const switchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const autoFetchedKeysRef = useRef<Set<string>>(new Set());
   const pendingOfficialDeletesRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+
+  const beginSwitchProgress = (title: string, step: string, pct = 24) => {
+    if (switchTimerRef.current) {
+      clearTimeout(switchTimerRef.current);
+      switchTimerRef.current = null;
+    }
+    setSwitchProgress({ title, step, pct, status: 'running' });
+  };
+
+  const finishSwitchProgress = (title: string, step: string, status: 'done' | 'err') => {
+    setSwitchProgress({ title, step, pct: 100, status });
+    if (switchTimerRef.current) clearTimeout(switchTimerRef.current);
+    switchTimerRef.current = setTimeout(
+      () => {
+        setSwitchProgress(null);
+        switchTimerRef.current = null;
+      },
+      status === 'done' ? 1100 : 2400,
+    );
+  };
 
   useEffect(() => {
     writeJsonPref(WB_VIEW_PREFS_STORAGE, { layout: providerLayout, sort: credSort });
@@ -595,27 +622,30 @@ export function WorkbenchPage() {
 
   const handleActivateOfficial = async (p: PlatformInfo) => {
     setBusyId('official');
+    const progTitle = `${p.name} · 切回官方账号`;
+    beginSwitchProgress(progTitle, '正在恢复官方原生配置…', 32);
     try {
       if (p.id === 'antigravity') {
         await apiPost('/api/mode', { mode: 'official' });
-        await refreshState();
       } else {
         await apiPost('/api/platform/restore', { platform: p.id, sync: true });
-        await refreshState();
       }
+      setSwitchProgress({ title: progTitle, step: '正在同步应用状态…', pct: 68, status: 'running' });
+      await refreshState();
       if (p.installed || p.id === 'antigravity') {
+        setSwitchProgress({ title: progTitle, step: `正在平滑重载 ${p.name}…`, pct: 88, status: 'running' });
         const relaunchMsg = await handleRelaunchClient(p, true);
-        pushToast({
-          text: relaunchMsg
-            ? `${p.name} 已切回官方账号 · ${relaunchMsg}`
-            : `${p.name} 已无损切回官方账号`,
-          tone: 'ok',
-        });
+        finishSwitchProgress(
+          progTitle,
+          relaunchMsg || `${p.name} 已无损切回官方账号`,
+          'done',
+        );
       } else {
-        pushToast({ text: `${p.name} 已无损切回官方账号`, tone: 'ok' });
+        finishSwitchProgress(progTitle, `${p.name} 已无损切回官方账号`, 'done');
       }
     } catch (err) {
-      pushToast({ text: `切换失败：${err instanceof Error ? err.message : String(err)}`, tone: 'err' });
+      const msg = err instanceof Error ? err.message : String(err);
+      finishSwitchProgress(progTitle, `切换失败：${msg}`, 'err');
     } finally {
       setBusyId('');
     }
@@ -623,11 +653,16 @@ export function WorkbenchPage() {
 
   const handleApplyKey = async (p: PlatformInfo, k: KeyEntry) => {
     setBusyId(k.id);
+    const keyName =
+      (k.label && k.label !== '未命名 API Key' ? k.label : '') ||
+      cleanHost(k.baseUrl) ||
+      k.mask;
+    const progTitle = `${p.name} → ${keyName}`;
+    beginSwitchProgress(progTitle, '正在写入线路配置…', 30);
     try {
       if (p.id === 'antigravity') {
         await apiPost('/api/mode', { mode: 'gateway' });
         await apiPost('/api/platform/bind-key', { platform: 'antigravity', keyId: k.id });
-        await refreshState();
       } else {
         const payload: Record<string, unknown> = { platform: p.id, keyId: k.id, sync: true };
         if (p.id === 'magpie') {
@@ -635,22 +670,23 @@ export function WorkbenchPage() {
           payload.includeKey = true;
         }
         await apiPost('/api/platform/apply', payload);
-        await refreshState();
       }
-      const keyName = k.label || k.mask;
+      setSwitchProgress({ title: progTitle, step: '正在刷新卡片状态…', pct: 68, status: 'running' });
+      await refreshState();
       if (p.installed || p.id === 'antigravity') {
+        setSwitchProgress({ title: progTitle, step: `正在平滑重载 ${p.name}…`, pct: 88, status: 'running' });
         const relaunchMsg = await handleRelaunchClient(p, true);
-        pushToast({
-          text: relaunchMsg
-            ? `已为 ${p.name} 切换「${keyName}」 · ${relaunchMsg}`
-            : `已为 ${p.name} 切换「${keyName}」`,
-          tone: 'ok',
-        });
+        finishSwitchProgress(
+          progTitle,
+          relaunchMsg || `已切换至「${keyName}」`,
+          'done',
+        );
       } else {
-        pushToast({ text: `已为 ${p.name} 切换「${keyName}」`, tone: 'ok' });
+        finishSwitchProgress(progTitle, `已切换至「${keyName}」`, 'done');
       }
     } catch (err) {
-      pushToast({ text: `启用失败：${err instanceof Error ? err.message : String(err)}`, tone: 'err' });
+      const msg = err instanceof Error ? err.message : String(err);
+      finishSwitchProgress(progTitle, `启用失败：${msg}`, 'err');
     } finally {
       setBusyId('');
     }
@@ -751,6 +787,9 @@ export function WorkbenchPage() {
 
   const handleSwitchOfficialAcc = async (acc: OfficialAccount) => {
     setBusyId(`sw:${acc.id}`);
+    const accName = acc.label || acc.email || formatPlatformName(acc.platform);
+    const progTitle = `${formatPlatformName(acc.platform)} → ${accName}`;
+    beginSwitchProgress(progTitle, '正在切换官方账号凭据…', 30);
     try {
       const wantRelaunch = Boolean(activePlat?.installed || acc.platform === 'antigravity');
       const res = await apiPost<{ ok?: boolean; message?: string }>('/api/official-accounts/switch', {
@@ -758,23 +797,18 @@ export function WorkbenchPage() {
         id: acc.id,
         relaunch: acc.platform === 'antigravity' && wantRelaunch,
       });
+      setSwitchProgress({ title: progTitle, step: '正在同步应用状态…', pct: 68, status: 'running' });
       await refreshState();
       if (wantRelaunch && acc.platform !== 'antigravity' && activePlat) {
+        setSwitchProgress({ title: progTitle, step: `正在平滑重载 ${activePlat.name}…`, pct: 88, status: 'running' });
         const relaunchMsg = await handleRelaunchClient(activePlat, true);
-        pushToast({
-          text: relaunchMsg
-            ? `已切至「${acc.label || acc.email}」 · ${relaunchMsg}`
-            : res.message || `已切至官方账号「${acc.label || acc.email}」`,
-          tone: 'ok',
-        });
+        finishSwitchProgress(progTitle, relaunchMsg || res.message || `已切至「${accName}」`, 'done');
       } else {
-        pushToast({
-          text: res.message || `已切至官方账号「${acc.label || acc.email}」`,
-          tone: 'ok',
-        });
+        finishSwitchProgress(progTitle, res.message || `已切至官方账号「${accName}」`, 'done');
       }
     } catch (err) {
-      pushToast({ text: `切号失败：${err instanceof Error ? err.message : String(err)}`, tone: 'err' });
+      const msg = err instanceof Error ? err.message : String(err);
+      finishSwitchProgress(progTitle, `切号失败：${msg}`, 'err');
     } finally {
       setBusyId('');
     }
@@ -1922,6 +1956,35 @@ export function WorkbenchPage() {
           </>
         )}
       </div>
+
+      {switchProgress && (
+        <div className="wb-switch-modal-backdrop" role="status" aria-live="polite">
+          <div className={`wb-switch-modal is-${switchProgress.status}`}>
+            <div className="wb-switch-modal-head">
+              <span className={`wb-switch-modal-ico is-${switchProgress.status}`} aria-hidden="true">
+                {switchProgress.status === 'running' ? (
+                  <Loader2 size={15} className="wb-spin" />
+                ) : switchProgress.status === 'done' ? (
+                  <Check size={15} strokeWidth={2.5} />
+                ) : (
+                  <Activity size={15} />
+                )}
+              </span>
+              <div className="wb-switch-modal-copy">
+                <span className="wb-switch-modal-title">{switchProgress.title}</span>
+                <span className="wb-switch-modal-step">{switchProgress.step}</span>
+              </div>
+              <span className="wb-switch-modal-pct">{switchProgress.pct}%</span>
+            </div>
+            <div className="wb-switch-track" aria-hidden="true">
+              <span
+                className={`wb-switch-fill is-${switchProgress.status}`}
+                style={{ width: `${switchProgress.pct}%` }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

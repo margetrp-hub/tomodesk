@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/ohlao/tomodesk/internal/core/clientpaths"
@@ -1067,6 +1068,52 @@ func cleanHostForDetail(u string) string {
 	return strings.TrimRight(u, "/")
 }
 
+type cachedPlatformProbe struct {
+	installed bool
+	exePath   string
+	hasCLI    bool
+	at        time.Time
+}
+
+var (
+	platformProbeMu    sync.RWMutex
+	platformProbeCache = map[string]cachedPlatformProbe{}
+)
+
+const platformProbeTTL = 20 * time.Second
+
+// InvalidatePlatformProbeCache clears cached executable/install probes after install, uninstall, or redetect.
+func InvalidatePlatformProbeCache() {
+	platformProbeMu.Lock()
+	platformProbeCache = map[string]cachedPlatformProbe{}
+	platformProbeMu.Unlock()
+}
+
+func probePlatformInstallCached(id string) (installed bool, exePath string, hasCLI bool) {
+	if !textutil.IsRunningUnderGoTest() {
+		platformProbeMu.RLock()
+		if c, ok := platformProbeCache[id]; ok && time.Since(c.at) < platformProbeTTL {
+			platformProbeMu.RUnlock()
+			return c.installed, c.exePath, c.hasCLI
+		}
+		platformProbeMu.RUnlock()
+	}
+	installed = DetectPlatformInstalled(id)
+	exePath = DetectPlatformExecutable(id)
+	hasCLI = id == "magpie" && FindMagpieCLI() != ""
+	if !textutil.IsRunningUnderGoTest() {
+		platformProbeMu.Lock()
+		platformProbeCache[id] = cachedPlatformProbe{
+			installed: installed,
+			exePath:   exePath,
+			hasCLI:    hasCLI,
+			at:        time.Now(),
+		}
+		platformProbeMu.Unlock()
+	}
+	return installed, exePath, hasCLI
+}
+
 func CollectPlatformsState() []PlatformState {
 	s := host.SettingsSnapshot()
 	boundMap := make(map[string]string, len(s.PlatformKeys))
@@ -1074,54 +1121,60 @@ func CollectPlatformsState() []PlatformState {
 		boundMap[k] = v
 	}
 
-	out := make([]PlatformState, 0, len(PlatformRegistry))
-	for _, meta := range PlatformRegistry {
-		installed := DetectPlatformInstalled(meta.ID)
-		configured, hasBak, detail := DetectPlatformConfigured(meta.ID)
-		effEntry, hasKey := ResolvePlatformKeyEntry(meta.ID)
-		effMask := ""
-		effID := ""
-		if hasKey {
-			effID = effEntry.ID
-			effMask = textutil.MaskKey(effEntry.Key)
-		}
-		var cSlots map[string]string
-		if meta.ID == "claude" {
-			cSlots = ClaudeSlotsSnapshot()
-		}
-		reqGrp, reqGrpLabel := RequiredGroupForPlatform(meta)
-		out = append(out, PlatformState{
-			ID:                 meta.ID,
-			Name:               meta.Name,
-			Group:              meta.Group,
-			CategoryLabel:      meta.CategoryLabel,
-			RequiredGroup:      reqGrp,
-			RequiredGroupLabel: reqGrpLabel,
-			BeginnerBadge:      meta.BeginnerBadge,
-			PlainIntro:         meta.PlainIntro,
-			ShortDesc:          meta.ShortDesc,
-			OfficialURL:        meta.OfficialURL,
-			DesktopURL:         meta.DesktopURL,
-			Installed:          installed,
-			Configured:         configured,
-			HasBackup:          hasBak,
-			Mode:               PlatformMode(meta.ID),
-			KeyID:              boundMap[meta.ID],
-			EffectiveKeyID:     effID,
-			EffectiveKeyMask:   effMask,
-			Protocol:           PlatformProto(meta.ID),
-			SupportsProto:      meta.SupportsProto,
-			DefaultModel:       textutil.FirstNonEmpty(PlatformDefaultModel(meta.ID), detectLocalDiskDefaultModel(meta.ID)),
-			ClaudeSlots:        cSlots,
-			ConfigPath:         PlatformConfigPrimaryPath(meta.ID),
-			ExecutablePath:     DetectPlatformExecutable(meta.ID),
-			InstallHint:        meta.InstallHint,
-			Detail:             detail,
-			HasCLI:             meta.ID == "magpie" && FindMagpieCLI() != "",
-			CanAutoInstall:     meta.CanAutoInstall,
-			CanDirectLaunch:    meta.CanDirectLaunch,
-		})
+	out := make([]PlatformState, len(PlatformRegistry))
+	var wg sync.WaitGroup
+	for i, meta := range PlatformRegistry {
+		wg.Add(1)
+		go func(idx int, m PlatformMeta) {
+			defer wg.Done()
+			installed, exePath, hasCLI := probePlatformInstallCached(m.ID)
+			configured, hasBak, detail := DetectPlatformConfigured(m.ID)
+			effEntry, hasKey := ResolvePlatformKeyEntry(m.ID)
+			effMask := ""
+			effID := ""
+			if hasKey {
+				effID = effEntry.ID
+				effMask = textutil.MaskKey(effEntry.Key)
+			}
+			var cSlots map[string]string
+			if m.ID == "claude" {
+				cSlots = ClaudeSlotsSnapshot()
+			}
+			reqGrp, reqGrpLabel := RequiredGroupForPlatform(m)
+			out[idx] = PlatformState{
+				ID:                 m.ID,
+				Name:               m.Name,
+				Group:              m.Group,
+				CategoryLabel:      m.CategoryLabel,
+				RequiredGroup:      reqGrp,
+				RequiredGroupLabel: reqGrpLabel,
+				BeginnerBadge:      m.BeginnerBadge,
+				PlainIntro:         m.PlainIntro,
+				ShortDesc:          m.ShortDesc,
+				OfficialURL:        m.OfficialURL,
+				DesktopURL:         m.DesktopURL,
+				Installed:          installed,
+				Configured:         configured,
+				HasBackup:          hasBak,
+				Mode:               PlatformMode(m.ID),
+				KeyID:              boundMap[m.ID],
+				EffectiveKeyID:     effID,
+				EffectiveKeyMask:   effMask,
+				Protocol:           PlatformProto(m.ID),
+				SupportsProto:      m.SupportsProto,
+				DefaultModel:       textutil.FirstNonEmpty(PlatformDefaultModel(m.ID), detectLocalDiskDefaultModel(m.ID)),
+				ClaudeSlots:        cSlots,
+				ConfigPath:         PlatformConfigPrimaryPath(m.ID),
+				ExecutablePath:     exePath,
+				InstallHint:        m.InstallHint,
+				Detail:             detail,
+				HasCLI:             hasCLI,
+				CanAutoInstall:     m.CanAutoInstall,
+				CanDirectLaunch:    m.CanDirectLaunch,
+			}
+		}(i, meta)
 	}
+	wg.Wait()
 	return out
 }
 

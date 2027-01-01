@@ -978,3 +978,147 @@
   .wb-plat-title { font-size: 15.5px; }
   .wb-row-acts { gap: 2px; }
 }
+
+/* Instant 0ms Floating Progress Modal for Route / Account Switching */
+.wb-switch-modal-backdrop {
+  position: fixed;
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 120;
+  pointer-events: none;
+  width: min(410px, calc(100vw - 32px));
+}
+
+.wb-switch-modal {
+  pointer-events: auto;
+  border-radius: 14px;
+  padding: 13px 16px 14px;
+  background: color-mix(in srgb, var(--ui-desk-raised, var(--ui-surface)) 94%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--ui-desk-hairline-strong, var(--ui-border));
+  box-shadow:
+    0 12px 32px -12px color-mix(in srgb, var(--ui-text) 22%, transparent),
+    0 2px 6px color-mix(in srgb, var(--ui-text) 8%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  animation: wbSwitchIn 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.wb-switch-modal.is-done {
+  border-color: color-mix(in srgb, var(--ui-success) 38%, var(--ui-desk-hairline-strong, var(--ui-border)));
+}
+
+.wb-switch-modal.is-err {
+  border-color: color-mix(in srgb, var(--ui-danger) 42%, var(--ui-desk-hairline-strong, var(--ui-border)));
+}
+
+@keyframes wbSwitchIn {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.wb-switch-modal-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.wb-switch-modal-ico {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: var(--ui-desk-subtle, var(--ui-soft));
+  color: var(--ui-text);
+}
+
+.wb-switch-modal-ico.is-done {
+  background: var(--ui-success-soft);
+  color: var(--ui-success);
+}
+
+.wb-switch-modal-ico.is-err {
+  background: var(--ui-danger-soft);
+  color: var(--ui-danger);
+}
+
+.wb-switch-modal-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.wb-switch-modal-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ui-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wb-switch-modal-step {
+  font-size: 11.5px;
+  color: var(--ui-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wb-switch-modal-pct {
+  font-family: var(--ui-font-mono, ui-monospace, 'Cascadia Mono', Consolas, monospace);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-muted);
+  flex-shrink: 0;
+}
+
+.wb-switch-track {
+  height: 4px;
+  width: 100%;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ui-text) 9%, transparent);
+  overflow: hidden;
+}
+
+.wb-switch-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--ui-accent);
+  transition: width 260ms cubic-bezier(0.22, 1, 0.36, 1), background-color 180ms ease;
+}
+
+.wb-switch-fill.is-done {
+  background: var(--ui-success-dot, var(--ui-success));
+}
+
+.wb-switch-fill.is-err {
+  background: var(--ui-danger-dot, var(--ui-danger));
+}
+
+.wb-spin {
+  animation: wbSpin 0.85s linear infinite;
+}
+
+@keyframes wbSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}

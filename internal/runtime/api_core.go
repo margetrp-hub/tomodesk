@@ -6,13 +6,78 @@ import (
 	"github.com/ohlao/tomodesk/internal/core/security"
 	coresettings "github.com/ohlao/tomodesk/internal/core/settings"
 	"github.com/ohlao/tomodesk/internal/core/textutil"
+	"github.com/ohlao/tomodesk/internal/features/platforms"
 	"io"
 	"net/http"
 	neturl "net/url"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 )
+
+type cachedRuntimeEnvProbe struct {
+	dir        string
+	nodeVer    string
+	nodeOk     bool
+	agVer      string
+	protoReg   bool
+	at         time.Time
+}
+
+var (
+	runtimeEnvProbeMu sync.RWMutex
+	runtimeEnvProbe   cachedRuntimeEnvProbe
+)
+
+const runtimeEnvProbeTTL = 45 * time.Second
+
+func invalidateRuntimeEnvProbeCache() {
+	runtimeEnvProbeMu.Lock()
+	runtimeEnvProbe = cachedRuntimeEnvProbe{}
+	runtimeEnvProbeMu.Unlock()
+	platforms.InvalidatePlatformProbeCache()
+}
+
+func probeRuntimeEnvCached(dir string) (nodeVer string, nodeOk bool, agVer string, protoReg bool) {
+	if !textutil.IsRunningUnderGoTest() {
+		runtimeEnvProbeMu.RLock()
+		if !runtimeEnvProbe.at.IsZero() && runtimeEnvProbe.dir == dir && time.Since(runtimeEnvProbe.at) < runtimeEnvProbeTTL {
+			nv, nok, av, pr := runtimeEnvProbe.nodeVer, runtimeEnvProbe.nodeOk, runtimeEnvProbe.agVer, runtimeEnvProbe.protoReg
+			runtimeEnvProbeMu.RUnlock()
+			return nv, nok, av, pr
+		}
+		runtimeEnvProbeMu.RUnlock()
+	}
+	var wg sync.WaitGroup
+	wg.Add(3)
+	go func() {
+		defer wg.Done()
+		_, nodeVer, nodeOk = checkNode22()
+	}()
+	go func() {
+		defer wg.Done()
+		agVer = agVersion(dir)
+	}()
+	go func() {
+		defer wg.Done()
+		protoReg = isDeepLinkProtocolRegistered()
+	}()
+	wg.Wait()
+	if !textutil.IsRunningUnderGoTest() {
+		runtimeEnvProbeMu.Lock()
+		runtimeEnvProbe = cachedRuntimeEnvProbe{
+			dir:      dir,
+			nodeVer:  nodeVer,
+			nodeOk:   nodeOk,
+			agVer:    agVer,
+			protoReg: protoReg,
+			at:       time.Now(),
+		}
+		runtimeEnvProbeMu.Unlock()
+	}
+	return nodeVer, nodeOk, agVer, protoReg
+}
 
 // ---------- API ----------
 
@@ -52,9 +117,40 @@ func apiState(w http.ResponseWriter, r *http.Request) {
 			QuotaCNYRate:      k.QuotaCNYRate,
 		})
 	}
-	_, nodeVer, nodeOk := checkNode22()
-	agVer := agVersion(dir)
-	officialAccts, officialLive := collectOfficialAccountsPublicState()
+	var (
+		nodeVer       string
+		nodeOk        bool
+		agVer         string
+		protoReg      bool
+		officialAccts []officialAccountPublicView
+		officialLive  map[string]officialLiveStatus
+		addonsSnap    any
+		pluginsSnap   any
+		skillsSnap    any
+		platSnap      any
+	)
+	var stateWG sync.WaitGroup
+	stateWG.Add(4)
+	go func() {
+		defer stateWG.Done()
+		nodeVer, nodeOk, agVer, protoReg = probeRuntimeEnvCached(dir)
+	}()
+	go func() {
+		defer stateWG.Done()
+		officialAccts, officialLive = collectOfficialAccountsPublicState()
+	}()
+	go func() {
+		defer stateWG.Done()
+		addonsSnap = addonsState()
+		pluginsSnap = collectLocalClientPlugins()
+		skillsSnap = collectCustomSkillsState()
+	}()
+	go func() {
+		defer stateWG.Done()
+		platSnap = collectPlatformsState()
+	}()
+	stateWG.Wait()
+
 	w.Header().Set("content-type", "application/json")
 	resp := map[string]any{
 		"installed":             dir != "",
@@ -65,9 +161,9 @@ func apiState(w http.ResponseWriter, r *http.Request) {
 		"agyFast":               agyFastInstalled(),
 		"agyFastVersion":        agyFastVersion(),
 		"bundledAgyFastVersion": agyFastBundledVersion(),
-		"addons":                addonsState(),
-		"clientPlugins":         collectLocalClientPlugins(),
-		"customSkills":          collectCustomSkillsState(),
+		"addons":                addonsSnap,
+		"clientPlugins":         pluginsSnap,
+		"customSkills":          skillsSnap,
 		"nodeOk":                nodeOk,
 		"nodeVer":               nodeVer,
 		"downloadUrl":           c.DownloadURL,
@@ -83,7 +179,7 @@ func apiState(w http.ResponseWriter, r *http.Request) {
 		"auto":                 c.InstallDir == "",
 		"version":              version,
 		"os":                   runtime.GOOS,
-		"protocolRegistered":   isDeepLinkProtocolRegistered(),
+		"protocolRegistered":   protoReg,
 		"pendingConnect":       getPendingConnect(),
 		"pendingProfileImport": getPendingProfileImportURI(),
 		"keys":                 list,
@@ -109,8 +205,15 @@ func apiState(w http.ResponseWriter, r *http.Request) {
 		"pinnedEndpoint":       c.PinnedEndpoint,
 		"pinnedRegister":       c.PinnedRegister,
 		"mode":                 activeMode(),
+		"platforms":            platSnap,
 	}
-	appendGatewayPlatformState(resp)
+	setMu.Lock()
+	ap := strings.TrimSpace(cfg.ActivePlatform)
+	setMu.Unlock()
+	if ap == "" {
+		ap = "antigravity"
+	}
+	resp["activePlatform"] = ap
 	json.NewEncoder(w).Encode(resp)
 }
 
@@ -456,6 +559,7 @@ func apiKeyDelete(w http.ResponseWriter, r *http.Request) {
 }
 
 func apiRedetect(w http.ResponseWriter, r *http.Request) {
+	invalidateRuntimeEnvProbeCache()
 	setMu.Lock()
 	cfg.InstallDir = ""
 	setMu.Unlock()

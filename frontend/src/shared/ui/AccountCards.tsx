@@ -868,6 +868,23 @@ export interface ProviderKeyCardProps {
   onCopyEndpoint?: (url: string) => void;
 }
 
+function formatSplitMoney(amount: number, sym: string): { whole: string; frac: string } {
+  const fixed = Math.max(0, amount).toFixed(2);
+  const [intRaw, decRaw] = fixed.split('.');
+  const intFmt = Number(intRaw).toLocaleString('en-US');
+  return { whole: `${sym}${intFmt}`, frac: `.${decRaw}` };
+}
+
+function compactProtocolTag(protoLabel: string): string {
+  const s = protoLabel.trim();
+  if (!s || s === 'API Key') return '';
+  if (s.startsWith('Responses')) return 'RESPONSES';
+  if (s.startsWith('Chat')) return 'CHAT';
+  if (s.startsWith('Anthropic')) return 'ANTHROPIC';
+  if (s.startsWith('Gemini')) return 'GEMINI';
+  return s.toUpperCase();
+}
+
 export function ProviderKeyCard({
   entry,
   active,
@@ -893,10 +910,13 @@ export function ProviderKeyCard({
   onDelete,
   onCopyEndpoint,
 }: ProviderKeyCardProps) {
-  const title = entry.label || entry.groupName || cleanHost(entry.baseUrl) || '未命名 API Key';
   const urlDisplay = (entry.baseUrl || fallbackEndpoint || '').trim();
+  const hostDisplay = cleanHost(urlDisplay);
+  const rawLabel = (entry.label || '').trim();
+  const isGenericLabel = !rawLabel || rawLabel === '未命名 API Key';
+  const title = (!isGenericLabel ? rawLabel : '') || entry.groupName || hostDisplay || '未命名 API Key';
   const protoLabel = resolveProtocolLabel(entry);
-  const modelTxt = entry.model || defaultModel || '';
+  const protoTag = compactProtocolTag(protoLabel);
   const curSym = balance?.currency === 'CNY' ? '¥' : '$';
   const hasLimitBar =
     Boolean(balance?.ok) &&
@@ -910,6 +930,22 @@ export function ProviderKeyCard({
   const balLevel: 'ok' | 'warn' | 'err' =
     balance?.needsTopup ? 'err' : balPct !== null ? pctLevel(balPct) : 'ok';
   const isBalLoading = Boolean(checkingBalance || balance?.loading);
+  const billingCaption =
+    balance?.planName ||
+    (balance?.unlimited ? '无限配额' : balance?.mode === 'subscription' ? '套餐配额' : '钱包余额');
+
+  const hasNumericBal =
+    Boolean(balance?.ok) &&
+    !balance?.unlimited &&
+    typeof balance?.remainingUsd === 'number' &&
+    balance.remainingUsd >= 0;
+  const splitBal = hasNumericBal ? formatSplitMoney(balance!.remainingUsd!, curSym) : null;
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    e.currentTarget.style.setProperty('--ti-mx', `${e.clientX - rect.left}px`);
+    e.currentTarget.style.setProperty('--ti-my', `${e.clientY - rect.top}px`);
+  };
 
   const keyMoreItems: UiMenuItem[] = [
     { id: 'edit', label: '编辑供应商配置' },
@@ -943,38 +979,39 @@ export function ProviderKeyCard({
     }
   };
 
-  const renderPrimaryAction = (compactSize = false) => {
+  const renderTitaniumCta = (fixedList = false) => {
+    const cls = fixedList ? ' is-fixed' : '';
     if (showActivate) {
       if (active) {
         return (
-          <>
-            <span className={`ac-active-btn${compactSize ? ' is-sm' : ''}`}>
-              <Check size={compactSize ? 12.5 : 14} />
+          <div className="ac-ti-cta-group">
+            <span className={`ac-ti-active-pill${cls}`}>
+              <Check size={12} strokeWidth={2.4} />
               <span>使用中</span>
             </span>
-            {onRelaunch && (
+            {!fixedList && onRelaunch && (
               <button
                 type="button"
-                className={`ac-relaunch-btn${compactSize ? ' is-sm' : ''}`}
+                className="ac-ti-btn-ghost"
                 disabled={relaunching}
                 title="重启并打开对应客户端应用"
                 onClick={onRelaunch}
               >
-                {relaunching ? <Loader2 size={12.5} className="ac-spin" /> : <Play size={12.5} />}
-                <span>{relaunching ? '启动中…' : '启动'}</span>
+                {relaunching ? <Loader2 size={12} className="ac-spin" /> : <Play size={11.5} />}
+                <span>{relaunching ? '启动中' : '启动'}</span>
               </button>
             )}
-          </>
+          </div>
         );
       }
       return (
         <button
           type="button"
-          className={`ac-switch-btn${compactSize ? ' is-sm' : ''}`}
+          className={`ac-ti-switch-btn${cls}`}
           disabled={applying}
           onClick={onActivate}
         >
-          {applying ? <Loader2 size={12.5} className="ac-spin" /> : <Play size={12.5} />}
+          {applying ? <Loader2 size={12} className="ac-spin" /> : null}
           <span>{applying ? '切换中…' : '切换'}</span>
         </button>
       );
@@ -986,10 +1023,10 @@ export function ProviderKeyCard({
           items={assignClients.map((c): UiMenuItem => ({ id: c.id, label: `应用到 ${c.name}` }))}
           onSelect={(clientId) => onAssignToClient(clientId)}
           trigger={
-            <button type="button" className={`ac-switch-btn${compactSize ? ' is-sm' : ''}`} disabled={applying}>
-              <Send size={12} />
-              <span>{applying ? '应用中…' : '应用到'}</span>
-              <ChevronDown size={11.5} />
+            <button type="button" className={`ac-ti-switch-btn${cls}`} disabled={applying}>
+              <Send size={11.5} />
+              <span>{applying ? '应用中' : '应用到'}</span>
+              <ChevronDown size={11} />
             </button>
           }
         />
@@ -998,374 +1035,336 @@ export function ProviderKeyCard({
     return (
       <button
         type="button"
-        className={`ac-switch-btn${compactSize ? ' is-sm' : ''}`}
+        className={`ac-ti-switch-btn${cls}`}
         disabled={checkingBalance}
         onClick={onCheckBalance}
       >
-        <RefreshCw size={12.5} />
-        <span>{checkingBalance ? '查询中…' : '查余额'}</span>
+        <span>{checkingBalance ? '查询中' : '查余额'}</span>
       </button>
     );
   };
 
-  const renderUsageBlock = () => (
-    <div className="ac-usage-box">
-      <div className="ac-usage-hd">
-        <span className="ac-usage-title">用量统计</span>
-        <span className="ac-usage-time">
-          {isBalLoading ? '读取中…' : balance?.checkedAt || (entry.note ? entry.note : '待读取')}
-        </span>
-      </div>
+  const metaSegments: string[] = [];
+  if (balance?.ok) {
+    metaSegments.push(billingCaption);
+    if (hasLimitBar && balPct !== null) {
+      metaSegments.push(`/ ${curSym}${balance.limitUsd!.toFixed(0)} (${balPct}%)`);
+    }
+    if (balance.hasCacheStat && typeof balance.cacheHitRate === 'number') {
+      metaSegments.push(`缓存 ${Math.round(balance.cacheHitRate)}%`);
+    }
+    if (typeof balance.todayCost === 'number' && balance.todayCost > 0) {
+      metaSegments.push(`今日 ${curSym}${balance.todayCost.toFixed(2)}`);
+    }
+  }
+  if (audit?.realMultiplier != null) {
+    metaSegments.push(`实扣 ${audit.realMultiplier.toFixed(2)}×`);
+  } else if (audit?.cacheTested && !balance?.hasCacheStat) {
+    metaSegments.push(`缓存 ${audit.cacheHitRatePct.toFixed(0)}%`);
+  }
+  if (balance?.needsTopup) {
+    metaSegments.push('余额不足');
+  }
+  if (iqMonitor?.enabled) {
+    metaSegments.push(iqMonitor.lastPassed === false ? '智商预警' : `${iqMonitor.intervalMinutes}m 巡检`);
+  }
 
-      {isBalLoading && !balance?.ok ? (
-        <div className="ac-usage-loading">
-          <span className="ac-shimmer-bar" aria-hidden="true" />
-          <span>正在读取余额…</span>
-        </div>
-      ) : balance?.ok ? (
-        <div className="ac-bal-block">
-          <div className="ac-bal-main-row">
-            <span className={`ac-usage-val ${balLevel === 'err' ? 'err' : balLevel === 'warn' ? 'warn' : 'ok'}`}>
-              {balance.unlimited
-                ? '无限额度'
-                : typeof balance.remainingUsd === 'number' && balance.remainingUsd >= 0
-                  ? `${curSym}${balance.remainingUsd.toFixed(2)}`
-                  : balance.primary || balance.text}
-            </span>
-            {hasLimitBar ? (
-              <span className="ac-bal-cap">
-                / {curSym}
-                {balance.limitUsd!.toFixed(2)} ({balPct}%)
-              </span>
-            ) : balance.detail ? (
-              <span className="ac-bal-cap" title={balance.detail}>
-                {balance.detail}
-              </span>
-            ) : null}
-          </div>
-
-          {hasLimitBar && balPct !== null && (
-            <div className="ac-qwin-track" aria-hidden="true">
-              <span className={`ac-qwin-fill is-${balLevel}`} style={{ width: `${balPct}%` }} />
-            </div>
-          )}
-
-          {(Boolean(balance.todayCost && balance.todayCost > 0) ||
-            Boolean(balance.hasCacheStat) ||
-            Boolean(balance.needsTopup)) && (
-            <div className="ac-bal-chips">
-              {balance.needsTopup && <span className="ac-mini-tag warn">余额不足</span>}
-              {typeof balance.todayCost === 'number' && balance.todayCost > 0 && (
-                <span className="ac-mini-tag">今日 {curSym}{balance.todayCost.toFixed(2)}</span>
-              )}
-              {balance.hasCacheStat && typeof balance.cacheHitRate === 'number' && (
-                <span
-                  className={`ac-mini-tag ${
-                    balance.cacheHitRate >= 70 ? 'cache-hot' : balance.cacheHitRate >= 50 ? 'ok' : ''
-                  }`}
-                >
-                  缓存 {Math.round(balance.cacheHitRate)}%
-                </span>
-              )}
-            </div>
-          )}
-        </div>
-      ) : balance ? (
-        <div className="ac-bal-err-row">
-          <span className="ac-usage-val warn" title={balance.text}>
-            {balance.text}
-          </span>
-          <button type="button" className="ac-text-link" onClick={onCheckBalance}>
-            重试
-          </button>
-        </div>
-      ) : (
-        <div className="ac-usage-empty">暂无可查询额度</div>
-      )}
-    </div>
-  );
-
-  // Wide 3-Column Horizontal List Row (Screenshot 4 style!)
+  // Pixel-Locked 5-Column Horizontal Titanium List Row (Zero Empty Desert & Zero Column Drift)
   if (layout === 'list') {
+    const listSubLine =
+      balance?.needsTopup
+        ? '余额不足'
+        : balance?.hasCacheStat && typeof balance.cacheHitRate === 'number'
+          ? `缓存 ${Math.round(balance.cacheHitRate)}%`
+          : hasLimitBar && balPct !== null
+            ? `${balPct}% 剩余`
+            : balance?.ok
+              ? billingCaption
+              : balance?.checkedAt || '待读取';
+
+    const rowHealthLine = [
+      balance?.ok ? billingCaption : '',
+      audit?.realMultiplier != null ? `实扣 ${audit.realMultiplier.toFixed(2)}×` : '',
+      typeof balance?.todayCost === 'number' && balance.todayCost > 0
+        ? `今日 ${curSym}${balance.todayCost.toFixed(2)}`
+        : '',
+      balance?.checkedAt ? `更新 ${balance.checkedAt}` : entry.note || '',
+    ].filter(Boolean);
+
     return (
       <article
-        className={`ac-list-row ac-provider-row${active ? ' is-active' : ''}`}
+        className={`ac-ti-row${active ? ' is-active' : ''}`}
         data-key-id={entry.id}
+        onPointerMove={handlePointerMove}
       >
-        {/* Col 1: Identity, Protocol Pill, Endpoint & Quick Action Row */}
-        <div className="ac-row-col-id">
-          <div className="ac-row-head">
-            <div className="ac-card-id">
-              {draggableHandle && (
-                <span className="ac-drag-grip" title="按住拖拽调整顺序" aria-hidden="true">
-                  <GripVertical size={13} />
-                </span>
-              )}
-              <span className={`ohlao-dot${active ? ' ok' : mismatch ? ' warn' : ''}`} />
-              <span className="ac-card-title" title={title}>
+        {/* Col 1 (fluid): Status Pinhole + Name + Endpoint Host (zero hardcoded model clutter) */}
+        <div className="ac-ti-row-id">
+          {draggableHandle && (
+            <span className="ac-drag-grip" title="按住拖拽调整顺序" aria-hidden="true">
+              <GripVertical size={13} />
+            </span>
+          )}
+          <span
+            className={`ac-ti-led${active ? ' is-active' : balance?.needsTopup ? ' is-err' : mismatch ? ' is-warn' : ''}`}
+            aria-hidden="true"
+          />
+          <div className="ac-ti-row-titles">
+            <div className="ac-ti-row-name-line">
+              <span className="ac-ti-title" title={title}>
                 {title}
               </span>
+              {mismatch && <span className="ac-ti-flag-warn">跨组</span>}
             </div>
-            <span className="ac-proto-pill is-tint">{protoLabel}</span>
-          </div>
-          <span className="ac-url-text" title={urlDisplay || '跟随站点默认接口'}>
-            {urlDisplay || '跟随站点默认接口'}
-          </span>
-          <div className="ac-row-acts">
-            {renderPrimaryAction(true)}
-            <div className="ac-row-ghost-icons">
-              <button
-                type="button"
-                className={`ac-ghost-ico${checkingBalance ? ' is-spin' : ''}`}
-                disabled={checkingBalance}
-                title="查询实时余额"
-                aria-label="查询实时余额"
-                onClick={onCheckBalance}
-              >
-                <RefreshCw size={14} />
-              </button>
-              {onOpenAudit && (
-                <button
-                  type="button"
-                  className="ac-ghost-ico"
-                  title="实扣核验 / 智商巡检"
-                  aria-label="实扣核验与智商巡检"
-                  onClick={onOpenAudit}
-                >
-                  <Activity size={14} />
-                </button>
-              )}
-              <button
-                type="button"
-                className="ac-ghost-ico"
-                title="编辑供应商配置"
-                aria-label="编辑供应商配置"
-                onClick={onEdit}
-              >
-                <Pencil size={13.5} />
-              </button>
-              <UiDropdownMenu
-                label="API Key 更多操作"
-                items={keyMoreItems}
-                onSelect={handleKeyMoreSelect}
-                trigger={
-                  <button type="button" className="ac-ghost-ico" title="更多操作" aria-label="更多操作">
-                    <MoreHorizontal size={14.5} />
-                  </button>
-                }
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* Col 2: API Key Mask, Model, Details & Audit Tags */}
-        <div className="ac-row-col-meta">
-          <div className="ac-kv-row">
-            <div className="ac-kv-left">
-              <span className="ac-kv-lbl">API Key:</span>
-              <span className="ac-mono">{entry.mask || '未配置'}</span>
+            <div className="ac-ti-row-sub">
+              <span className="ac-ti-sub-mono" title={urlDisplay || '跟随站点默认接口'}>
+                {hostDisplay === title ? urlDisplay || hostDisplay || '默认接口' : hostDisplay || urlDisplay || '默认接口'}
+              </span>
               {urlDisplay && onCopyEndpoint && (
                 <GhostCopyIcon text={urlDisplay} title="复制接口地址" onCopied={onCopyEndpoint} />
               )}
             </div>
-            {mismatch && <span className="ac-warn-pill sm">跨组</span>}
           </div>
-          <div className="ac-kv-row">
-            <span className={modelTxt ? 'ac-mono ac-model-name' : 'ac-kv-muted'} title={modelTxt}>
-              {modelTxt || '未配置默认模型'}
-            </span>
-            <button type="button" className="ac-text-link" onClick={onEdit}>
-              详情
-            </button>
-          </div>
-          {(balance?.ok && balance.planName) ||
-          audit?.realMultiplier != null ||
-          audit?.cacheTested ||
-          iqMonitor?.enabled ? (
-            <div className="ac-audit-pills">
-              {balance?.ok && balance.planName && (
-                <span className="ac-mini-tag">{balance.planName}</span>
-              )}
-              {audit?.realMultiplier != null && (
-                <span
-                  className={`ac-mini-tag ${audit.healthStatus === 'healthy' ? 'cache-hot' : 'warn'}`}
-                  title={audit.verdictTitle}
-                >
-                  实扣 {audit.realMultiplier.toFixed(2)}x
-                </span>
-              )}
-              {audit?.cacheTested && (
-                <span className={`ac-mini-tag ${audit.cacheStatus === 'discounted' ? 'ok' : 'warn'}`}>
-                  缓存 {audit.cacheHitRatePct.toFixed(0)}%
-                </span>
-              )}
-              {iqMonitor?.enabled && (
-                <span className={`ac-mini-tag ${iqMonitor.lastPassed === false ? 'warn' : 'ok'}`}>
-                  {iqMonitor.lastPassed === false ? '智商预警' : `${iqMonitor.intervalMinutes}m 巡检`}
-                </span>
-              )}
-            </div>
-          ) : null}
         </div>
 
-        {/* Col 3: Live Usage & Balance */}
-        <div className="ac-row-col-usage">{renderUsageBlock()}</div>
+        {/* Col 2 (middle telemetry): Protocol + Billing / Audit / Updated (eliminates empty middle gap) */}
+        <div className="ac-ti-row-spec">
+          <div className="ac-ti-row-spec-top">
+            <span className="ac-ti-etched">{protoTag || 'OPENAI'}</span>
+            {iqMonitor?.enabled && (
+              <span className={`ac-ti-row-badge${iqMonitor.lastPassed === false ? ' is-err' : ''}`}>
+                {iqMonitor.lastPassed === false ? '智商预警' : `${iqMonitor.intervalMinutes}m 巡检`}
+              </span>
+            )}
+          </div>
+          <div className="ac-ti-row-spec-sub">
+            {rowHealthLine.length > 0 ? rowHealthLine.slice(0, 2).join(' · ') : '点击右侧查询余额'}
+          </div>
+        </div>
+
+        {/* Col 3 (fixed 148px): Masked Key */}
+        <div className="ac-ti-row-key" title={entry.mask || '未配置'}>
+          <span className="ac-ti-key-mono">{entry.mask || '未配置 Key'}</span>
+        </div>
+
+        {/* Col 4 (fixed 136px, right-aligned tabular): Balance + Cache/Status */}
+        <div className="ac-ti-row-bal">
+          {isBalLoading && !balance?.ok ? (
+            <span className="ac-ti-row-muted">读取中…</span>
+          ) : splitBal ? (
+            <div className={`ac-ti-row-amt${balLevel === 'err' ? ' is-err' : ''}`}>
+              <span className="ac-ti-row-whole">{splitBal.whole}</span>
+              <span className="ac-ti-row-frac">{splitBal.frac}</span>
+            </div>
+          ) : balance?.ok ? (
+            <div className="ac-ti-row-amt">
+              <span className="ac-ti-row-whole">{balance.unlimited ? '无限额度' : balance.primary || balance.text}</span>
+            </div>
+          ) : balance ? (
+            <button type="button" className="ac-ti-retry-link" onClick={onCheckBalance} title={balance.text}>
+              重试查询
+            </button>
+          ) : (
+            <span className="ac-ti-row-muted">—</span>
+          )}
+          <span className={`ac-ti-row-cap${balance?.needsTopup ? ' is-err' : ''}`}>{listSubLine}</span>
+        </div>
+
+        {/* Col 5 (fixed 186px): Pixel-Locked Tools + Fixed-Width 78px Primary CTA */}
+        <div className="ac-ti-row-acts">
+          <div className="ac-ti-tool-strip">
+            <button
+              type="button"
+              className={`ac-ti-ico-btn${checkingBalance ? ' is-spin' : ''}`}
+              disabled={checkingBalance}
+              title="查询实时余额"
+              aria-label="查询实时余额"
+              onClick={onCheckBalance}
+            >
+              <RefreshCw size={13.5} />
+            </button>
+            {onOpenAudit ? (
+              <button
+                type="button"
+                className="ac-ti-ico-btn"
+                title="实扣核验 / 智商巡检"
+                aria-label="实扣核验与智商巡检"
+                onClick={onOpenAudit}
+              >
+                <Activity size={13.5} />
+              </button>
+            ) : (
+              <span className="ac-ti-ico-spacer" aria-hidden="true" />
+            )}
+            <UiDropdownMenu
+              label="API Key 更多操作"
+              items={keyMoreItems}
+              onSelect={handleKeyMoreSelect}
+              trigger={
+                <button type="button" className="ac-ti-ico-btn" title="更多操作" aria-label="更多操作">
+                  <MoreHorizontal size={14} />
+                </button>
+              }
+            />
+          </div>
+          {renderTitaniumCta(true)}
+        </div>
       </article>
     );
   }
 
-  // Grid & Compact Card Views
+  // Apple Space Black Brushed Titanium (Active) + Natural Brushed Silver Titanium (Standby) Grid & Compact Card
   return (
     <article
-      className={`ac-card ac-provider-card${layout === 'compact' ? ' is-compact' : ''}${active ? ' is-active' : ''}`}
+      className={`ac-ti-card${layout === 'compact' ? ' is-compact' : ''}${active ? ' is-active' : ''}`}
       data-key-id={entry.id}
+      onPointerMove={handlePointerMove}
     >
-      {/* Header Row: Provider Name + Plan + Soft Indigo Protocol Pill */}
-      <div className="ac-card-head">
-        <div className="ac-card-id">
+      {/* Top Row: Identity + Laser-Etched Status/Protocol */}
+      <div className="ac-ti-head">
+        <div className="ac-ti-head-left">
           {draggableHandle && (
             <span className="ac-drag-grip" title="按住拖拽调整卡片顺序" aria-hidden="true">
               <GripVertical size={13} />
             </span>
           )}
-          <span className={`ohlao-dot${active ? ' ok' : mismatch ? ' warn' : ''}`} />
-          <span className="ac-card-title" title={title}>
-            {title}
-          </span>
+          <div className="ac-ti-ident">
+            <div className="ac-ti-name-row">
+              <span className="ac-ti-title" title={title}>
+                {title}
+              </span>
+              {mismatch && <span className="ac-ti-flag-warn">跨组</span>}
+            </div>
+            <div className="ac-ti-host-row">
+              <span className="ac-ti-host" title={urlDisplay || '跟随站点默认接口'}>
+                {hostDisplay === title ? urlDisplay || hostDisplay : hostDisplay || urlDisplay || '跟随站点默认接口'}
+              </span>
+              {urlDisplay && onCopyEndpoint && (
+                <GhostCopyIcon text={urlDisplay} title="复制接口地址" onCopied={onCopyEndpoint} />
+              )}
+            </div>
+          </div>
         </div>
-        <div className="ac-head-badges">
-          {balance?.ok && balance.planName && (
-            <span
-              className={`ac-badge-tier ${
-                balance.unlimited
-                  ? 'is-ultra'
-                  : balance.mode === 'subscription'
-                    ? 'is-max'
-                    : 'is-team'
-              }`}
-              title="计费 / 套餐类型"
-            >
-              {balance.planName}
-            </span>
-          )}
-          <span className="ac-proto-pill is-tint">{protoLabel}</span>
+
+        <div className="ac-ti-status-stamp">
+          <span
+            className={`ac-ti-led${active ? ' is-active' : balance?.needsTopup ? ' is-err' : mismatch ? ' is-warn' : ''}`}
+            aria-hidden="true"
+          />
+          <span className="ac-ti-etched">{active ? 'ACTIVE' : protoTag || 'STANDBY'}</span>
         </div>
       </div>
 
-      {/* Endpoint URL */}
-      <div className="ac-url-row">
-        <span className="ac-url-text" title={urlDisplay || '跟随站点默认接口'}>
-          {urlDisplay || '跟随站点默认接口'}
-        </span>
-      </div>
-
-      {/* Key Mask & Model Specs */}
-      <div className="ac-kv-list">
-        <div className="ac-kv-row">
-          <div className="ac-kv-left">
-            <KeyRound size={12.5} className="ac-kv-ico" />
-            <span className="ac-kv-lbl">API Key:</span>
-            <span className="ac-mono">{entry.mask || '未配置'}</span>
-            {urlDisplay && onCopyEndpoint && (
-              <GhostCopyIcon text={urlDisplay} title="复制接口地址" onCopied={onCopyEndpoint} />
-            )}
+      {/* Center Stage: Generous Breathing Space + Platinum Split Numerals */}
+      <div className="ac-ti-center">
+        {isBalLoading && !balance?.ok ? (
+          <div className="ac-ti-loading">
+            <span className="ac-shimmer-bar" aria-hidden="true" />
+            <span>正在读取余额…</span>
           </div>
-          {mismatch && <span className="ac-warn-pill sm">跨组</span>}
-        </div>
-
-        <div className="ac-kv-row">
-          <div className="ac-kv-left">
-            <span className={modelTxt ? 'ac-mono ac-model-name' : 'ac-kv-muted'} title={modelTxt}>
-              {modelTxt || '未配置默认模型'}
+        ) : splitBal ? (
+          <div className={`ac-ti-balance${balLevel === 'err' ? ' is-err' : ''}`}>
+            <span className="ac-ti-whole">{splitBal.whole}</span>
+            <span className="ac-ti-frac">{splitBal.frac}</span>
+          </div>
+        ) : balance?.ok ? (
+          <div className="ac-ti-balance">
+            <span className="ac-ti-whole is-text">
+              {balance.unlimited ? '无限额度' : balance.primary || balance.text}
             </span>
           </div>
-          <button type="button" className="ac-text-link" onClick={onEdit}>
-            详情
-          </button>
-        </div>
-
-        {(audit?.realMultiplier != null ||
-          audit?.cacheTested ||
-          audit?.stream?.fakeFirstTokenDetected ||
-          iqMonitor?.enabled) && (
-          <div className="ac-audit-pills">
-            {audit?.realMultiplier != null && (
-              <span
-                className={`ac-mini-tag ${audit.healthStatus === 'healthy' ? 'cache-hot' : 'warn'}`}
-                title={audit.verdictTitle}
-              >
-                实扣 {audit.realMultiplier.toFixed(2)}x
-              </span>
-            )}
-            {audit?.cacheTested && (
-              <span
-                className={`ac-mini-tag ${audit.cacheStatus === 'discounted' ? 'ok' : 'warn'}`}
-                title={audit.cacheSummary}
-              >
-                缓存 {audit.cacheHitRatePct.toFixed(0)}%
-              </span>
-            )}
-            {audit?.stream?.fakeFirstTokenDetected && (
-              <span className="ac-mini-tag warn" title={audit.stream.diagnosis}>
-                疑假首字
-              </span>
-            )}
-            {iqMonitor?.enabled && (
-              <span
-                className={`ac-mini-tag ${iqMonitor.lastPassed === false ? 'warn' : 'ok'}`}
-                title={iqMonitor.lastResult?.summary || `每 ${iqMonitor.intervalMinutes} 分钟巡检`}
-              >
-                {iqMonitor.lastPassed === false ? '智商预警' : `${iqMonitor.intervalMinutes}m 巡检`}
-              </span>
-            )}
+        ) : balance ? (
+          <div className="ac-ti-err-block">
+            <span className="ac-ti-err-text" title={balance.text}>
+              {balance.text}
+            </span>
+            <button type="button" className="ac-ti-retry-link" onClick={onCheckBalance}>
+              重试
+            </button>
+          </div>
+        ) : (
+          <div className="ac-ti-balance">
+            <span className="ac-ti-whole is-muted">待读取额度</span>
           </div>
         )}
+
+        {hasLimitBar && balPct !== null && (
+          <div className="ac-ti-meter" aria-hidden="true">
+            <span className={`ac-ti-meter-fill is-${balLevel}`} style={{ width: `${balPct}%` }} />
+          </div>
+        )}
+
+        <div className="ac-ti-meta-line">
+          {metaSegments.length > 0 ? (
+            metaSegments.map((seg, idx) => (
+              <React.Fragment key={seg}>
+                {idx > 0 && <span className="ac-ti-sep" aria-hidden="true">·</span>}
+                <span className={seg === '余额不足' || seg === '智商预警' ? 'is-err' : ''}>{seg}</span>
+              </React.Fragment>
+            ))
+          ) : (
+            <span>{balance?.checkedAt ? `更新于 ${balance.checkedAt}` : entry.note || '点击右侧刷新实时额度'}</span>
+          )}
+          {balance?.checkedAt && metaSegments.length > 0 && (
+            <>
+              <span className="ac-ti-sep" aria-hidden="true">·</span>
+              <span className="ac-ti-time">{balance.checkedAt}</span>
+            </>
+          )}
+        </div>
       </div>
 
-      {/* Usage & Balance Section */}
-      {renderUsageBlock()}
+      {/* Bottom Machined Groove: Embossed Key Mask & Protocol (no fixed model name) + Controls */}
+      <div className="ac-ti-foot">
+        <div className="ac-ti-spec" onClick={onEdit} role="button" tabIndex={0} onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onEdit();
+          }
+        }} title="点击查看或编辑凭据与模型配置">
+          <span className="ac-ti-key-primary">{entry.mask || '未配置 API Key'}</span>
+          <span className="ac-ti-key-sub">{protoTag ? `${protoTag} 协议` : entry.note || '点击编辑配置'}</span>
+        </div>
 
-      {/* Footer Action Bar */}
-      <div className="ac-card-foot">
-        <div className="ac-foot-primary">{renderPrimaryAction(false)}</div>
-
-        <div className="ac-foot-icons">
-          <button
-            type="button"
-            className={`ac-ico-btn${checkingBalance ? ' is-spin' : ''}`}
-            disabled={checkingBalance}
-            title="查询实时余额"
-            aria-label="查询实时余额"
-            onClick={onCheckBalance}
-          >
-            <RefreshCw size={14.5} />
-          </button>
-          {onOpenAudit && (
+        <div className="ac-ti-foot-right">
+          <div className="ac-ti-tool-strip ac-ti-hover-fade">
             <button
               type="button"
-              className="ac-ico-btn"
-              title="实扣核验 / 智商巡检"
-              aria-label="实扣核验与智商巡检"
-              onClick={onOpenAudit}
+              className={`ac-ti-ico-btn${checkingBalance ? ' is-spin' : ''}`}
+              disabled={checkingBalance}
+              title="查询实时余额"
+              aria-label="查询实时余额"
+              onClick={onCheckBalance}
             >
-              <Activity size={14.5} />
+              <RefreshCw size={13.5} />
             </button>
-          )}
-          <UiDropdownMenu
-            label="API Key 更多操作"
-            items={keyMoreItems}
-            onSelect={handleKeyMoreSelect}
-            trigger={
+            {onOpenAudit && (
               <button
                 type="button"
-                className="ac-ico-btn"
-                title="更多操作"
-                aria-label="更多操作"
+                className="ac-ti-ico-btn"
+                title="实扣核验 / 智商巡检"
+                aria-label="实扣核验与智商巡检"
+                onClick={onOpenAudit}
               >
-                <MoreHorizontal size={15} />
+                <Activity size={13.5} />
               </button>
-            }
-          />
+            )}
+            <UiDropdownMenu
+              label="API Key 更多操作"
+              items={keyMoreItems}
+              onSelect={handleKeyMoreSelect}
+              trigger={
+                <button
+                  type="button"
+                  className="ac-ti-ico-btn"
+                  title="更多操作"
+                  aria-label="更多操作"
+                >
+                  <MoreHorizontal size={14} />
+                </button>
+              }
+            />
+          </div>
+          {renderTitaniumCta(false)}
         </div>
       </div>
     </article>
