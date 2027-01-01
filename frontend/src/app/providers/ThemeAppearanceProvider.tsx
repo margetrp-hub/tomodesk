@@ -31,7 +31,7 @@ export interface ThemeAppearanceContextValue {
   applyLiveWallpaper: (wp: LiveWallpaperState | null) => void;
 }
 
-const STORAGE_APPEARANCE = 'ohlao_ui_appearance_v2';
+const STORAGE_APPEARANCE = 'ohlao_ui_appearance_v3';
 const STORAGE_LIVE_SKIN = 'ohlao_live_skin_v1';
 const STORAGE_LIVE_WP = 'ohlao_live_wp_v1';
 
@@ -53,24 +53,24 @@ export function isWarmDesktopSurface(appearance: Pick<AppearancePrefs, 'pack' | 
   );
 }
 
-const DEFAULT_PACK = resolveThemePack('paper');
+const DEFAULT_PACK = resolveThemePack('base');
 
 const DEFAULT_APPEARANCE: AppearancePrefs = {
-  pack: DEFAULT_PACK?.id ?? 'paper',
-  design: (DEFAULT_PACK?.design as AppearanceDesign) ?? 'astryx',
-  palette: DEFAULT_PACK?.palette ?? 'vermilion',
+  pack: DEFAULT_PACK?.id ?? 'base',
+  design: (DEFAULT_PACK?.design as AppearanceDesign) ?? 'base',
+  palette: 'google',
   mode: 'light',
   modePreference: 'light',
-  material: (DEFAULT_PACK?.material as AppearanceMaterial) ?? 'solid',
-  glassVariant: (DEFAULT_PACK?.glassVariant as AppearanceGlassVariant) ?? 'clear',
+  material: 'solid',
+  glassVariant: 'clear',
   transparency: 86,
-  decoration: DEFAULT_PACK?.decoration ?? 'none',
-  font: DEFAULT_PACK?.font ?? 'system',
-  headingFont: DEFAULT_PACK?.headingFont ?? 'system',
+  decoration: 'none',
+  font: 'system',
+  headingFont: 'system',
   fontSize: 14,
   density: 'comfortable',
-  buttonFeel: DEFAULT_PACK?.buttonFeel ?? 'standard',
-  motion: DEFAULT_PACK?.motion ?? 'crisp',
+  buttonFeel: 'standard',
+  motion: 'crisp',
 };
 
 function clampTransparency(raw: unknown, fallback = 86): number {
