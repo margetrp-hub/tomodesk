@@ -23,6 +23,8 @@ function cleanAssetsDir() {
 function writeIndexHtml(metafile) {
   const outputs = metafile?.outputs ?? {};
   let entryJs = '';
+  let petJs = '';
+  let petCss = '';
   const cssFiles = [];
 
   for (const [outPath, info] of Object.entries(outputs)) {
@@ -34,7 +36,12 @@ function writeIndexHtml(metafile) {
         const bundleRel = path.relative(distDir, path.resolve(__dirname, info.cssBundle)).replaceAll('\\', '/');
         if (!cssFiles.includes(bundleRel)) cssFiles.unshift(bundleRel);
       }
-    } else if (rel.endsWith('.css') && !cssFiles.includes(rel)) {
+    } else if (ep.endsWith('src/pet-entry.tsx') && rel.endsWith('.js')) {
+      petJs = rel;
+      if (info.cssBundle) {
+        petCss = path.relative(distDir, path.resolve(__dirname, info.cssBundle)).replaceAll('\\', '/');
+      }
+    } else if (rel.endsWith('.css') && !rel.includes('/pet-') && !cssFiles.includes(rel)) {
       cssFiles.push(rel);
     }
   }
@@ -77,7 +84,27 @@ ${cssLinks}
 `;
 
   fs.writeFileSync(path.join(distDir, 'index.html'), html, 'utf8');
-  return { entryJs, entryCss: cssFiles.join(', ') };
+
+  if (petJs) {
+    const petHtml = `<!doctype html>
+<html lang="zh-CN" class="ohlao-pet-overlay-html">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="ag-token" content="__AG_SESSION_TOKEN__" />
+  <title>OHLAO Pet</title>
+  ${petCss ? `<link rel="stylesheet" href="./${petCss}" />` : ''}
+</head>
+<body class="ohlao-pet-overlay-body">
+  <div id="root"></div>
+  <script type="module" src="./${petJs}"></script>
+</body>
+</html>
+`;
+    fs.writeFileSync(path.join(distDir, 'pet.html'), petHtml, 'utf8');
+  }
+
+  return { entryJs, entryCss: cssFiles.join(', '), petJs, petCss };
 }
 
 /** @type {esbuild.Plugin} */
@@ -99,7 +126,7 @@ const htmlPlugin = {
 /** @type {esbuild.BuildOptions} */
 const buildOptions = {
   absWorkingDir: __dirname,
-  entryPoints: { main: 'src/main.tsx' },
+  entryPoints: { main: 'src/main.tsx', pet: 'src/pet-entry.tsx' },
   bundle: true,
   format: 'esm',
   splitting: true,

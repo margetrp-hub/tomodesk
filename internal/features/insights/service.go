@@ -34,6 +34,7 @@ type Service struct {
 	host   *appctx.Host
 	deps   Deps
 	worker workerState
+	native nativeCacheState
 
 	billingMu    sync.Mutex
 	billingAt    time.Time
@@ -172,21 +173,6 @@ func (s *Service) FetchCachedGatewayAccountSnapshot(force bool) map[string]any {
 }
 
 func (s *Service) QueryInsights(opts QueryOpts) (map[string]any, int) {
-	node := s.findNode()
-	if node == "" {
-		return map[string]any{
-			"ok":       false,
-			"needNode": true,
-			"error":    "尚未检测到 Node.js 22+ 运行时，请先点击「一键安装内置运行环境」后即可统计全端本地会话。",
-		}, http.StatusOK
-	}
-	scriptPath, err := s.EnsureRuntimeScript()
-	if err != nil {
-		return map[string]any{"ok": false, "error": err.Error()}, http.StatusInternalServerError
-	}
-	if opts.CacheFilePath == "" {
-		opts.CacheFilePath = s.CacheFilePath()
-	}
 	if opts.Client == "" {
 		opts.Client = "all"
 	}
@@ -198,10 +184,9 @@ func (s *Service) QueryInsights(opts QueryOpts) (map[string]any, int) {
 	}
 
 	var (
-		wg      sync.WaitGroup
-		acct    map[string]any
-		res     map[string]any
-		workErr error
+		wg   sync.WaitGroup
+		acct map[string]any
+		res  map[string]any
 	)
 	wg.Add(2)
 	go func() {
@@ -210,17 +195,10 @@ func (s *Service) QueryInsights(opts QueryOpts) (map[string]any, int) {
 	}()
 	go func() {
 		defer wg.Done()
-		res, workErr = s.CallWorker(node, scriptPath, opts)
+		res = s.QueryNativeInsights(opts)
 	}()
 	wg.Wait()
 
-	if workErr != nil {
-		return map[string]any{
-			"ok":             false,
-			"error":          workErr.Error(),
-			"gatewayAccount": acct,
-		}, http.StatusInternalServerError
-	}
 	res["gatewayAccount"] = acct
 	res["extraDirs"] = opts.ExtraDirs
 	return res, http.StatusOK
@@ -232,12 +210,17 @@ func (s *Service) QueryHandoff(client, sessID string) (map[string]any, int) {
 	if client == "" || sessID == "" {
 		return map[string]any{"ok": false, "error": "缺少会话 client 或 id 参数"}, http.StatusBadRequest
 	}
+	extraDirs := s.ConfiguredExtraSessionDirs()
+	// Prefer zero-Node pure-Go handoff first; only delegate binary/unsupported formats if Node exists
+	if res, ok := s.QueryNativeHandoff(client, sessID, extraDirs); ok {
+		return res, http.StatusOK
+	}
 	node := s.findNode()
 	if node == "" {
 		return map[string]any{
 			"ok":       false,
 			"needNode": true,
-			"error":    "尚未检测到 Node.js 22+ 运行时，请先点击「一键安装内置运行环境」。",
+			"error":    "该客户端会话为二进制格式，当前未检测到 Node.js，仅支持 Claude / Codex / Gemini 原生解析。",
 		}, http.StatusOK
 	}
 	scriptPath, err := s.EnsureRuntimeScript()
@@ -247,7 +230,7 @@ func (s *Service) QueryHandoff(client, sessID string) (map[string]any, int) {
 	res, err := s.CallWorkerAction(node, scriptPath, "handoff", HandoffOpts{
 		Client:    client,
 		ID:        sessID,
-		ExtraDirs: s.ConfiguredExtraSessionDirs(),
+		ExtraDirs: extraDirs,
 	})
 	if err != nil {
 		return map[string]any{"ok": false, "error": err.Error()}, http.StatusInternalServerError

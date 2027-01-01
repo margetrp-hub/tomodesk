@@ -1,5 +1,10 @@
 import React from 'react';
-import { AppDataProvider, useAppData, type AppDataContextValue } from '@/app/providers/AppDataProvider';
+import {
+  AppDataProvider,
+  useAppData,
+  type AppDataContextValue,
+  type ShellRuntimeMode,
+} from '@/app/providers/AppDataProvider';
 import { NavigationProvider, useNavigation, type NavigationContextValue } from '@/app/providers/NavigationProvider';
 import {
   OverlayFeedbackProvider,
@@ -45,12 +50,18 @@ export type AppContextValue = NavigationContextValue &
  * Components can subscribe to granular hooks (`useNavigation`, `useThemeAppearance`,
  * `useOverlayFeedback`, `useAppData`) or use the `useApp` facade.
  */
-export function AppProvider({ children }: { children: React.ReactNode }) {
+export function AppProvider({
+  children,
+  shellMode = 'main',
+}: {
+  children: React.ReactNode;
+  shellMode?: ShellRuntimeMode;
+}) {
   return (
     <ThemeAppearanceProvider>
       <NavigationProvider>
         <OverlayFeedbackProvider>
-          <AppDataProvider>{children}</AppDataProvider>
+          <AppDataProvider shellMode={shellMode}>{children}</AppDataProvider>
         </OverlayFeedbackProvider>
       </NavigationProvider>
     </ThemeAppearanceProvider>

@@ -355,7 +355,7 @@ export function App() {
   }, []);
 
   return (
-    <AppProvider>
+    <AppProvider shellMode={shellMode}>
       {shellMode === 'pet' ? (
         <PetOverlayShell />
       ) : shellMode === 'tray' ? (

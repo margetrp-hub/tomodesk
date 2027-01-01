@@ -38,7 +38,15 @@ function readSavedPlatformOrder(): string[] {
 
 const AppDataContext = createContext<AppDataContextValue | null>(null);
 
-export function AppDataProvider({ children }: { children: React.ReactNode }) {
+export type ShellRuntimeMode = 'main' | 'tray' | 'pet';
+
+export function AppDataProvider({
+  children,
+  shellMode = 'main',
+}: {
+  children: React.ReactNode;
+  shellMode?: ShellRuntimeMode;
+}) {
   const {
     setActiveTab,
     setAgentView,
@@ -206,7 +214,26 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
   );
 
   useEffect(() => {
+    // Pet overlay only renders mascot & uses its own lightweight /api/diy/state + /api/pet/events;
+    // skip full /api/state, update polling, and duplicate /api/events SSE entirely.
+    if (shellMode === 'pet') {
+      setLoading(false);
+      return;
+    }
+
     void refreshState();
+
+    // Tray popover refreshes on demand when opened; skip duplicate SSE and update polling.
+    if (shellMode === 'tray') {
+      const onTrayRefresh = () => {
+        void refreshState();
+      };
+      window.addEventListener('ohlao:refresh-state', onTrayRefresh);
+      return () => {
+        window.removeEventListener('ohlao:refresh-state', onTrayRefresh);
+      };
+    }
+
     void checkForUpdate({ silent: true });
 
     const intervalId = window.setInterval(() => {
@@ -239,9 +266,10 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       window.removeEventListener('ohlao:refresh-state', onTrayRefresh);
       unsub();
     };
-  }, [refreshState, appendLog, checkForUpdate]);
+  }, [shellMode, refreshState, appendLog, checkForUpdate]);
 
   useEffect(() => {
+    if (shellMode !== 'main') return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.isComposing) return;
       const mod = e.ctrlKey || e.metaKey;
@@ -302,6 +330,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
+    shellMode,
     toggleSidebarCollapsed, closeAllPrimaryModals, triggerLatestUndo,
     refreshState, closeTopmostModal, setActiveTab, setAgentView, setAppearanceView, setCommandPaletteOpen,
   ]);

@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime/debug"
 	"sync"
 	"syscall"
 	"time"
@@ -69,6 +70,19 @@ func (o serveCoreOptions) log(format string, args ...any) {
 // runServeCore 监听随机端口、报协议行、服务至退出触发。
 // 退出码：0 = stdin EOF / 信号触发的优雅退出；1 = 监听或服务异常。
 func runServeCore(opts serveCoreOptions) int {
+	// Sidecar memory budget: keep idle Go core lean (~18-28 MB) and promptly return freed pages to Windows
+	if opts.mode == "sidecar" {
+		if os.Getenv("GOMEMLIMIT") == "" {
+			debug.SetMemoryLimit(36 << 20)
+		}
+		if os.Getenv("GOGC") == "" {
+			debug.SetGCPercent(40)
+		}
+		go func() {
+			time.Sleep(4 * time.Second)
+			debug.FreeOSMemory()
+		}()
+	}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		opts.log("%s listen failed: %v", opts.mode, err)

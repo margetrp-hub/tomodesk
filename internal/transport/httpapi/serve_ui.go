@@ -39,12 +39,19 @@ func ServeUI(w http.ResponseWriter, r *http.Request, cfg UIServerConfig) {
 	if cfg.DistFS != nil {
 		distFS = cfg.DistFS()
 	}
-	if reqPath == "/" || reqPath == "/index.html" {
+	if reqPath == "/" || reqPath == "/index.html" || reqPath == "/pet.html" {
 		if distFS == nil {
 			http.Error(w, "UI bundle unavailable", http.StatusServiceUnavailable)
 			return
 		}
-		rawHTML, err := fs.ReadFile(distFS, "index.html")
+		targetFile := "index.html"
+		if reqPath == "/pet.html" {
+			targetFile = "pet.html"
+		}
+		rawHTML, err := fs.ReadFile(distFS, targetFile)
+		if (err != nil || len(rawHTML) == 0) && targetFile != "index.html" {
+			rawHTML, err = fs.ReadFile(distFS, "index.html")
+		}
 		if err != nil || len(rawHTML) == 0 {
 			http.Error(w, "UI bundle not built (run frontend build)", http.StatusServiceUnavailable)
 			return

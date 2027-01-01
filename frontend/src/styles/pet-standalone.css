@@ -1,0 +1,52 @@
+/* Ultra-light standalone tokens for Desktop Pet Overlay (~2 KB instead of 879 KB CraftUI CSS) */
+:root {
+  --ui-font-sans: 'Segoe UI Variable', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI', system-ui, sans-serif;
+  --ui-canvas: #eff1f5;
+  --ui-surface: #ffffff;
+  --ui-soft: #f3f5f9;
+  --ui-text: #14161a;
+  --ui-muted: #5c6576;
+  --ui-border: rgba(15, 23, 42, 0.12);
+  --ui-accent: #0b57d0;
+  --ui-on-accent: #ffffff;
+  --ui-success: #15803d;
+  --ui-warning: #d97706;
+  --ui-danger: #dc2626;
+  --ui-info: #0b57d0;
+  --ui-overlay-shadow: 0 10px 28px -8px rgba(15, 23, 42, 0.22), 0 2px 6px rgba(15, 23, 42, 0.08);
+}
+
+[data-ui-mode='dark'] {
+  --ui-canvas: #111317;
+  --ui-surface: #1b1f29;
+  --ui-soft: #232836;
+  --ui-text: #eef2f8;
+  --ui-muted: #9aa4b8;
+  --ui-border: rgba(255, 255, 255, 0.12);
+  --ui-accent: #5ba4ff;
+  --ui-on-accent: #0b1628;
+  --ui-overlay-shadow: 0 12px 32px -8px rgba(0, 0, 0, 0.65);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root,
+.ohlao-pet-overlay-root {
+  margin: 0;
+  padding: 0;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  font-family: var(--ui-font-sans);
+  color: var(--ui-text);
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
