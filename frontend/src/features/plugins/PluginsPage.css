@@ -256,7 +256,7 @@
   border-radius: 5px;
   border: 1.5px solid color-mix(in srgb, var(--ui-muted) 42%, var(--ui-border));
   background: var(--ui-surface);
-  color: var(--ui-accent-contrast);
+  color: var(--ui-on-accent);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -271,6 +271,7 @@
 .plg-matrix-chk.checked {
   background: var(--ui-accent);
   border-color: var(--ui-accent);
+  color: var(--ui-on-accent);
 }
 
 .plg-matrix-acts-cell {

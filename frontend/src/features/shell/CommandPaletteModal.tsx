@@ -102,8 +102,8 @@ export function CommandPaletteModal() {
       {
         id: 'nav-main',
         group: '导航',
-        label: '前往 · Agent 总览',
-        keywords: 'agent home workbench main 工具 首页',
+        label: '前往 · 全部应用',
+        keywords: 'apps home workbench main 应用 工具 首页',
         shortcut: 'Ctrl+1',
         Icon: Plug,
         run: () => {

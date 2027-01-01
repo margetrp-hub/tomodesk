@@ -97,46 +97,64 @@
   gap: 8px;
 }
 
-/* Top Agent Hero Card */
-.rail-agent-block {
+/* Top Apps Section (Direct client list + pin/hide/config) */
+.rail-apps-block {
   display: flex;
   flex-direction: column;
   gap: 3px;
 }
 
-.rail-agent-card {
+.rail-shell.is-collapsed .rail-apps-block {
+  width: 100%;
+  align-items: center;
+}
+
+.rail-apps-head {
+  position: relative;
   display: flex;
   align-items: center;
-  height: 34px;
-  border-radius: 9px;
-  border: 1px solid var(--ui-desk-hairline, var(--ui-border));
-  background: color-mix(in srgb, var(--ui-desk-island, var(--ui-surface)) 76%, transparent);
+  height: 33px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
   transition: border-color 120ms ease, background-color 120ms ease, box-shadow 120ms ease;
 }
 
-.rail-agent-card:hover {
-  background: var(--ui-desk-island, var(--ui-surface));
-  border-color: var(--ui-desk-hairline-strong, var(--ui-border));
+.rail-apps-head:hover {
+  background: color-mix(in srgb, var(--ui-text) 5%, transparent);
 }
 
-.rail-agent-card.is-active {
+.rail-apps-head.is-active {
   background: var(--ui-desk-raised, var(--ui-surface));
-  border-color: var(--ui-desk-hairline-strong, var(--ui-border));
+  border-color: var(--ui-desk-hairline, var(--ui-border));
   box-shadow:
     inset 0 1px 0 color-mix(in srgb, var(--ui-desk-raised, var(--ui-surface)) 92%, transparent),
-    0 1px 2px color-mix(in srgb, var(--ui-text) 7%, transparent);
+    0 1px 2px color-mix(in srgb, var(--ui-text) 6%, transparent);
 }
 
-.rail-shell.is-collapsed .rail-agent-card {
+.rail-apps-head.is-active::before {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 2.5px;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--ui-accent);
+}
+
+.rail-shell.is-collapsed .rail-apps-head {
   width: 36px;
+  height: 34px;
   justify-content: center;
 }
 
-.rail-agent-main-btn {
+.rail-apps-main-btn {
   flex: 1;
   min-width: 0;
   height: 100%;
-  padding: 0 9px;
+  padding: 0 6px 0 11px;
   border: 0;
   background: transparent;
   color: var(--ui-text);
@@ -150,21 +168,40 @@
   text-align: left;
 }
 
-.rail-shell.is-collapsed .rail-agent-main-btn {
+.rail-apps-head.is-active .rail-nav-ico {
+  color: var(--ui-accent);
+  opacity: 1;
+}
+
+.rail-shell.is-collapsed .rail-apps-main-btn {
   padding: 0;
   justify-content: center;
 }
 
-.rail-agent-title {
+.rail-apps-title {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.rail-agent-chev {
-  width: 26px;
-  height: 26px;
-  margin-right: 3px;
+.rail-apps-count {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ui-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.rail-apps-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  padding-right: 3px;
+  flex-shrink: 0;
+}
+
+.rail-mini-btn {
+  width: 22px;
+  height: 22px;
   border: 0;
   border-radius: 6px;
   background: transparent;
@@ -173,56 +210,54 @@
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  flex-shrink: 0;
   transition: background-color 120ms ease, color 120ms ease;
 }
 
-.rail-agent-chev:hover {
-  background: color-mix(in srgb, var(--ui-text) 6%, transparent);
+.rail-mini-btn:hover {
+  background: color-mix(in srgb, var(--ui-text) 7%, transparent);
   color: var(--ui-text);
 }
 
-.rail-agent-children {
+.rail-apps-list {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding-left: 8px;
 }
 
-.rail-sub-row {
-  position: relative;
+.rail-shell.is-collapsed .rail-apps-list {
   width: 100%;
-  height: 29px;
-  padding: 0 9px 0 11px;
-  border: 1px solid transparent;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--ui-muted);
-  font-family: inherit;
-  font-size: 12.5px;
-  font-weight: 500;
+  align-items: center;
+}
+
+.rail-app-item {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 8px;
-  cursor: pointer;
-  min-width: 0;
-  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+  width: 100%;
+  height: 30px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  transition: background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
 }
 
-.rail-sub-row:hover {
+.rail-shell.is-collapsed .rail-app-item {
+  width: 36px;
+  height: 32px;
+  justify-content: center;
+}
+
+.rail-app-item:hover {
   background: color-mix(in srgb, var(--ui-text) 5%, transparent);
-  color: var(--ui-text);
 }
 
-.rail-sub-row.active {
+.rail-app-item.active {
   background: var(--ui-desk-raised, var(--ui-surface));
   border-color: var(--ui-desk-hairline, var(--ui-border));
-  color: var(--ui-text);
-  font-weight: 580;
   box-shadow: 0 1px 2px color-mix(in srgb, var(--ui-text) 6%, transparent);
 }
 
-.rail-sub-row.active::before {
+.rail-app-item.active::before {
   content: '';
   position: absolute;
   left: 3px;
@@ -232,6 +267,249 @@
   height: 13px;
   border-radius: 999px;
   background: var(--ui-accent);
+}
+
+.rail-app-btn {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 8px 0 11px;
+  border: 0;
+  background: transparent;
+  color: var(--ui-muted);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.rail-shell.is-collapsed .rail-app-btn {
+  padding: 0;
+  justify-content: center;
+}
+
+.rail-app-item:hover .rail-app-btn,
+.rail-app-item.active .rail-app-btn {
+  color: var(--ui-text);
+}
+
+.rail-app-item.active .rail-app-btn {
+  font-weight: 580;
+}
+
+.rail-app-tail {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.rail-pin-mark {
+  color: var(--ui-accent);
+  opacity: 0.72;
+}
+
+.rail-app-acts {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding-left: 6px;
+  border-radius: 6px;
+  background: var(--ui-desk-shell, var(--ui-canvas));
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 110ms ease;
+}
+
+.rail-app-item.active .rail-app-acts {
+  background: var(--ui-desk-raised, var(--ui-surface));
+}
+
+.rail-app-item:hover .rail-app-acts,
+.rail-app-item:focus-within .rail-app-acts {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.rail-app-item:hover .rail-app-tail,
+.rail-app-item:focus-within .rail-app-tail {
+  opacity: 0;
+}
+
+.rail-app-act-btn {
+  width: 21px;
+  height: 21px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ui-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 110ms ease, color 110ms ease;
+}
+
+.rail-app-act-btn:hover {
+  background: color-mix(in srgb, var(--ui-text) 8%, transparent);
+  color: var(--ui-text);
+}
+
+.rail-app-act-btn.is-on {
+  color: var(--ui-accent);
+}
+
+.rail-hidden-hint {
+  margin: 2px 0 0;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ui-muted);
+  font-family: inherit;
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.rail-hidden-hint:hover {
+  background: color-mix(in srgb, var(--ui-text) 5%, transparent);
+  color: var(--ui-text);
+}
+
+/* Sidebar Apps Config Modal */
+.rail-cfg-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-height: 54vh;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.rail-cfg-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rail-cfg-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ui-muted);
+  padding: 0 2px;
+}
+
+.rail-cfg-sec-cnt {
+  font-variant-numeric: tabular-nums;
+}
+
+.rail-cfg-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.rail-cfg-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--ui-desk-hairline, var(--ui-border));
+  background: var(--ui-desk-raised, var(--ui-surface));
+  transition: opacity 120ms ease, border-color 120ms ease;
+}
+
+.rail-cfg-row.is-hidden {
+  opacity: 0.62;
+  background: var(--ui-desk-subtle, var(--ui-soft));
+}
+
+.rail-cfg-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.rail-cfg-name {
+  font-size: 12.5px;
+  font-weight: 560;
+  color: var(--ui-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rail-cfg-sub {
+  font-size: 11px;
+  color: var(--ui-muted);
+}
+
+.rail-cfg-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.rail-cfg-icon-btn {
+  width: 24px;
+  height: 24px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ui-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.rail-cfg-icon-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ui-text) 6%, transparent);
+  color: var(--ui-text);
+}
+
+.rail-cfg-icon-btn:disabled {
+  opacity: 0.32;
+  cursor: default;
+}
+
+.rail-cfg-icon-btn.is-pinned {
+  color: var(--ui-accent);
+  background: color-mix(in srgb, var(--ui-accent) 11%, transparent);
+  border-color: color-mix(in srgb, var(--ui-accent) 28%, transparent);
+}
+
+.rail-cfg-footer {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.rail-cfg-footer-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
 
 /* Clean Section Groups */

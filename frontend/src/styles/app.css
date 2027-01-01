@@ -1129,9 +1129,12 @@ body,
   /* Mobile: icon rail only — labels/meta/group text hidden, dock carries names */
   .ohlao-sidebar .ohlao-side-meta,
   .ohlao-sidebar .ohlao-side-title-wrap,
-  .ohlao-sidebar .rail-agent-title,
-  .ohlao-sidebar .rail-agent-chev,
-  .ohlao-sidebar .rail-agent-children,
+  .ohlao-sidebar .rail-apps-title,
+  .ohlao-sidebar .rail-apps-count,
+  .ohlao-sidebar .rail-apps-actions,
+  .ohlao-sidebar .rail-app-tail,
+  .ohlao-sidebar .rail-app-acts,
+  .ohlao-sidebar .rail-hidden-hint,
   .ohlao-sidebar .rail-nav-label,
   .ohlao-sidebar .rail-nav-metric,
   .ohlao-sidebar .rail-nav-action,
@@ -1141,6 +1144,13 @@ body,
   .ohlao-sidebar .rail-brand-meta,
   .ohlao-sidebar .rail-foot-btn span {
     display: none !important;
+  }
+  .ohlao-sidebar .rail-apps-head,
+  .ohlao-sidebar .rail-apps-main-btn,
+  .ohlao-sidebar .rail-app-item,
+  .ohlao-sidebar .rail-app-btn {
+    padding: 0;
+    justify-content: center;
   }
   .ohlao-sidebar .rail-brand-drag {
     justify-content: center;

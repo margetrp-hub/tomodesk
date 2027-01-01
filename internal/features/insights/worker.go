@@ -110,7 +110,7 @@ func (w *workerState) ensureStartedLocked(nodePath, scriptPath string, cmdFactor
 	if cmdFactory != nil {
 		cmd = cmdFactory(nodePath, scriptPath)
 	} else {
-		cmd = sysutil.HiddenCmd(nodePath, "--disable-warning=ExperimentalWarning", scriptPath, "--daemon-stdio")
+		cmd = sysutil.HiddenCmd(nodePath, "--max-old-space-size=96", "--disable-warning=ExperimentalWarning", scriptPath, "--daemon-stdio")
 	}
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
@@ -198,7 +198,7 @@ func (s *Service) CallWorkerAction(nodePath, scriptPath, action string, opts any
 	}
 	idleTimeout := s.deps.IdleTimeout
 	if idleTimeout <= 0 {
-		idleTimeout = 8 * time.Minute
+		idleTimeout = 25 * time.Second
 	}
 
 	for attempt := 0; attempt < 2; attempt++ {

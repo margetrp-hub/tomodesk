@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Archive,
+  ArrowLeft,
   ArrowUpCircle,
   Cloud,
   Download,
@@ -10,7 +11,6 @@ import {
   HardDrive,
   HeartPulse,
   Keyboard,
-  Link2,
   Lock,
   Monitor,
   Palette,
@@ -40,7 +40,7 @@ import {
 } from '@ai-design-system/react/core';
 import { AI_SQUAD_PERSONAS, useSkinsStudio } from '@/features/appearance';
 import { PlatformLogo } from '@/shared/ui/PlatformLogo';
-import { apiGet, apiPost, cleanHost, openExternalUrl } from '@/lib/api';
+import { apiGet, apiPost, cleanHost, openExternalUrl, windowDrag, windowMaximize } from '@/lib/api';
 import { useApp } from '@/store/AppContext';
 import type {
   AccountState,
@@ -66,6 +66,7 @@ type SettingsScope = 'assistant' | 'client' | 'backup';
 interface SettingsNavItem {
   id: SettingsSectionId;
   label: string;
+  subtitle: string;
   scope: SettingsScope;
   keywords: string;
   Icon: React.ComponentType<{ size?: number; strokeWidth?: number }>;
@@ -89,13 +90,15 @@ const SETTINGS_NAV_GROUPS: SettingsNavGroup[] = [
       {
         id: 'general',
         label: '常规',
+        subtitle: '开机自启、全局唤起热键、快捷键与版本更新。',
         scope: 'assistant',
-        keywords: '常规 启动 开机 自启 热键 快捷键 协议 快捷方式 版本 升级 更新 general hotkey autostart',
+        keywords: '常规 启动 开机 自启 热键 快捷键 版本 升级 更新 general hotkey autostart',
         Icon: Settings,
       },
       {
         id: 'appearance',
         label: '界面',
+        subtitle: '主题明暗、视觉风格、字体字号与排版密度。',
         scope: 'assistant',
         keywords: '外观 界面 主题 浅色 深色 暗色 字体 字号 密度 玻璃 极简 appearance theme font',
         Icon: Palette,
@@ -103,6 +106,7 @@ const SETTINGS_NAV_GROUPS: SettingsNavGroup[] = [
       {
         id: 'pet',
         label: '桌宠',
+        subtitle: '桌面精灵显示开关、悬浮方式与陪伴角色。',
         scope: 'assistant',
         keywords: '桌宠 哈吉米 AI天团 悬浮 全屏 气泡 大小 3D 精灵 pet mascot overlay',
         Icon: Smile,
@@ -118,6 +122,7 @@ const SETTINGS_NAV_GROUPS: SettingsNavGroup[] = [
       {
         id: 'client-skins',
         label: '皮肤',
+        subtitle: '多端主题包、壁纸开屏与像素精灵同步。',
         scope: 'client',
         keywords: '皮肤 外观 agtheme 壁纸 开屏 提示音 精灵 codex antigravity claude cursor',
         Icon: Sparkles,
@@ -125,6 +130,7 @@ const SETTINGS_NAV_GROUPS: SettingsNavGroup[] = [
       {
         id: 'client-paths',
         label: '目录',
+        subtitle: '自动扫描与手动指定各客户端配置目录。',
         scope: 'client',
         keywords: '目录 路径 配置目录 工作区 扫描 重扫 codex claude antigravity config path workspace',
         Icon: FolderCog,
@@ -132,6 +138,7 @@ const SETTINGS_NAV_GROUPS: SettingsNavGroup[] = [
       {
         id: 'providers',
         label: '线路',
+        subtitle: '中转节点测速、自定义站点与云端工坊接入。',
         scope: 'client',
         keywords: '站点 供应商 线路 测速 节点 工坊 云端 账号 余额 provider site endpoint cloud',
         Icon: Globe,
@@ -139,8 +146,9 @@ const SETTINGS_NAV_GROUPS: SettingsNavGroup[] = [
       {
         id: 'client-doctor',
         label: '体检',
+        subtitle: '冲突变量诊断、自愈修复、快捷方式与缓存清理。',
         scope: 'client',
-        keywords: '体检 自愈 诊断 环境变量 冲突 缓存 清理 整理 doctor heal tidy cache',
+        keywords: '体检 自愈 诊断 环境变量 冲突 缓存 清理 整理 快捷方式 doctor heal tidy cache',
         Icon: HeartPulse,
       },
     ],
@@ -154,6 +162,7 @@ const SETTINGS_NAV_GROUPS: SettingsNavGroup[] = [
       {
         id: 'backup',
         label: '备份还原',
+        subtitle: '本机配置快照、脱敏跨机迁移与旧工具一键导入。',
         scope: 'backup',
         keywords: '备份 快照 恢复 导出 导入 跨机 迁移 重置 还原 出厂 snapshot export import reset',
         Icon: Archive,
@@ -163,7 +172,7 @@ const SETTINGS_NAV_GROUPS: SettingsNavGroup[] = [
 ];
 
 const SHORTCUT_ITEMS: Array<{ label: string; keys: string }> = [
-  { label: '切换 Agent / 供应商 / 用量 / MCP / 记忆库', keys: 'Ctrl + 1~5' },
+  { label: '切换 全部应用 / 供应商 / 用量 / MCP / 记忆库', keys: 'Ctrl + 1~5' },
   { label: '打开命令面板', keys: 'Ctrl + K' },
   { label: '聚焦账号搜索框', keys: '/' },
   { label: '收起 / 展开左侧栏', keys: 'Ctrl + B' },
@@ -1049,44 +1058,48 @@ export function SettingsModal() {
     }
   };
 
-  const scopeBadgeText =
-    activeNavMeta.item.scope === 'assistant'
-      ? '仅影响 OHLAO 助手自身'
-      : activeNavMeta.item.scope === 'client'
-        ? '同步写入本机 AI 客户端'
-        : '本机快照与安全恢复';
-
   const brandName = state?.brand?.displayName || state?.brand?.appName || 'OHLAO 助手';
   const skinTargets = skinsState?.targets ?? [];
   const activePet3D = Boolean(diy.mascotEnabled) && diy.petType !== 'off' && diy.petType !== 'pixel';
+  void protocolBusy;
+  void handleRegisterProtocol;
 
   return (
     <div
-      className="ohlao-modal-backdrop"
+      className="ohlao-modal-backdrop is-settings-fullpage"
       role="dialog"
       aria-modal="true"
       aria-label="设置"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) closeSettingsModal();
-      }}
     >
       <div className="ohlao-modal-card settings-nisoo">
-        <div className="ohlao-modal-head">
-          <div className="ohlao-modal-title">设置</div>
-          <button type="button" className="ohlao-icon-btn" aria-label="关闭" onClick={closeSettingsModal}>
-            <X size={15} />
-          </button>
-        </div>
-
         <div className="cm-settings-shell">
-          {/* Nisoo-style grouped sidebar with live keyword search */}
+          {/* Nisoo-style grouped sidebar with ← 返回应用 + live keyword search */}
           <aside className="cm-settings-sidebar" aria-label="设置分组">
+            <div
+              className="cm-settings-sidebar-top ui-window-drag"
+              onMouseDown={(e) => {
+                if (e.detail >= 2) return;
+                if ((e.target as HTMLElement | null)?.closest('button')) return;
+                windowDrag();
+              }}
+              onDoubleClick={() => void windowMaximize()}
+            >
+              <button
+                type="button"
+                className="cm-settings-back-btn"
+                onClick={closeSettingsModal}
+              >
+                <ArrowLeft size={14.5} strokeWidth={2} />
+                <span>返回应用</span>
+              </button>
+            </div>
+
             <div className="cm-settings-search-wrap">
               <Search size={13} className="cm-settings-search-ico" />
               <input
                 type="text"
                 className="cm-settings-search-inp"
-                placeholder="搜索设置项…"
+                placeholder="搜索设置…"
                 value={navQuery}
                 onChange={(e) => setNavQuery(e.target.value)}
                 aria-label="搜索设置"
@@ -1113,9 +1126,6 @@ export function SettingsModal() {
                   <div key={group.id} className="cm-settings-nav-group">
                     <div className="cm-settings-group-head">
                       <span className="cm-settings-group-label">{group.label}</span>
-                      <span className={`cm-settings-group-tag${group.scope === 'client' ? ' client' : ''}`}>
-                        {group.tag}
-                      </span>
                     </div>
                     {group.items.map(({ id, label, Icon }) => (
                       <button
@@ -1159,50 +1169,62 @@ export function SettingsModal() {
             </div>
           </aside>
 
-          {/* Main Settings Content Pane */}
-          <div className="cm-settings-pane">
-            <div className="cm-pane-hero">
-              <div className="cm-pane-hero-left">
-                <h3 className="cm-pane-title">{activeNavMeta.item.label}</h3>
-                <span
-                  className={`cm-scope-pill${
-                    activeNavMeta.item.scope === 'assistant'
-                      ? ' assistant'
-                      : activeNavMeta.item.scope === 'client'
-                        ? ' client'
-                        : ''
-                  }`}
-                >
-                  {scopeBadgeText}
-                </span>
-              </div>
-              {section === 'pet' && (
-                <UiButton
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    closeSettingsModal();
-                    openDiyItem('pet');
-                  }}
-                >
-                  <Sparkles size={13} />
-                  <span>上传自定义桌宠</span>
-                </UiButton>
-              )}
-              {section === 'client-skins' && (
-                <UiButton
-                  variant="primary"
-                  size="sm"
-                  onClick={() => {
-                    closeSettingsModal();
-                    openDiyItem('themes');
-                  }}
-                >
-                  <Sparkles size={13} />
-                  <span>打开外观与桌宠</span>
-                </UiButton>
-              )}
+          {/* Right Nisoo-style Centered Full-Width Canvas */}
+          <div className="cm-settings-main">
+            <div
+              className="cm-settings-topbar ui-window-drag"
+              onMouseDown={(e) => {
+                if (e.detail >= 2) return;
+                if ((e.target as HTMLElement | null)?.closest('button')) return;
+                windowDrag();
+              }}
+              onDoubleClick={() => void windowMaximize()}
+            >
+              <button
+                type="button"
+                className="ohlao-winbtn"
+                aria-label="关闭设置"
+                title="返回应用 (Esc)"
+                onClick={closeSettingsModal}
+              >
+                <X size={15} strokeWidth={1.8} />
+              </button>
             </div>
+
+            <div className="cm-settings-pane">
+              <div className="cm-settings-canvas">
+                <div className="cm-pane-hero">
+                  <div className="cm-pane-hero-left">
+                    <h3 className="cm-pane-title">{activeNavMeta.item.label}</h3>
+                    <p className="cm-pane-subtitle">{activeNavMeta.item.subtitle}</p>
+                  </div>
+                  {section === 'pet' && (
+                    <UiButton
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        closeSettingsModal();
+                        openDiyItem('pet');
+                      }}
+                    >
+                      <Sparkles size={13} />
+                      <span>上传自定义桌宠</span>
+                    </UiButton>
+                  )}
+                  {section === 'client-skins' && (
+                    <UiButton
+                      variant="primary"
+                      size="sm"
+                      onClick={() => {
+                        closeSettingsModal();
+                        openDiyItem('themes');
+                      }}
+                    >
+                      <Sparkles size={13} />
+                      <span>打开外观与桌宠</span>
+                    </UiButton>
+                  )}
+                </div>
 
             {/* 1. ASSISTANT: General, Autostart, Hotkeys, Shortcuts & Version */}
             {section === 'general' && (
@@ -1245,35 +1267,6 @@ export function SettingsModal() {
                         disabled={hotkeyBusy}
                         onCheckedChange={(v) => void handleToggleHotkey(v)}
                       />
-                    </div>
-
-                    <div className="ohlao-hairline-row">
-                      <div className="cm-row-main">
-                        <div className="cm-row-title">
-                          <Link2 size={14} />
-                          <span>协议与快捷方式</span>
-                          <span className="cm-kbd">{deepLinkScheme}://</span>
-                          {state?.protocolRegistered && <UiBadge variant="dot" tone="success">已注册</UiBadge>}
-                        </div>
-                      </div>
-                      <div className="cm-row-actions">
-                        <UiButton
-                          variant="outline"
-                          size="sm"
-                          loading={protocolBusy}
-                          onClick={() => void handleRegisterProtocol()}
-                        >
-                          注册协议
-                        </UiButton>
-                        <UiButton
-                          variant="outline"
-                          size="sm"
-                          loading={shortcutBusy}
-                          onClick={() => void handleCreateShortcut()}
-                        >
-                          创建快捷方式
-                        </UiButton>
-                      </div>
                     </div>
                   </div>
                 </div>
@@ -2161,6 +2154,9 @@ export function SettingsModal() {
                   <div className="cm-section-head">
                     <span className="cm-section-title">全端冗余缓存与过期备份清理</span>
                     <div className="cm-row-actions">
+                      <UiButton variant="outline" size="sm" loading={shortcutBusy} onClick={() => void handleCreateShortcut()}>
+                        桌面快捷方式
+                      </UiButton>
                       <UiButton variant="outline" size="sm" loading={tidyBusy} onClick={() => void handleTidyApply(false)}>
                         {!tidyBusy && <Sparkles size={13} />}
                         无损清理
@@ -2387,6 +2383,8 @@ export function SettingsModal() {
                 </div>
               </>
             )}
+              </div>
+            </div>
           </div>
         </div>
       </div>

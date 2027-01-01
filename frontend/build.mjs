@@ -23,31 +23,27 @@ function cleanAssetsDir() {
 function writeIndexHtml(metafile) {
   const outputs = metafile?.outputs ?? {};
   let entryJs = '';
-  let entryCss = '';
+  const cssFiles = [];
 
   for (const [outPath, info] of Object.entries(outputs)) {
     const rel = path.relative(distDir, path.resolve(__dirname, outPath)).replaceAll('\\', '/');
-    if (info.entryPoint && rel.endsWith('.js')) {
+    const ep = (info.entryPoint || '').replaceAll('\\', '/');
+    if (ep.endsWith('src/main.tsx') && rel.endsWith('.js')) {
       entryJs = rel;
       if (info.cssBundle) {
-        entryCss = path.relative(distDir, path.resolve(__dirname, info.cssBundle)).replaceAll('\\', '/');
+        const bundleRel = path.relative(distDir, path.resolve(__dirname, info.cssBundle)).replaceAll('\\', '/');
+        if (!cssFiles.includes(bundleRel)) cssFiles.unshift(bundleRel);
       }
-    }
-  }
-
-  if (!entryCss) {
-    for (const outPath of Object.keys(outputs)) {
-      const rel = path.relative(distDir, path.resolve(__dirname, outPath)).replaceAll('\\', '/');
-      if (rel.endsWith('.css')) {
-        entryCss = rel;
-        break;
-      }
+    } else if (rel.endsWith('.css') && !cssFiles.includes(rel)) {
+      cssFiles.push(rel);
     }
   }
 
   if (!entryJs) {
     throw new Error('esbuild metafile missing entry JS bundle');
   }
+
+  const cssLinks = cssFiles.map((f) => `  <link rel="stylesheet" href="./${f}" />`).join('\n');
 
   const html = `<!doctype html>
 <html lang="zh-CN">
@@ -71,7 +67,7 @@ function writeIndexHtml(metafile) {
       padding: 0;
     }
   </style>
-  ${entryCss ? `<link rel="stylesheet" href="./${entryCss}" />` : ''}
+${cssLinks}
 </head>
 <body>
   <div id="root"></div>
@@ -81,7 +77,7 @@ function writeIndexHtml(metafile) {
 `;
 
   fs.writeFileSync(path.join(distDir, 'index.html'), html, 'utf8');
-  return { entryJs, entryCss };
+  return { entryJs, entryCss: cssFiles.join(', ') };
 }
 
 /** @type {esbuild.Plugin} */

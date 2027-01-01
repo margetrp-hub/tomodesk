@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef } from 'react';
 import {
   UiBottomNav,
   UiTheme,
@@ -30,19 +30,42 @@ import {
   ProvidersPage,
   WorkbenchPage,
 } from '@/features/workbench';
-import { CostAuditModal } from '@/features/costaudit';
-import { LocalProxyDrawer, SessionReplayModal, UsageQuotaPage } from '@/features/usage';
-import { McpServerModal, PluginsPage } from '@/features/plugins';
-import { MemoryPage } from '@/features/memory';
-import {
-  AppearancePage,
-  FloatingMascot,
-  WorkshopPublishModal,
-} from '@/features/appearance';
 
-// Same IA as desktop sidebar: Agent / 供应商 / 用量 / 扩展 / 设置
+// Lazy-split heavy feature barrels so initial boot & tray/pet WebViews never parse unused pages
+const UsageQuotaPage = lazy(() =>
+  import('@/features/usage').then((m) => ({ default: m.UsageQuotaPage })),
+);
+const LocalProxyDrawer = lazy(() =>
+  import('@/features/usage').then((m) => ({ default: m.LocalProxyDrawer })),
+);
+const SessionReplayModal = lazy(() =>
+  import('@/features/usage').then((m) => ({ default: m.SessionReplayModal })),
+);
+const PluginsPage = lazy(() =>
+  import('@/features/plugins').then((m) => ({ default: m.PluginsPage })),
+);
+const McpServerModal = lazy(() =>
+  import('@/features/plugins').then((m) => ({ default: m.McpServerModal })),
+);
+const MemoryPage = lazy(() =>
+  import('@/features/memory').then((m) => ({ default: m.MemoryPage })),
+);
+const AppearancePage = lazy(() =>
+  import('@/features/appearance').then((m) => ({ default: m.AppearancePage })),
+);
+const FloatingMascot = lazy(() =>
+  import('@/features/appearance').then((m) => ({ default: m.FloatingMascot })),
+);
+const WorkshopPublishModal = lazy(() =>
+  import('@/features/appearance').then((m) => ({ default: m.WorkshopPublishModal })),
+);
+const CostAuditModal = lazy(() =>
+  import('@/features/costaudit').then((m) => ({ default: m.CostAuditModal })),
+);
+
+// Same IA as desktop sidebar: 应用 / 供应商 / 用量 / 扩展 / 设置
 const COMPACT_NAV_ITEMS: ReadonlyArray<BottomNavItem> = [
-  { id: 'main', label: 'Agent', icon: 'home' },
+  { id: 'main', label: '应用', icon: 'home' },
   { id: 'providers', label: '供应商', icon: 'sparkles' },
   { id: 'usage', label: '用量', icon: 'chart' },
   { id: 'plugins', label: '扩展', icon: 'layers' },
@@ -75,6 +98,18 @@ function ShellView() {
     appearanceView,
     setAppearanceView,
     openSettingsModal,
+    settingsModal,
+    commandPaletteOpen,
+    installAppsOpen,
+    ccsKeyModal,
+    costAuditModal,
+    officialModal,
+    mcpModal,
+    cloudAccountModal,
+    sessionReplayModal,
+    workshopPublishOpen,
+    updatePromptOpen,
+    localProxyDrawerOpen,
     appearance,
     resolvedMode,
     liveWallpaper,
@@ -165,12 +200,14 @@ function ShellView() {
             <div className="ohlao-desk-right">
               <TitleBar />
               <div className="ohlao-shell-content ohlao-desk-island">
-                {activeTab === 'main' && (agentView === 'home' ? <AgentHomePage /> : <WorkbenchPage />)}
-                {activeTab === 'providers' && <ProvidersPage />}
-                {activeTab === 'usage' && <UsageQuotaPage />}
-                {activeTab === 'plugins' && <PluginsPage />}
-                {activeTab === 'memory' && <MemoryPage />}
-                {activeTab === 'enhance' && <AppearancePage />}
+                <Suspense fallback={null}>
+                  {activeTab === 'main' && (agentView === 'home' ? <AgentHomePage /> : <WorkbenchPage />)}
+                  {activeTab === 'providers' && <ProvidersPage />}
+                  {activeTab === 'usage' && <UsageQuotaPage />}
+                  {activeTab === 'plugins' && <PluginsPage />}
+                  {activeTab === 'memory' && <MemoryPage />}
+                  {activeTab === 'enhance' && <AppearancePage />}
+                </Suspense>
               </div>
             </div>
           </div>
@@ -200,23 +237,27 @@ function ShellView() {
         </div>
 
         <StatusBar />
-        <FloatingMascot />
+        <Suspense fallback={null}>
+          <FloatingMascot />
+        </Suspense>
         <ToastHost />
 
-        {/* Global Overlays */}
-        <CcsKeyModal />
-        <CostAuditModal />
-        <OfficialAccountModal />
-        <McpServerModal />
-        <CloudAccountModal />
-        <InstallAppsModal />
-        <SettingsModal />
-        <CommandPaletteModal />
-        <SessionReplayModal />
-        <WorkshopPublishModal />
-        <UpdatePromptModal />
+        {/* On-Demand Lazy Global Overlays (zero mount/RAM overhead when closed) */}
+        <Suspense fallback={null}>
+          {ccsKeyModal.open && <CcsKeyModal />}
+          {costAuditModal.open && <CostAuditModal />}
+          {officialModal.open && <OfficialAccountModal />}
+          {mcpModal.open && <McpServerModal />}
+          {cloudAccountModal.open && <CloudAccountModal />}
+          {installAppsOpen && <InstallAppsModal />}
+          {settingsModal.open && <SettingsModal />}
+          {commandPaletteOpen && <CommandPaletteModal />}
+          {sessionReplayModal.open && <SessionReplayModal />}
+          {workshopPublishOpen && <WorkshopPublishModal />}
+          {updatePromptOpen && <UpdatePromptModal />}
+          {localProxyDrawerOpen && <LocalProxyDrawer />}
+        </Suspense>
         <DeeplinkModal />
-        <LocalProxyDrawer />
       </UiToastProvider>
     </UiTheme>
   );
@@ -254,7 +295,9 @@ function PetOverlayShell() {
       locale="zh-CN"
       className="ohlao-pet-overlay-root"
     >
-      <FloatingMascot overlayMode />
+      <Suspense fallback={null}>
+        <FloatingMascot overlayMode />
+      </Suspense>
     </UiTheme>
   );
 }
@@ -292,7 +335,9 @@ function TrayPopoverShell() {
       data-ui-desktop-surface={isWarmDesktopSurface(appearance) ? 'warm-paper' : undefined}
       className="ohlao-tray-popover-root"
     >
-      <TrayPopover />
+      <Suspense fallback={null}>
+        <TrayPopover />
+      </Suspense>
     </UiTheme>
   );
 }

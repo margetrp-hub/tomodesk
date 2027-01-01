@@ -224,7 +224,7 @@ export function AgentHomePage() {
   const relayEndpoint = state?.endpoint || '';
 
   return (
-    <main className="ohlao-inset-pane ah-pane" aria-label="Agent 总览">
+    <main className="ohlao-inset-pane ah-pane" aria-label="应用总览">
       <div className="ah-container">
         {/* 1. Dismissible 4-Step Quick Start Card */}
         {!dismissed && (
@@ -428,17 +428,17 @@ export function AgentHomePage() {
               onClick={() => setAllToolsOpen((v) => !v)}
             >
               <span>
-                {allToolsOpen ? '收起全部' : '显示全部'} {installedTools.length} 个工具
+                {allToolsOpen ? '收起全部' : '显示全部'} {installedTools.length} 个应用
               </span>
               {allToolsOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
             </button>
             <button
               type="button"
               className="ah-bar-manage"
-              onClick={() => setInstallAppsOpen(true)}
+              onClick={() => window.dispatchEvent(new CustomEvent('ohlao:open-sidebar-apps-config'))}
             >
               <ListFilter size={13} strokeWidth={1.85} />
-              <span>管理</span>
+              <span>配置侧栏</span>
             </button>
           </div>
 

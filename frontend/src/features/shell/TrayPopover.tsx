@@ -19,6 +19,7 @@ import { UiSwitch } from '@ai-design-system/react/core';
 import { PlatformLogo } from '@/shared/ui/PlatformLogo';
 import { apiGet, apiPost, cleanHost } from '@/lib/api';
 import { sortPlatformsByTier } from '@/lib/platformOrder';
+import { resolveSidebarApps, useSidebarAppsPrefs } from '@/lib/sidebarApps';
 import { useApp } from '@/store/AppContext';
 import type {
   InsightsDailyPoint,
@@ -125,6 +126,7 @@ interface ToolChoice {
 
 export function TrayPopover() {
   const { state, platformOrder, refreshState } = useApp();
+  const { prefs: sidebarAppPrefs } = useSidebarAppsPrefs();
 
   const [tab, setTab] = useState<PopoverTab>('config');
   const [flyoutPlatId, setFlyoutPlatId] = useState<string>('');
@@ -245,10 +247,12 @@ export function TrayPopover() {
   );
 
   const visiblePlats = useMemo(() => {
+    const resolved = resolveSidebarApps(sortedPlats, sidebarAppPrefs);
+    if (resolved.visible.length > 0) return resolved.visible;
     const installed = sortedPlats.primary.filter((p) => p.installed || p.configured);
     if (installed.length > 0) return installed;
     return sortedPlats.all.slice(0, 8);
-  }, [sortedPlats]);
+  }, [sortedPlats, sidebarAppPrefs]);
 
   const choicesForPlatform = useCallback(
     (plat: PlatformInfo): ToolChoice[] => {

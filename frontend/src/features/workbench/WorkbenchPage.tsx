@@ -1038,7 +1038,7 @@ export function WorkbenchPage() {
         <div className="wb-breadcrumb-bar" aria-label="返回与快速切端">
           <button type="button" className="wb-back-btn" onClick={openAgentHome}>
             <ArrowLeft size={13.5} strokeWidth={1.9} />
-            <span>Agent</span>
+            <span>全部应用</span>
           </button>
           {installedPlats.length > 1 && (
             <UiTabs
