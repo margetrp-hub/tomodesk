@@ -66,7 +66,7 @@ const PLATFORM_TIER_PRESETS: Record<string, string[]> = {
   claude: ['Free', 'Pro', 'Max 5x', 'Max 20x', 'Team', 'Enterprise'],
 };
 
-function formatCompactTierLabel(raw: string): string {
+export function formatCompactTierLabel(raw: string): string {
   const s = raw.trim();
   if (!s) return '';
   const up = s.toUpperCase();
@@ -83,7 +83,7 @@ function formatCompactTierLabel(raw: string): string {
   return up;
 }
 
-function resolveOfficialTierInfo(account: OfficialAccount): {
+export function resolveOfficialTierInfo(account: OfficialAccount): {
   tier: string;
   tone: 'ultra' | 'max' | 'pro' | 'team' | 'free' | 'unknown';
   provider: string;
@@ -357,6 +357,7 @@ function groupBucketsIntoFamilies(platform: string, buckets: OfficialQuotaBucket
 export interface OfficialAccountCardProps {
   account: OfficialAccount;
   active: boolean;
+  recommended?: boolean;
   layout?: 'grid' | 'list';
   showPlatformBadge?: boolean;
   isEditing: boolean;
@@ -379,6 +380,7 @@ export interface OfficialAccountCardProps {
 export function OfficialAccountCard({
   account,
   active,
+  recommended = false,
   layout = 'grid',
   showPlatformBadge = false,
   isEditing,
@@ -420,7 +422,7 @@ export function OfficialAccountCard({
 
   return (
     <article
-      className={`ac-card${layout === 'list' ? ' is-list' : ''}${active ? ' is-active' : ''}`}
+      className={`ac-card${layout === 'list' ? ' is-list' : ''}${active ? ` is-active is-tier-${tierTone}` : ''}${recommended ? ' is-recommended' : ''}`}
       data-official-card={account.id}
     >
       {/* Header Row: Email + Subscription Tier + Provider */}
@@ -457,6 +459,11 @@ export function OfficialAccountCard({
 
         <div className="ac-head-badges">
           {active && <span className="ac-badge-cur">当前</span>}
+          {!active && recommended && (
+            <span className="ac-badge-rec" title="当前同端账号余量偏低，此备用号额度最充裕">
+              ✦ 推荐接力
+            </span>
+          )}
           {onUpdatePlan ? (
             <div
               className="ac-tier-select-wrap"
@@ -794,10 +801,12 @@ export function ProviderKeyCard({
           <div className="ac-audit-pills">
             {audit?.realMultiplier != null && (
               <span
-                className={`ac-mini-tag ${audit.healthStatus === 'healthy' ? 'ok' : 'warn'}`}
+                className={`ac-mini-tag ${audit.healthStatus === 'healthy' ? 'cache-hot' : 'warn'}`}
                 title={audit.verdictTitle}
               >
-                实扣 {audit.realMultiplier.toFixed(2)}x
+                {audit.healthStatus === 'healthy' && audit.realMultiplier <= 1.15
+                  ? `✓ 实扣 ${audit.realMultiplier.toFixed(2)}x`
+                  : `实扣 ${audit.realMultiplier.toFixed(2)}x`}
               </span>
             )}
             {audit?.cacheTested && (

@@ -1,22 +1,27 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Activity,
   Check,
   ChevronDown,
   ChevronRight,
   ChevronUp,
   Copy,
   ExternalLink,
+  KeyRound,
   ListFilter,
+  Network,
   Plus,
+  ShieldCheck,
   X,
 } from 'lucide-react';
 import { UiButton } from '@ai-design-system/react/core';
 import { UiStepper, type StepperItem } from '@ai-design-system/react/domain';
+import { formatCompactTierLabel, resolveOfficialTierInfo } from '@/shared/ui/AccountCards';
 import { PlatformLogo } from '@/shared/ui/PlatformLogo';
-import { apiGet, apiPost } from '@/lib/api';
+import { apiGet, apiPost, cleanHost } from '@/lib/api';
 import { sortPlatformsByTier } from '@/lib/platformOrder';
 import { useApp } from '@/store/AppContext';
-import type { PlatformInfo } from '@/shared/types';
+import type { GuardStateResponse, InsightsPayload, PlatformInfo } from '@/shared/types';
 import './AgentHomePage.css';
 
 const QUICKSTART_DISMISSED_KEY = 'ohlao_quickstart_dismissed_v1';
@@ -47,10 +52,12 @@ export function AgentHomePage() {
     platformOrder,
     openClientZone,
     setActiveTab,
+    openUsageTab,
     openMemorySection,
     openPluginSection,
     openOfficialModal,
     openCloudAccountModal,
+    openSettingsModal,
     setInstallAppsOpen,
     setLocalProxyDrawerOpen,
     refreshState,
@@ -65,6 +72,12 @@ export function AgentHomePage() {
   const [extNewCount, setExtNewCount] = useState<number>(0);
   const [importingExt, setImportingExt] = useState<boolean>(false);
   const [launchingId, setLaunchingId] = useState<string>('');
+  const [todayPulse, setTodayPulse] = useState<{
+    costUsd: number;
+    cacheHitRate: number;
+    cacheSavedUsd: number;
+  } | null>(null);
+  const [guardPulse, setGuardPulse] = useState<{ enabled: number; total: number } | null>(null);
 
   const localProxyEnabled = Boolean(state?.brand?.localProxyEnabled);
   const defaultPort = state?.brand?.localProxyDefaultPort || 8317;
@@ -86,6 +99,29 @@ export function AgentHomePage() {
         })
         .catch(() => {});
     }
+
+    void apiGet<InsightsPayload>('/api/insights?client=all&range=today&archived=1')
+      .then((res) => {
+        if (!cancelled && res?.ok && res.kpi) {
+          setTodayPulse({
+            costUsd: Number(res.kpi.estimatedCostUsd ?? 0),
+            cacheHitRate: Number(res.kpi.cacheHitRate ?? 0),
+            cacheSavedUsd: Number(res.kpi.cacheSavedUsd ?? 0),
+          });
+        }
+      })
+      .catch(() => {});
+
+    void apiGet<GuardStateResponse>('/api/guard/state')
+      .then((res) => {
+        if (!cancelled && res?.clients) {
+          const vals = Object.values(res.clients);
+          const enabled = vals.filter((v) => (typeof v === 'boolean' ? v : Boolean(v?.enabled))).length;
+          setGuardPulse({ enabled, total: Math.max(vals.length, 6) });
+        }
+      })
+      .catch(() => {});
+
     return () => {
       cancelled = true;
     };
@@ -220,9 +256,103 @@ export function AgentHomePage() {
     gatewayKey.length > 12 ? `${gatewayKey.slice(0, 8)}••••${gatewayKey.slice(-4)}` : gatewayKey || '点击打开查看';
   const relayEndpoint = state?.endpoint || '';
 
+  const lowestQuotaPct = useMemo(() => {
+    let min: number | null = null;
+    for (const acc of state?.officialAccounts ?? []) {
+      const aid = state?.activeOfficialAccounts?.[acc.platform] || '';
+      const isAct = aid ? aid === acc.id : Boolean(acc.active);
+      if (!isAct) continue;
+      for (const b of acc.quota?.buckets ?? []) {
+        if (typeof b.remainingPct === 'number') {
+          min = min == null ? b.remainingPct : Math.min(min, b.remainingPct);
+        }
+      }
+    }
+    return min !== null ? Math.round(min) : null;
+  }, [state?.officialAccounts, state?.activeOfficialAccounts]);
+
   return (
     <main className="ohlao-inset-pane ah-pane" aria-label="应用总览">
       <div className="ah-container">
+        {/* 0. Live Pulse Status Strip (real-time telemetry at a glance, all clickable) */}
+        <section className="ah-pulse-strip" aria-label="实时运行态势">
+          <button
+            type="button"
+            className="ah-pulse-chip"
+            onClick={() => setActiveTab('providers')}
+            title="前往供应商与账号配额页"
+          >
+            <KeyRound size={13} className="ah-pulse-ico" />
+            <span className="ah-pulse-lbl">账号池</span>
+            <strong className="ah-pulse-val">{totalAccounts}</strong>
+            {lowestQuotaPct !== null && (
+              <span
+                className={`ah-pulse-tag ${
+                  lowestQuotaPct < 20 ? 'err' : lowestQuotaPct < 50 ? 'warn' : 'ok'
+                }`}
+              >
+                最低 {lowestQuotaPct}%
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            className="ah-pulse-chip"
+            onClick={() => openUsageTab('insights')}
+            title="查看今日会话用量与缓存省钱"
+          >
+            <Activity size={13} className="ah-pulse-ico" />
+            <span className="ah-pulse-lbl">今日</span>
+            <strong className="ah-pulse-val">
+              {todayPulse ? `$${todayPulse.costUsd.toFixed(2)}` : '—'}
+            </strong>
+            {todayPulse && todayPulse.cacheHitRate > 0 && (
+              <span className={`ah-pulse-tag ${todayPulse.cacheHitRate >= 65 ? 'ok' : ''}`}>
+                缓存 {Math.round(todayPulse.cacheHitRate)}%
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            className="ah-pulse-chip"
+            onClick={() =>
+              localProxyEnabled ? setLocalProxyDrawerOpen(true) : openSettingsModal('ext')
+            }
+            title={localProxyEnabled ? '打开本地网关' : '查看中转站点与线路测速'}
+          >
+            <Network size={13} className="ah-pulse-ico" />
+            <span className="ah-pulse-lbl">{localProxyEnabled ? '本地网关' : '中转线路'}</span>
+            <span
+              className={`ohlao-dot ${
+                localProxyEnabled ? (proxyBrief?.running ? 'ok' : '') : relayEndpoint ? 'ok' : ''
+              }`}
+            />
+            <strong className="ah-pulse-val mono">
+              {localProxyEnabled
+                ? proxyBrief?.running
+                  ? `:${proxyBrief.port || defaultPort}`
+                  : '未启动'
+                : cleanHost(relayEndpoint) || '默认'}
+            </strong>
+          </button>
+
+          <button
+            type="button"
+            className="ah-pulse-chip"
+            onClick={() => openMemorySection('guard')}
+            title="管理跨端高危命令安全护栏"
+          >
+            <ShieldCheck size={13} className="ah-pulse-ico" />
+            <span className="ah-pulse-lbl">安全护栏</span>
+            <span className={`ohlao-dot${guardPulse && guardPulse.enabled > 0 ? ' ok' : ''}`} />
+            <strong className="ah-pulse-val">
+              {guardPulse ? `${guardPulse.enabled}/${guardPulse.total} 端` : '—'}
+            </strong>
+          </button>
+        </section>
+
         {/* 1. Dismissible 4-Step Quick Start Card */}
         {!dismissed && (
           <section className="ah-card" aria-label="快速上手">
@@ -554,13 +684,35 @@ export function AgentHomePage() {
               installedTools.map((p) => {
                 const isOff = p.mode === 'official';
                 const isConn = Boolean(p.configured && !isOff);
-                const sub = isOff ? '官方模式' : isConn ? p.defaultModel || '已配置' : '未配置';
+                const activeOffId = state?.activeOfficialAccounts?.[p.id] || p.activeOfficialAccountId || '';
+                const activeOffAcc = isOff
+                  ? (state?.officialAccounts ?? []).find(
+                      (a) => a.platform === p.id && (activeOffId ? a.id === activeOffId : Boolean(a.active)),
+                    )
+                  : undefined;
+                const offTier = activeOffAcc ? resolveOfficialTierInfo(activeOffAcc) : null;
+                let offMinPct: number | null = null;
+                if (activeOffAcc?.quota?.buckets?.length) {
+                  for (const b of activeOffAcc.quota.buckets) {
+                    if (typeof b.remainingPct === 'number') {
+                      offMinPct = offMinPct == null ? b.remainingPct : Math.min(offMinPct, b.remainingPct);
+                    }
+                  }
+                }
+                const boundKey = isConn
+                  ? (state?.keys ?? []).find((k) => k.id === p.keyId)
+                  : undefined;
+                const sub = isOff
+                  ? activeOffAcc?.label || activeOffAcc?.email || '官方模式'
+                  : isConn
+                    ? boundKey?.label || p.defaultModel || '已配置中转'
+                    : '未配置';
                 const dotTone = isConn ? 'ok' : isOff ? 'info' : '';
                 const canLaunch = p.id === 'antigravity' || Boolean(p.executablePath);
                 return (
                   <div
                     key={p.id}
-                    className="ah-tool-row"
+                    className={`ah-tool-row${isConn || isOff ? ' is-ready' : ''}`}
                     role="button"
                     tabIndex={0}
                     onClick={() => openClientZone(p.id)}
@@ -573,10 +725,32 @@ export function AgentHomePage() {
                   >
                     <PlatformLogo id={p.id} size={22} />
                     <div className="ah-tool-row-meta">
-                      <span className="ah-tool-row-name">{p.name}</span>
-                      <span className="ah-tool-row-sub">
+                      <div className="ah-tool-row-top">
+                        <span className="ah-tool-row-name">{p.name}</span>
+                        {offTier?.tier && (
+                          <span className={`ac-badge-tier is-${offTier.tone} ah-mini-tier`}>
+                            {offTier.tone === 'ultra' ? '✦ ' : ''}
+                            {formatCompactTierLabel(offTier.tier)}
+                          </span>
+                        )}
+                        {offMinPct !== null && (
+                          <span
+                            className={`ah-mini-pct ${
+                              offMinPct < 20 ? 'err' : offMinPct < 50 ? 'warn' : 'ok'
+                            }`}
+                          >
+                            {Math.round(offMinPct)}%
+                          </span>
+                        )}
+                        {isConn && p.defaultModel && boundKey?.label && (
+                          <span className="ah-mini-model" title={p.defaultModel}>
+                            {p.defaultModel}
+                          </span>
+                        )}
+                      </div>
+                      <span className="ah-tool-row-sub" title={sub}>
                         <span className={`ohlao-dot${dotTone ? ` ${dotTone}` : ''}`} />
-                        <span>{sub}</span>
+                        <span className="ah-tool-row-sub-txt">{sub}</span>
                       </span>
                     </div>
                     <div className="ah-tool-row-acts">

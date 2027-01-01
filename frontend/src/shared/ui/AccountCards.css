@@ -17,6 +17,7 @@
 }
 
 .ac-card {
+  position: relative;
   background: var(--ui-surface);
   border: 1px solid var(--ui-border);
   border-radius: 12px;
@@ -28,17 +29,80 @@
   max-width: 100%;
   box-sizing: border-box;
   overflow: hidden;
-  transition: border-color 140ms ease, background-color 140ms ease;
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
 }
 
 .ac-card:hover {
   border-color: color-mix(in srgb, var(--ui-text) 24%, var(--ui-border));
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--ui-text) 4.5%, transparent);
 }
 
 .ac-card.is-active {
   border-color: var(--ui-accent);
   box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--ui-accent) 45%, transparent);
   animation: acActivatePulse 420ms ease-out;
+}
+
+/* Luminous 2.5px top aurora ribbon on active cards keyed to subscription tier */
+.ac-card.is-active::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2.5px;
+  background: linear-gradient(
+    90deg,
+    var(--ui-accent),
+    color-mix(in srgb, var(--ui-accent) 45%, var(--ui-info))
+  );
+  pointer-events: none;
+}
+
+.ac-card.is-active.is-tier-ultra::before {
+  background: linear-gradient(
+    90deg,
+    var(--ui-warning),
+    color-mix(in srgb, var(--ui-warning) 55%, var(--ui-accent))
+  );
+}
+
+.ac-card.is-active.is-tier-max::before {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--ui-accent) 62%, var(--ui-danger)),
+    var(--ui-accent)
+  );
+}
+
+.ac-card.is-active.ac-provider-card::before {
+  background: linear-gradient(
+    90deg,
+    var(--ui-success),
+    color-mix(in srgb, var(--ui-success) 55%, var(--ui-accent))
+  );
+}
+
+.ac-card.is-recommended {
+  border-color: color-mix(in srgb, var(--ui-success) 48%, var(--ui-border));
+}
+
+.ac-badge-rec {
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 620;
+  color: var(--ui-success);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--ui-success) 16%, var(--ui-surface)),
+    color-mix(in srgb, var(--ui-success) 8%, var(--ui-surface))
+  );
+  border: 1px solid color-mix(in srgb, var(--ui-success) 42%, transparent);
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
 }
 
 .ac-card.is-highlight {
@@ -494,15 +558,29 @@
 }
 
 .ac-qwin-fill.is-ok {
-  background: var(--ui-success);
+  background: linear-gradient(
+    90deg,
+    var(--ui-success),
+    color-mix(in srgb, var(--ui-success) 78%, var(--ui-info))
+  );
 }
 
 .ac-qwin-fill.is-warn {
-  background: var(--ui-warning);
+  background: linear-gradient(
+    90deg,
+    var(--ui-warning),
+    color-mix(in srgb, var(--ui-warning) 74%, var(--ui-danger))
+  );
 }
 
 .ac-qwin-fill.is-err {
   background: var(--ui-danger);
+  animation: acLowPulse 2.1s ease-in-out infinite;
+}
+
+@keyframes acLowPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.58; }
 }
 
 .ac-qwin-fill.is-muted {

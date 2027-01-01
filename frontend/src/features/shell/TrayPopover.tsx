@@ -17,6 +17,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { UiSwitch } from '@ai-design-system/react/core';
+import { formatCompactTierLabel, resolveOfficialTierInfo } from '@/shared/ui/AccountCards';
 import { PlatformLogo } from '@/shared/ui/PlatformLogo';
 import { apiGet, apiPost, cleanHost } from '@/lib/api';
 import { sortPlatformsByTier } from '@/lib/platformOrder';
@@ -122,8 +123,12 @@ interface ToolChoice {
   title: string;
   sub: string;
   active: boolean;
+  recommended?: boolean;
   official?: OfficialAccount;
   key?: KeyEntry;
+  tierLabel?: string;
+  tierTone?: 'ultra' | 'max' | 'pro' | 'team' | 'free' | 'unknown';
+  quotaPct?: number | null;
   quotaBadge?: string;
 }
 
@@ -267,6 +272,7 @@ export function TrayPopover() {
 
       if (OFFICIAL_PLATFORMS.has(plat.id)) {
         const accs = (state?.officialAccounts ?? []).filter((a) => a.platform === plat.id);
+        let activeMinPct: number | null = null;
         for (const acc of accs) {
           const active = isOffMode && (activeOffId ? activeOffId === acc.id : Boolean(acc.active));
           const buckets = acc.quota?.buckets ?? [];
@@ -276,15 +282,31 @@ export function TrayPopover() {
               minPct = minPct == null ? b.remainingPct : Math.min(minPct, b.remainingPct);
             }
           }
+          if (active) activeMinPct = minPct;
+          const { tier, tone } = resolveOfficialTierInfo(acc);
           out.push({
             id: `off:${acc.id}`,
             kind: 'official',
             title: acc.email || acc.label || '官方账号',
-            sub: acc.quota?.tier || acc.plan || '官方订阅',
+            sub: tier ? formatCompactTierLabel(tier) : '官方订阅',
             active,
             official: acc,
+            tierLabel: tier ? `${tone === 'ultra' ? '✦ ' : ''}${formatCompactTierLabel(tier)}` : undefined,
+            tierTone: tier ? tone : undefined,
+            quotaPct: minPct != null ? Math.round(minPct) : null,
             quotaBadge: minPct != null ? `${Math.round(minPct)}%` : undefined,
           });
+        }
+        if (activeMinPct !== null && activeMinPct < 35) {
+          let bestIdx = -1;
+          let bestPct = 49;
+          out.forEach((c, idx) => {
+            if (c.kind === 'official' && !c.active && typeof c.quotaPct === 'number' && c.quotaPct > bestPct) {
+              bestPct = c.quotaPct;
+              bestIdx = idx;
+            }
+          });
+          if (bestIdx >= 0) out[bestIdx].recommended = true;
         }
       }
 
@@ -460,9 +482,28 @@ export function TrayPopover() {
                     )}
                   </span>
                   <span className="tp-choice-meta">
-                    <span className="tp-choice-title">{ch.title}</span>
-                    {ch.sub && ch.sub !== ch.title && (
-                      <span className="tp-choice-sub">{ch.sub}</span>
+                    <span className="tp-choice-head">
+                      <span className="tp-choice-title">{ch.title}</span>
+                      {ch.tierLabel && ch.tierTone && (
+                        <span className={`ac-badge-tier is-${ch.tierTone} tp-mini-tier`}>
+                          {ch.tierLabel}
+                        </span>
+                      )}
+                      {ch.recommended && <span className="tp-rec-tag">★ 推荐</span>}
+                    </span>
+                    {typeof ch.quotaPct === 'number' ? (
+                      <span className="tp-qbar-wrap" aria-hidden="true">
+                        <span className="tp-qbar-track">
+                          <span
+                            className={`tp-qbar-fill ${
+                              ch.quotaPct >= 50 ? 'ok' : ch.quotaPct >= 20 ? 'warn' : 'err'
+                            }`}
+                            style={{ width: `${Math.max(4, Math.min(100, ch.quotaPct))}%` }}
+                          />
+                        </span>
+                      </span>
+                    ) : (
+                      ch.sub && ch.sub !== ch.title && <span className="tp-choice-sub">{ch.sub}</span>
                     )}
                   </span>
                   {ch.active ? (

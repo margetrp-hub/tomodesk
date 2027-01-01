@@ -740,10 +740,64 @@
 
 /* Command Palette Modal */
 .ohlao-modal-card.cmd-palette {
-  width: min(560px, 94vw);
+  width: min(580px, 94vw);
   max-height: 74vh;
-  align-self: flex-start;
-  margin-top: 9vh;
+}
+
+.cm-cmd-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cm-cmd-mark {
+  background: color-mix(in srgb, var(--ui-accent) 18%, transparent);
+  color: var(--ui-accent);
+  font-weight: 620;
+  border-radius: 3px;
+  padding: 0 1px;
+}
+
+.cm-cmd-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.cm-cmd-badge {
+  height: 19px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 560;
+  font-variant-numeric: tabular-nums;
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cm-cmd-badge.is-ok {
+  color: var(--ui-success);
+  background: color-mix(in srgb, var(--ui-success-soft) 78%, var(--ui-surface));
+}
+
+.cm-cmd-badge.is-accent {
+  color: var(--ui-accent);
+  background: color-mix(in srgb, var(--ui-accent) 12%, var(--ui-surface));
+}
+
+.cm-cmd-badge.is-warn {
+  color: var(--ui-warning);
+  background: color-mix(in srgb, var(--ui-warning-soft) 78%, var(--ui-surface));
+}
+
+.cm-cmd-badge.is-muted {
+  color: var(--ui-muted);
+  background: var(--ui-soft);
 }
 
 .cm-cmd-search {

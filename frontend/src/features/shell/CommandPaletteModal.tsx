@@ -29,9 +29,15 @@ import {
   Sun,
   Terminal,
   Type,
+  UserCheck,
   X,
 } from 'lucide-react';
-import { apiPost } from '@/lib/api';
+import {
+  formatCompactTierLabel,
+  formatPlatformName,
+  resolveOfficialTierInfo,
+} from '@/shared/ui/AccountCards';
+import { apiPost, cleanHost } from '@/lib/api';
 import { useApp } from '@/store/AppContext';
 import '@/shared/styles/ModalsCommon.css';
 
@@ -41,8 +47,24 @@ interface CommandEntry {
   label: string;
   keywords: string;
   shortcut?: string;
+  badge?: string;
+  badgeTone?: 'ok' | 'accent' | 'warn' | 'muted';
   Icon: React.ComponentType<{ size?: number; strokeWidth?: number }>;
   run: () => void;
+}
+
+function renderHighlighted(text: string, query: string): React.ReactNode {
+  const q = query.trim();
+  if (!q) return text;
+  const idx = text.toLowerCase().indexOf(q.toLowerCase());
+  if (idx < 0) return text;
+  return (
+    <>
+      {text.slice(0, idx)}
+      <mark className="cm-cmd-mark">{text.slice(idx, idx + q.length)}</mark>
+      {text.slice(idx + q.length)}
+    </>
+  );
 }
 
 const DIY_COMMANDS: Array<{
@@ -406,18 +428,105 @@ export function CommandPaletteModal() {
       });
     }
 
-    // 已安装工具
+    // 已安装工具（直达专区 + 快速启动）
     const installed = (state?.platforms ?? []).filter((p) => p.installed || p.configured);
     for (const p of installed) {
       list.push({
         id: `plat-${p.id}`,
         group: '已安装工具',
-        label: p.name,
-        keywords: `${p.id} ${p.name} ${p.group}`,
+        label: `进入 · ${p.name}`,
+        keywords: `${p.id} ${p.name} ${p.group} ${p.defaultModel || ''}`,
+        badge: p.mode === 'official' ? '官方模式' : p.configured ? p.defaultModel || '已配置' : '未配置',
+        badgeTone: p.mode === 'official' ? 'accent' : p.configured ? 'ok' : 'muted',
         Icon: Terminal,
         run: () => {
           close();
           openClientZone(p.id);
+        },
+      });
+      if (p.id === 'antigravity' || p.executablePath) {
+        list.push({
+          id: `launch-${p.id}`,
+          group: '已安装工具',
+          label: `启动 · ${p.name}`,
+          keywords: `launch open run 启动 打开 ${p.id} ${p.name}`,
+          badge: '启动',
+          badgeTone: 'muted',
+          Icon: Play,
+          run: () => {
+            close();
+            const ep = p.id === 'antigravity' ? '/api/go' : '/api/platform/relaunch';
+            const body = p.id === 'antigravity' ? {} : { platform: p.id, preferDesktop: true };
+            void apiPost(ep, body)
+              .then(() => pushToast({ text: `正在启动 ${p.name}`, tone: 'ok' }))
+              .catch((err) =>
+                pushToast({ text: `启动失败：${err instanceof Error ? err.message : String(err)}`, tone: 'err' }),
+              );
+          },
+        });
+      }
+    }
+
+    // 一键切号（全部官方订阅账号）
+    const activeMap = state?.activeOfficialAccounts ?? {};
+    for (const acc of state?.officialAccounts ?? []) {
+      const pName = formatPlatformName(acc.platform);
+      const isAct = activeMap[acc.platform] ? activeMap[acc.platform] === acc.id : Boolean(acc.active);
+      const { tier } = resolveOfficialTierInfo(acc);
+      let minPct: number | null = null;
+      for (const b of acc.quota?.buckets ?? []) {
+        if (typeof b.remainingPct === 'number') {
+          minPct = minPct == null ? b.remainingPct : Math.min(minPct, b.remainingPct);
+        }
+      }
+      const badgeParts = [
+        isAct ? '使用中' : '',
+        tier ? formatCompactTierLabel(tier) : '',
+        minPct !== null ? `${Math.round(minPct)}%` : '',
+      ].filter(Boolean);
+      list.push({
+        id: `sw-off-${acc.id}`,
+        group: '一键切号',
+        label: `${pName} · ${acc.email || acc.label || '官方账号'}`,
+        keywords: `switch 切号 账号 ${acc.platform} ${pName} ${acc.email || ''} ${acc.label || ''} ${tier}`,
+        badge: badgeParts.join(' · ') || '官方',
+        badgeTone: isAct ? 'ok' : minPct !== null && minPct < 20 ? 'warn' : 'accent',
+        Icon: UserCheck,
+        run: () => {
+          close();
+          if (isAct) {
+            openClientZone(acc.platform);
+            return;
+          }
+          void apiPost('/api/official-accounts/switch', { id: acc.id, platform: acc.platform })
+            .then(async () => {
+              await refreshState();
+              pushToast({
+                text: `已将 ${pName} 切至 ${acc.email || acc.label || '官方账号'}`,
+                tone: 'ok',
+              });
+            })
+            .catch((err) =>
+              pushToast({ text: `切换失败：${err instanceof Error ? err.message : String(err)}`, tone: 'err' }),
+            );
+        },
+      });
+    }
+
+    // API Key 快速检索
+    for (const k of state?.keys ?? []) {
+      const host = cleanHost(k.baseUrl || state?.endpoint);
+      list.push({
+        id: `key-${k.id}`,
+        group: 'API Key',
+        label: k.label || k.groupName || host || k.mask || 'API Key',
+        keywords: `key api 中转 ${k.label || ''} ${k.mask || ''} ${k.baseUrl || ''} ${k.model || ''} ${k.groupName || ''}`,
+        badge: host || k.mask || 'API Key',
+        badgeTone: 'muted',
+        Icon: KeyRound,
+        run: () => {
+          close();
+          openCcsKeyModal({ mode: 'edit', keyId: k.id });
         },
       });
     }
@@ -425,6 +534,12 @@ export function CommandPaletteModal() {
     return list;
   }, [
     state?.platforms,
+    state?.officialAccounts,
+    state?.activeOfficialAccounts,
+    state?.keys,
+    state?.endpoint,
+    state?.brand?.localProxyEnabled,
+    state?.brand?.localProxyDefaultPort,
     resolvedMode,
     setCommandPaletteOpen,
     setActiveTab,
@@ -485,7 +600,7 @@ export function CommandPaletteModal() {
 
   return (
     <div
-      className="ohlao-modal-backdrop"
+      className="ohlao-modal-backdrop is-top-anchored"
       role="dialog"
       aria-modal="true"
       aria-label="命令面板"
@@ -500,7 +615,7 @@ export function CommandPaletteModal() {
             ref={inputRef}
             type="text"
             className="cm-cmd-input"
-            placeholder="输入页面、DIY 单项、客户端或操作..."
+            placeholder="搜索页面、客户端、一键切号或 API Key..."
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
@@ -538,9 +653,16 @@ export function CommandPaletteModal() {
                   >
                     <span className="cm-cmd-left">
                       <Icon size={15} strokeWidth={1.85} />
-                      <span>{cmd.label}</span>
+                      <span className="cm-cmd-label">{renderHighlighted(cmd.label, query)}</span>
                     </span>
-                    {cmd.shortcut && <span className="cm-kbd">{cmd.shortcut}</span>}
+                    <span className="cm-cmd-right">
+                      {cmd.badge && (
+                        <span className={`cm-cmd-badge is-${cmd.badgeTone || 'muted'}`}>
+                          {cmd.badge}
+                        </span>
+                      )}
+                      {cmd.shortcut && <span className="cm-kbd">{cmd.shortcut}</span>}
+                    </span>
                   </button>
                 </React.Fragment>
               );

@@ -496,6 +496,45 @@ export function ProvidersPage() {
     window.setTimeout(() => el.classList.remove('is-highlight'), 1150);
   };
 
+  const recommendedOfficialIds = useMemo(() => {
+    const out = new Set<string>();
+    const byPlat = new Map<string, OfficialAccount[]>();
+    for (const a of officialAccounts) {
+      const list = byPlat.get(a.platform) ?? [];
+      list.push(a);
+      byPlat.set(a.platform, list);
+    }
+    const minPctOf = (acc: OfficialAccount): number | null => {
+      const bs = acc.quota?.buckets ?? [];
+      if (!bs.length) return null;
+      let m: number | null = null;
+      for (const b of bs) {
+        if (typeof b.remainingPct === 'number') m = m == null ? b.remainingPct : Math.min(m, b.remainingPct);
+      }
+      return m;
+    };
+    byPlat.forEach((list) => {
+      if (list.length < 2) return;
+      const cur = list.find((a) => {
+        const aid = state?.activeOfficialAccounts?.[a.platform] || '';
+        return aid ? aid === a.id : Boolean(a.active);
+      });
+      if (!cur) return;
+      const curMin = minPctOf(cur);
+      if (curMin !== null && curMin >= 35) return;
+      let best: { id: string; pct: number } | null = null;
+      for (const cand of list) {
+        if (cand.id === cur.id || cand.quota?.status === 'expired') continue;
+        const p = minPctOf(cand);
+        if (p !== null && p >= 50 && (!best || p > best.pct)) {
+          best = { id: cand.id, pct: p };
+        }
+      }
+      if (best) out.add(best.id);
+    });
+    return out;
+  }, [officialAccounts, state?.activeOfficialAccounts]);
+
   const showOfficial = filter === 'all' || filter === 'official';
   const showKeys = filter === 'all' || filter === 'keys';
   const totalVisible = (showOfficial ? officialAccounts.length : 0) + (showKeys ? apiKeys.length : 0);
@@ -684,6 +723,7 @@ export function ProvidersPage() {
                   key={acc.id}
                   account={acc}
                   active={isOfficialActive(acc)}
+                  recommended={recommendedOfficialIds.has(acc.id)}
                   showPlatformBadge
                   isEditing={editingOfficialId === acc.id}
                   editingLabel={editingOfficialLabel}

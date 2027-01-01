@@ -405,6 +405,30 @@ export function MainRailSidebar() {
                   const isPinned = sidebarApps.pinnedIds.has(plat.id.toLowerCase());
                   const dotTone =
                     plat.mode === 'official' ? 'info' : plat.configured ? 'ok' : '';
+                  const activeOffId = state?.activeOfficialAccounts?.[plat.id] || plat.activeOfficialAccountId || '';
+                  const activeOff =
+                    plat.mode === 'official'
+                      ? (state?.officialAccounts ?? []).find(
+                          (a) => a.platform === plat.id && (activeOffId ? a.id === activeOffId : Boolean(a.active)),
+                        )
+                      : undefined;
+                  const boundKey =
+                    plat.mode !== 'official' && plat.configured
+                      ? (state?.keys ?? []).find((k) => k.id === plat.keyId)
+                      : undefined;
+                  let minPct: number | null = null;
+                  for (const b of activeOff?.quota?.buckets ?? []) {
+                    if (typeof b.remainingPct === 'number') {
+                      minPct = minPct == null ? b.remainingPct : Math.min(minPct, b.remainingPct);
+                    }
+                  }
+                  const statusTip =
+                    plat.mode === 'official'
+                      ? `官方模式${activeOff ? ` · ${activeOff.label || activeOff.email || ''}` : ''}${minPct !== null ? ` · 最低 ${Math.round(minPct)}%` : ''}`
+                      : plat.configured
+                        ? `中转${boundKey?.label ? ` · ${boundKey.label}` : ''}${plat.defaultModel ? ` · ${plat.defaultModel}` : ''}`
+                        : '未配置';
+                  const fullTip = `${plat.name}${isPinned ? '（已固定）' : ''} · ${statusTip}`;
                   return (
                     <div
                       key={plat.id}
@@ -414,11 +438,7 @@ export function MainRailSidebar() {
                       <button
                         type="button"
                         className="rail-app-btn"
-                        title={
-                          isPinned
-                            ? `${plat.name}（已固定）`
-                            : plat.name
-                        }
+                        title={fullTip}
                         onClick={() => openClientZone(plat.id)}
                       >
                         <PlatformLogo id={plat.id} size={15} />

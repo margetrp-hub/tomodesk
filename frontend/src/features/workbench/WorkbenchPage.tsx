@@ -394,6 +394,33 @@ export function WorkbenchPage() {
     return activeId ? activeId === acc.id : Boolean(acc.active);
   };
 
+  const recommendedOfficialId = useMemo(() => {
+    if (officialAccountsForPlat.length < 2) return '';
+    const minPctOf = (acc: OfficialAccount): number | null => {
+      const bs = acc.quota?.buckets ?? [];
+      if (!bs.length) return null;
+      let m: number | null = null;
+      for (const b of bs) {
+        if (typeof b.remainingPct === 'number') m = m == null ? b.remainingPct : Math.min(m, b.remainingPct);
+      }
+      return m;
+    };
+    const cur = officialAccountsForPlat.find((a) => isOfficialAccActive(a));
+    if (!cur) return '';
+    const curMin = minPctOf(cur);
+    if (curMin !== null && curMin >= 35) return '';
+    let best: { id: string; pct: number } | null = null;
+    for (const cand of officialAccountsForPlat) {
+      if (cand.id === cur.id || cand.quota?.status === 'expired') continue;
+      const p = minPctOf(cand);
+      if (p !== null && p >= 50 && (!best || p > best.pct)) {
+        best = { id: cand.id, pct: p };
+      }
+    }
+    return best?.id ?? '';
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [officialAccountsForPlat, activePlat?.id, activePlat?.mode, state?.activeOfficialAccounts]);
+
   const zoneTabItems = useMemo(() => [{ id: 'keys' as const, label: '账号' }], []);
 
   const lastPlatIdRef = useRef<string>('');
@@ -1572,6 +1599,7 @@ export function WorkbenchPage() {
                           key={acc.id}
                           account={acc}
                           active={isOfficialAccActive(acc)}
+                          recommended={recommendedOfficialId === acc.id}
                           layout={providerLayout}
                           isEditing={editingOfficialId === acc.id}
                           editingLabel={editingOfficialLabel}

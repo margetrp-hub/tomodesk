@@ -1540,15 +1540,23 @@ export function InsightsPage({ headerSlot = null }: { headerSlot?: HTMLDivElemen
             <strong className="ins-kpi-val">
               {loading && !data ? <UiSkeleton lines={1} /> : `$${Number(kpi.estimatedCostUsd ?? 0).toFixed(2)}`}
             </strong>
-            <span className="ins-kpi-sub">
-              {kpi.cacheSavedUsd && kpi.cacheSavedUsd > 0
-                ? `缓存已省 ≈ $${fmtCountK(kpi.cacheSavedUsd)}`
-                : `已计价 ${kpi.pricedSessions ?? 0}/${kpi.totalSessions ?? 0}`}
-            </span>
+            {kpi.cacheSavedUsd && kpi.cacheSavedUsd > 0 ? (
+              <span className="ins-cache-saved-pill" title="Prompt Cache 命中相比全量输入估算节省费用">
+                ✦ 缓存已省 ≈ ${kpi.cacheSavedUsd >= 100 ? fmtCountK(kpi.cacheSavedUsd) : kpi.cacheSavedUsd.toFixed(2)}
+              </span>
+            ) : (
+              <span className="ins-kpi-sub">
+                已计价 {kpi.pricedSessions ?? 0}/{kpi.totalSessions ?? 0}
+              </span>
+            )}
           </div>
           <div className="ins-kpi-cell">
             <span className="ins-kpi-lbl">缓存命中</span>
-            <strong className="ins-kpi-val">
+            <strong
+              className={`ins-kpi-val${
+                !loading && Number(kpi.cacheHitRate ?? 0) >= 65 ? ' is-hot' : ''
+              }`}
+            >
               {loading && !data ? <UiSkeleton lines={1} /> : `${Number(kpi.cacheHitRate ?? 0).toFixed(2)}%`}
             </strong>
             <span className="ins-kpi-sub">命中 {kpi.cacheHitSessions ?? 0} 个会话</span>
