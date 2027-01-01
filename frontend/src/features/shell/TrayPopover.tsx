@@ -3,6 +3,7 @@ import {
   Check,
   ChevronLeft,
   ExternalLink,
+  Feather,
   FolderOpen,
   MoreHorizontal,
   MousePointerClick,
@@ -33,6 +34,7 @@ import './TrayPopover.css';
 interface TrayShellState {
   petVisible: boolean;
   petClickThrough: boolean;
+  lightweightMode?: boolean;
   alwaysOnTop: boolean;
   autostart: boolean;
 }
@@ -48,6 +50,7 @@ declare global {
     }) => Promise<unknown>;
     ohlaoTrayGetState?: () => Promise<TrayShellState>;
     ohlaoTraySetPet?: (visible: boolean) => Promise<unknown>;
+    ohlaoTraySetLightweight?: (enabled: boolean) => Promise<boolean>;
     ohlaoTraySetClickThrough?: (enabled: boolean) => Promise<unknown>;
     ohlaoTrayToggleTop?: () => Promise<boolean>;
     ohlaoTraySetAutostart?: (enabled: boolean) => Promise<unknown>;
@@ -136,6 +139,7 @@ export function TrayPopover() {
   const [shellState, setShellState] = useState<TrayShellState>({
     petVisible: true,
     petClickThrough: true,
+    lightweightMode: true,
     alwaysOnTop: false,
     autostart: false,
   });
@@ -362,6 +366,12 @@ export function TrayPopover() {
   const handleTogglePet = (next: boolean) => {
     setShellState((prev) => ({ ...prev, petVisible: next }));
     void window.ohlaoTraySetPet?.(next);
+  };
+
+  const handleToggleLightweight = (next: boolean) => {
+    setShellState((prev) => ({ ...prev, lightweightMode: next }));
+    void window.ohlaoTraySetLightweight?.(next);
+    showNotice(next ? '已开启轻量驻留（关窗回收内存）' : '已关闭轻量驻留（窗口常驻秒开）');
   };
 
   const handleToggleClickThrough = () => {
@@ -801,6 +811,18 @@ export function TrayPopover() {
 
         {/* Sticky Quiet Footer */}
         <footer className="tp-footer">
+          <div className="tp-foot-toggle-row" title="关闭主窗口时彻底回收 WebView2 进程，托盘常驻仅 ~40 MB">
+            <span className="tp-foot-lbl">
+              <Feather size={14} strokeWidth={1.85} />
+              <span>轻量模式</span>
+            </span>
+            <UiSwitch
+              label="轻量模式"
+              hideLabel
+              checked={shellState.lightweightMode ?? true}
+              onCheckedChange={handleToggleLightweight}
+            />
+          </div>
           <div className="tp-foot-toggle-row">
             <span className="tp-foot-lbl">
               <Sparkles size={14} strokeWidth={1.85} />
