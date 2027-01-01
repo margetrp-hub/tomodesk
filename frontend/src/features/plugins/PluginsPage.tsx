@@ -1078,6 +1078,18 @@ export function PluginsPage() {
             {pluginSection === 'skills' ? `${realInstalledSkillsCount} 个技能` : `${servers.length} 个 MCP`}
           </span>
         </div>
+        <UiTabs
+          variant="segment"
+          size="sm"
+          hidePanels
+          label="扩展类型切换"
+          value={pluginSection === 'skills' ? 'skills' : 'mcp'}
+          onValueChange={(v) => setPluginSection(v as PluginSectionId)}
+          items={[
+            { value: 'mcp', label: 'MCP', badge: servers.length },
+            { value: 'skills', label: 'Skills', badge: realInstalledSkillsCount },
+          ]}
+        />
       </div>
         {/* Section 1: MCP Servers — Flat single-row toolbar with inline category dropdown */}
         {pluginSection !== 'skills' && (

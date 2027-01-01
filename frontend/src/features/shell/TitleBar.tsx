@@ -1,13 +1,21 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowUpCircle,
+  BarChart3,
+  BookMarked,
+  ChevronDown,
   Copy,
+  KeyRound,
   Minus,
   Search,
+  Server,
+  Sparkles,
   Square,
   X,
 } from 'lucide-react';
+import { UiDropdownMenu, type UiMenuItem } from '@ai-design-system/react/primitives';
 import {
+  apiGet,
   windowDrag,
   windowHideTray,
   windowMaximize,
@@ -20,26 +28,79 @@ import { NotificationCenter } from './NotificationCenter';
 
 const RESIZE_EDGES: ResizeEdge[] = ['n', 's', 'w', 'e', 'nw', 'ne', 'sw', 'se'];
 
+function formatTodayCostCompact(usd: number | null): string {
+  if (usd == null || !Number.isFinite(usd) || usd <= 0) return '';
+  if (usd >= 100) return `$${Math.round(usd)}`;
+  if (usd >= 10) return `$${usd.toFixed(1)}`;
+  return `$${usd.toFixed(2)}`;
+}
+
 export function TitleBar() {
   const {
     state,
+    activeTab,
+    setActiveTab,
+    memorySection,
+    openMemorySection,
+    pluginSection,
+    openPluginSection,
+    openUsageTab,
+    openDiyItem,
+    openSettingsModal,
+    setLocalProxyDrawerOpen,
     updateInfo,
     setUpdatePromptOpen,
     setCommandPaletteOpen,
   } = useApp();
 
   const [maximized, setMaximized] = useState(false);
+  const [todayCostUsd, setTodayCostUsd] = useState<number | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    let lastFetch = 0;
+    const loadDailyCost = (force = false) => {
+      if (!force && document.visibilityState === 'hidden') return;
+      const now = Date.now();
+      if (!force && now - lastFetch < 600_000) return;
+      lastFetch = now;
+      void apiGet<{
+        totals?: { localTodayCostUsd?: number; todayCostUsd?: number };
+      }>('/api/usage/summary')
+        .then((res) => {
+          if (cancelled || !res?.totals) return;
+          const localVal = typeof res.totals.localTodayCostUsd === 'number' ? res.totals.localTodayCostUsd : 0;
+          const gwVal = typeof res.totals.todayCostUsd === 'number' ? res.totals.todayCostUsd : 0;
+          const best = Math.max(localVal, gwVal);
+          setTodayCostUsd(best > 0 ? best : null);
+        })
+        .catch(() => {});
+    };
+    const onRefresh = () => loadDailyCost(true);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') loadDailyCost(false);
+    };
+    const initTimer = window.setTimeout(() => loadDailyCost(true), 2500);
+    window.addEventListener('ohlao:usage-refresh', onRefresh);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(initTimer);
+      window.removeEventListener('ohlao:usage-refresh', onRefresh);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, []);
 
   const handleMouseDown = (e: React.MouseEvent<HTMLElement>) => {
     if (e.detail >= 2) return;
     const target = e.target as HTMLElement | null;
-    if (target?.closest('button, .ohlao-winbtns, .ohlao-caption-cmd')) return;
+    if (target?.closest('button, a, [role="menu"], [role="menuitem"], .ohlao-top-nav, .ohlao-winbtns, .ohlao-caption-cmd')) return;
     windowDrag();
   };
 
   const handleDoubleClick = async (e: React.MouseEvent<HTMLElement>) => {
     const target = e.target as HTMLElement | null;
-    if (target?.closest('button, .ohlao-winbtns, .ohlao-caption-cmd')) return;
+    if (target?.closest('button, a, [role="menu"], [role="menuitem"], .ohlao-top-nav, .ohlao-winbtns, .ohlao-caption-cmd')) return;
     const res = await windowMaximize();
     if (typeof res.maximized === 'boolean') setMaximized(res.maximized);
   };
@@ -51,6 +112,33 @@ export function TitleBar() {
 
   const brandName = state?.brand?.displayName || state?.brand?.appName || 'TomoDesk';
   const hasNewVer = Boolean(updateInfo?.updateAvailable || updateInfo?.hasUpdate);
+  const localProxyEnabled = Boolean(state?.brand?.localProxyEnabled);
+  const providerCount = useMemo(
+    () => (state?.officialAccounts?.length ?? 0) + (state?.keys?.length ?? 0),
+    [state?.officialAccounts?.length, state?.keys?.length],
+  );
+  const todayCostBadge = formatTodayCostCompact(todayCostUsd);
+  const isMemoryActive = activeTab === 'memory' && memorySection !== 'guard';
+  const isMoreActive = activeTab === 'enhance' || (activeTab === 'memory' && memorySection === 'guard');
+
+  const moreMenuItems = useMemo<UiMenuItem[]>(() => {
+    const list: UiMenuItem[] = [
+      { id: 'guard', label: '安全护栏' },
+      { id: 'appearance', label: '外观与桌宠' },
+    ];
+    if (localProxyEnabled) {
+      list.push({ id: 'local-proxy', label: '本地网关' });
+    }
+    list.push({ id: 'doctor', label: '环境体检' });
+    return list;
+  }, [localProxyEnabled]);
+
+  const handleSelectMore = (id: string) => {
+    if (id === 'guard') openMemorySection('guard');
+    else if (id === 'appearance') openDiyItem('themes');
+    else if (id === 'local-proxy') setLocalProxyDrawerOpen(true);
+    else if (id === 'doctor') openSettingsModal('env');
+  };
 
   useEffect(() => {
     if (brandName) {
@@ -75,6 +163,70 @@ export function TitleBar() {
         onDoubleClick={handleDoubleClick}
       >
         <div className="ohlao-caption-left">
+          <nav className="ohlao-top-nav" aria-label="全局功能导航">
+            <button
+              type="button"
+              className={`ohlao-top-nav-btn${activeTab === 'providers' ? ' is-active' : ''}`}
+              title="供应商与账号 (Ctrl+2)"
+              onClick={() => setActiveTab('providers')}
+            >
+              <KeyRound size={13.5} strokeWidth={1.85} />
+              <span>供应商</span>
+              {providerCount > 0 && <span className="ohlao-top-nav-badge">{providerCount}</span>}
+            </button>
+
+            <button
+              type="button"
+              className={`ohlao-top-nav-btn${activeTab === 'usage' ? ' is-active' : ''}`}
+              title={todayCostBadge ? `用量 · 今日 ${todayCostBadge} (Ctrl+3)` : '用量与观测 (Ctrl+3)'}
+              onClick={() => openUsageTab('insights')}
+            >
+              <BarChart3 size={13.5} strokeWidth={1.85} />
+              <span>用量</span>
+              {todayCostBadge && <span className="ohlao-top-nav-badge">{todayCostBadge}</span>}
+            </button>
+
+            <button
+              type="button"
+              className={`ohlao-top-nav-btn${isMemoryActive ? ' is-active' : ''}`}
+              title="记忆库 · 知识图谱 · 规则 (Ctrl+5)"
+              onClick={() => openMemorySection(memorySection === 'guard' ? 'vault' : memorySection)}
+            >
+              <BookMarked size={13.5} strokeWidth={1.85} />
+              <span>记忆与规则</span>
+            </button>
+
+            <button
+              type="button"
+              className={`ohlao-top-nav-btn${activeTab === 'plugins' ? ' is-active' : ''}`}
+              title="MCP 服务器与 Skills 技能 (Ctrl+4)"
+              onClick={() => openPluginSection(pluginSection)}
+            >
+              <Server size={13.5} strokeWidth={1.85} />
+              <span>扩展</span>
+            </button>
+
+            <UiDropdownMenu
+              label="更多功能"
+              items={moreMenuItems}
+              onSelect={handleSelectMore}
+              trigger={
+                <button
+                  type="button"
+                  className={`ohlao-top-nav-btn${isMoreActive ? ' is-active' : ''}`}
+                  data-testid="topbar-more-btn"
+                  title="安全护栏 · 外观与桌宠 · 本地网关 · 环境体检"
+                >
+                  <Sparkles size={13.5} strokeWidth={1.85} />
+                  <span>更多</span>
+                  <ChevronDown size={11.5} strokeWidth={1.9} />
+                </button>
+              }
+            />
+          </nav>
+        </div>
+
+        <div className="ohlao-winbtns">
           <button
             type="button"
             className="ohlao-caption-cmd"
@@ -82,12 +234,10 @@ export function TitleBar() {
             onClick={() => setCommandPaletteOpen(true)}
           >
             <Search size={12.5} strokeWidth={1.9} />
-            <span>快速跳转…</span>
+            <span className="ohlao-caption-cmd-label">快速跳转…</span>
             <kbd className="ohlao-kbd">Ctrl K</kbd>
           </button>
-        </div>
 
-        <div className="ohlao-winbtns">
           {hasNewVer && (
             <button
               type="button"

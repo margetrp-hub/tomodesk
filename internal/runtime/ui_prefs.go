@@ -181,6 +181,64 @@ type recentLogLine struct {
 	Text  string `json:"text"`
 }
 
+func parseRecentLogTimestamp(ln string) (ts, text string) {
+	// 1. Bracketed format: [2027-01-01 12:00:01] msg  or  [12:00:01] msg
+	if strings.HasPrefix(ln, "[") {
+		if end := strings.Index(ln, "]"); end > 1 && end <= 26 {
+			rawTs := strings.TrimSpace(ln[1:end])
+			if len(rawTs) >= 8 {
+				ts = rawTs[len(rawTs)-8:]
+			} else {
+				ts = rawTs
+			}
+			return ts, strings.TrimSpace(ln[end+1:])
+		}
+	}
+	// 2. Bare HH:MM:SS prefix: "13:06:15 通道节点：..."
+	if len(ln) >= 9 && ln[2] == ':' && ln[5] == ':' && (ln[8] == ' ' || ln[8] == '\t') {
+		allDigit := true
+		for _, idx := range []int{0, 1, 3, 4, 6, 7} {
+			if ln[idx] < '0' || ln[idx] > '9' {
+				allDigit = false
+				break
+			}
+		}
+		if allDigit {
+			return ln[:8], strings.TrimSpace(ln[9:])
+		}
+	}
+	// 3. Bare YYYY-MM-DD HH:MM:SS prefix
+	if len(ln) >= 20 && ln[4] == '-' && ln[7] == '-' && ln[13] == ':' && ln[16] == ':' && (ln[19] == ' ' || ln[19] == '\t') {
+		return ln[11:19], strings.TrimSpace(ln[20:])
+	}
+	return "", ln
+}
+
+func classifyRecentLogLevel(text string) string {
+	low := strings.ToLower(text)
+	if strings.Contains(low, "失败") ||
+		strings.Contains(low, "错误") ||
+		strings.Contains(low, "异常") ||
+		strings.Contains(low, "[err]") ||
+		strings.Contains(low, "err:") ||
+		strings.Contains(low, "error") ||
+		strings.Contains(low, "fatal") ||
+		strings.Contains(low, "panic") {
+		return "err"
+	}
+	if strings.Contains(low, "警告") ||
+		strings.Contains(low, "warn") ||
+		strings.Contains(low, "偏低") ||
+		strings.Contains(low, "超时") ||
+		strings.Contains(low, "timeout") {
+		return "warn"
+	}
+	if strings.Contains(low, "已") || strings.Contains(low, "成功") || strings.Contains(low, " ok") || strings.HasSuffix(low, "ok") {
+		return "ok"
+	}
+	return "dim"
+}
+
 func apiLogsRecent(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("content-type", "application/json; charset=utf-8")
 	logPath := filepath.Join(appData(), appName, "app.log")
@@ -195,28 +253,8 @@ func apiLogsRecent(w http.ResponseWriter, r *http.Request) {
 		if ln == "" {
 			continue
 		}
-		ts := ""
-		text := ln
-		if strings.HasPrefix(ln, "[") {
-			if end := strings.Index(ln, "]"); end > 1 && end <= 26 {
-				rawTs := strings.TrimSpace(ln[1:end])
-				if len(rawTs) >= 8 {
-					ts = rawTs[len(rawTs)-8:]
-				} else {
-					ts = rawTs
-				}
-				text = strings.TrimSpace(ln[end+1:])
-			}
-		}
-		lvl := "dim"
-		low := strings.ToLower(text)
-		if strings.Contains(low, "失败") || strings.Contains(low, "error") || strings.Contains(low, "err") {
-			lvl = "err"
-		} else if strings.Contains(low, "警告") || strings.Contains(low, "warn") || strings.Contains(low, "偏低") {
-			lvl = "warn"
-		} else if strings.Contains(low, "已") || strings.Contains(low, "成功") || strings.Contains(low, "ok") {
-			lvl = "ok"
-		}
+		ts, text := parseRecentLogTimestamp(ln)
+		lvl := classifyRecentLogLevel(text)
 		out = append(out, recentLogLine{TS: ts, Level: lvl, Text: text})
 	}
 	// Reverse back to chronological order

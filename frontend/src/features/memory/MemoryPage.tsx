@@ -1411,6 +1411,20 @@ export function MemoryPage({ embeddedSection }: { embeddedSection?: 'rules' | 'r
             </>
           )}
         </div>
+        <UiTabs
+          variant="segment"
+          size="sm"
+          hidePanels
+          label="记忆与规则子区切换"
+          value={activeSection}
+          onValueChange={(v) => setMemorySection(v as MemorySectionId)}
+          items={[
+            { value: 'vault', label: '记忆库' },
+            { value: 'graph', label: '知识图谱' },
+            { value: 'rules', label: '规则' },
+            { value: 'guard', label: '安全护栏' },
+          ]}
+        />
       </div>
       {innerSections}
     </main>

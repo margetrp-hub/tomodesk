@@ -153,15 +153,15 @@ body,
 .ohlao-rz-sw { bottom: 0; left: 0; width: 8px; height: 8px; cursor: nesw-resize; }
 .ohlao-rz-se { bottom: 0; right: 0; width: 8px; height: 8px; cursor: nwse-resize; }
 
-/* 38px Transparent Desktop Caption Strip above Floating Right Content Island */
+/* 44px Transparent Desktop Caption Strip above Floating Right Content Island */
 .ohlao-titlebar.ohlao-desk-captionbar {
-  height: 38px;
+  height: 44px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 0 8px 0 4px;
+  padding: 0 8px 0 6px;
   background: transparent;
   border-bottom: 0;
   position: relative;
@@ -171,11 +171,85 @@ body,
 .ohlao-caption-left {
   display: flex;
   align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.ohlao-top-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
   min-width: 0;
 }
 
+.ohlao-top-nav-btn {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ui-muted);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.ohlao-top-nav-btn:hover {
+  background: color-mix(in srgb, var(--ui-text) 6%, transparent);
+  color: var(--ui-text);
+}
+
+.ohlao-top-nav-btn.is-active {
+  background: var(--ui-desk-island, var(--ui-surface));
+  border-color: var(--ui-desk-hairline, var(--ui-border));
+  color: var(--ui-text);
+  font-weight: 600;
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--ui-text) 5%, transparent);
+}
+
+.ohlao-top-nav-btn.is-active svg:first-child {
+  color: var(--ui-accent);
+}
+
+.ohlao-top-nav-badge {
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ui-text) 7%, transparent);
+  color: var(--ui-muted);
+  font-size: 11px;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  display: inline-flex;
+  align-items: center;
+}
+
+.ohlao-top-nav-btn.is-active .ohlao-top-nav-badge {
+  background: color-mix(in srgb, var(--ui-accent) 13%, var(--ui-surface));
+  color: var(--ui-accent);
+}
+
+@media (max-width: 1060px) {
+  .ohlao-caption-cmd-label {
+    display: none;
+  }
+  .ohlao-top-nav-btn {
+    padding: 0 8px;
+    gap: 4px;
+    font-size: 12px;
+  }
+}
+
 .ohlao-caption-cmd {
-  height: 26px;
+  height: 28px;
   padding: 0 8px 0 9px;
   border-radius: 7px;
   border: 1px solid var(--ui-desk-hairline, var(--ui-border));
@@ -186,8 +260,9 @@ body,
   font-weight: 450;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   cursor: pointer;
+  flex-shrink: 0;
   transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
 }
 

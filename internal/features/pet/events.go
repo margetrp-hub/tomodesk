@@ -1008,6 +1008,19 @@ func HandlePetStatus(w http.ResponseWriter, r *http.Request) {
 		soundPack = textutil.FirstNonEmpty(strings.ToLower(strings.TrimSpace(prefs.SoundPack)), "off")
 	}
 
+	_, videoFileMap, videoDir := scanAllPetVideoFiles()
+	videoFilesByMember := map[string]map[string]string{}
+	for k, p := range videoFileMap {
+		parts := strings.SplitN(k, ":", 2)
+		if len(parts) != 2 {
+			continue
+		}
+		if videoFilesByMember[parts[0]] == nil {
+			videoFilesByMember[parts[0]] = map[string]string{}
+		}
+		videoFilesByMember[parts[0]][parts[1]] = p
+	}
+
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"ok":             true,
@@ -1019,6 +1032,8 @@ func HandlePetStatus(w http.ResponseWriter, r *http.Request) {
 		"soundEnabled":   soundAllowed,
 		"soundPack":      soundPack,
 		"recentEvents":   recent,
+		"videoDir":       videoDir,
+		"videoFiles":     videoFilesByMember,
 	})
 }
 

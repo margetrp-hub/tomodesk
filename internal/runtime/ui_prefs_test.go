@@ -84,10 +84,10 @@ func TestUIPrefsBillingCacheAndLogsRecent(t *testing.T) {
 		t.Fatalf("expected cached billing entry k_demo_1, got %+v", billResp.Items)
 	}
 
-	// 3. Recent logs backfill
+	// 3. Recent logs backfill (both bracketed and bare HH:MM:SS timestamps, and "cherry" must not false-trigger err)
 	logDir := filepath.Join(appData(), appName)
 	_ = os.MkdirAll(logDir, 0o700)
-	_ = os.WriteFile(filepath.Join(logDir, "app.log"), []byte("[2027-01-01 12:00:01] 已切换到 Codex 账号\n[2027-01-01 12:00:02] 余额偏低警告\n[2027-01-01 12:00:03] 同步失败 timeout\n"), 0o600)
+	_ = os.WriteFile(filepath.Join(logDir, "app.log"), []byte("[2027-01-01 12:00:01] 已切换到 Codex 账号\n13:06:15 通道节点：https://api.ohlaoai.com (157ms)\n17:14:55 已下发外观配置 (all) 至 12 个客户端：antigravity, cursor, cherry, codex\n[2027-01-01 12:00:02] 余额偏低警告\n[2027-01-01 12:00:03] 同步失败 timeout\n"), 0o600)
 	recLog := httptest.NewRecorder()
 	apiLogsRecent(recLog, httptest.NewRequest(http.MethodGet, "/api/logs/recent", nil))
 	var logResp struct {
@@ -97,7 +97,12 @@ func TestUIPrefsBillingCacheAndLogsRecent(t *testing.T) {
 	if err := json.Unmarshal(recLog.Body.Bytes(), &logResp); err != nil || !logResp.OK {
 		t.Fatalf("GET /api/logs/recent failed: %v", err)
 	}
-	if len(logResp.Lines) != 3 || logResp.Lines[0].Level != "ok" || logResp.Lines[1].Level != "warn" || logResp.Lines[2].Level != "err" {
+	if len(logResp.Lines) != 5 ||
+		logResp.Lines[0].Level != "ok" ||
+		logResp.Lines[1].TS != "13:06:15" || logResp.Lines[1].Level != "dim" ||
+		logResp.Lines[2].TS != "17:14:55" || logResp.Lines[2].Level != "ok" ||
+		logResp.Lines[3].Level != "warn" ||
+		logResp.Lines[4].Level != "err" {
 		t.Fatalf("unexpected parsed log lines: %+v", logResp.Lines)
 	}
 
