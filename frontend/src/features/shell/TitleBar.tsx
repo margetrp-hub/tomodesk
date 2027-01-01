@@ -3,11 +3,11 @@ import {
   ArrowUpCircle,
   Copy,
   Minus,
+  Search,
   Square,
   X,
 } from 'lucide-react';
 import {
-  cleanHost,
   windowDrag,
   windowHideTray,
   windowMaximize,
@@ -25,6 +25,7 @@ export function TitleBar() {
     state,
     updateInfo,
     setUpdatePromptOpen,
+    setCommandPaletteOpen,
   } = useApp();
 
   const [maximized, setMaximized] = useState(false);
@@ -32,13 +33,13 @@ export function TitleBar() {
   const handleMouseDown = (e: React.MouseEvent<HTMLElement>) => {
     if (e.detail >= 2) return;
     const target = e.target as HTMLElement | null;
-    if (target?.closest('button, .ohlao-nav-tabs, .ohlao-winbtns')) return;
+    if (target?.closest('button, .ohlao-winbtns, .ohlao-caption-cmd')) return;
     windowDrag();
   };
 
   const handleDoubleClick = async (e: React.MouseEvent<HTMLElement>) => {
     const target = e.target as HTMLElement | null;
-    if (target?.closest('button, .ohlao-nav-tabs, .ohlao-winbtns')) return;
+    if (target?.closest('button, .ohlao-winbtns, .ohlao-caption-cmd')) return;
     const res = await windowMaximize();
     if (typeof res.maximized === 'boolean') setMaximized(res.maximized);
   };
@@ -48,8 +49,6 @@ export function TitleBar() {
     if (typeof res.maximized === 'boolean') setMaximized(res.maximized);
   };
 
-  const epHost = cleanHost(state?.endpoint);
-  const appVer = state?.version || '';
   const brandName = state?.brand?.displayName || state?.brand?.appName || 'TomoDesk';
   const hasNewVer = Boolean(updateInfo?.updateAvailable || updateInfo?.hasUpdate);
 
@@ -71,28 +70,21 @@ export function TitleBar() {
       ))}
 
       <header
-        className="ohlao-titlebar ui-window-drag"
+        className="ohlao-titlebar ohlao-desk-captionbar ui-window-drag"
         onMouseDown={handleMouseDown}
         onDoubleClick={handleDoubleClick}
       >
-        <div className="ohlao-brand">
-          <div className="ohlao-logo" aria-hidden="true">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round">
-              <circle cx="12" cy="12" r="6.6" strokeWidth="2.05" />
-              <path d="M12 3.4v2.4M12 18.2v2.4M3.4 12h2.4M18.2 12h2.4" strokeWidth="1.75" opacity="0.88" />
-              <circle cx="16.7" cy="7.5" r="1.8" fill="currentColor" stroke="none" />
-            </svg>
-          </div>
-          <div className="ohlao-brand-meta">
-            <span className="ohlao-brand-name">{brandName}</span>
-            <span
-              className="ohlao-brand-node"
-              title={`当前版本 v${appVer}${epHost ? ` · 节点 ${epHost}` : ''}${state?.pinnedEndpoint ? '（已锁定）' : ''}`}
-            >
-              <span className={`ohlao-dot ${epHost ? 'ok' : 'warn'}`} />
-              <span>{hasNewVer && updateInfo?.latestVersion ? `v${appVer} / v${updateInfo.latestVersion}` : appVer ? `v${appVer}` : ''}</span>
-            </span>
-          </div>
+        <div className="ohlao-caption-left">
+          <button
+            type="button"
+            className="ohlao-caption-cmd"
+            title="快速搜索与命令 (Ctrl+K)"
+            onClick={() => setCommandPaletteOpen(true)}
+          >
+            <Search size={12.5} strokeWidth={1.9} />
+            <span>快速跳转…</span>
+            <kbd className="ohlao-kbd">Ctrl K</kbd>
+          </button>
         </div>
 
         <div className="ohlao-winbtns">
@@ -103,11 +95,10 @@ export function TitleBar() {
               title={`发现新版本 v${updateInfo?.latestVersion ?? ''}`}
               onClick={() => setUpdatePromptOpen(true)}
             >
-              <ArrowUpCircle size={13} strokeWidth={2} />
+              <ArrowUpCircle size={12.5} strokeWidth={2} />
               <span>升级 v{updateInfo?.latestVersion ?? ''}</span>
             </button>
           )}
-
 
           <NotificationCenter />
 
@@ -115,32 +106,32 @@ export function TitleBar() {
 
           <button
             type="button"
-            className="ohlao-icon-btn"
+            className="ohlao-winbtn"
             title="最小化"
             aria-label="最小化"
             onClick={windowMinimize}
           >
-            <Minus size={14} strokeWidth={1.8} />
+            <Minus size={13.5} strokeWidth={1.7} />
           </button>
 
           <button
             type="button"
-            className="ohlao-icon-btn"
-            title={maximized ? '还原窗口' : '最大化窗口'}
-            aria-label={maximized ? '还原窗口' : '最大化窗口'}
+            className="ohlao-winbtn"
+            title={maximized ? '还原' : '最大化'}
+            aria-label={maximized ? '还原' : '最大化'}
             onClick={handleToggleMax}
           >
-            {maximized ? <Copy size={12} strokeWidth={1.8} /> : <Square size={12} strokeWidth={1.8} />}
+            {maximized ? <Copy size={11.5} strokeWidth={1.7} /> : <Square size={11.5} strokeWidth={1.7} />}
           </button>
 
           <button
             type="button"
-            className="ohlao-icon-btn danger"
-            title="收起至系统托盘（右键托盘可彻底退出）"
+            className="ohlao-winbtn close"
+            title="收起至系统托盘"
             aria-label="收起至托盘"
             onClick={() => windowHideTray(state?.os)}
           >
-            <X size={14} strokeWidth={1.8} />
+            <X size={14} strokeWidth={1.75} />
           </button>
         </div>
       </header>

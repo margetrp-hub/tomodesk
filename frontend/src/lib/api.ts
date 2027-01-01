@@ -249,6 +249,9 @@ export function windowQuit(): void {
 }
 
 export function syncWindowTheme(mode: 'light' | 'dark', bgHex: string, borderHex: string): void {
+  if (isTauriShell()) {
+    void shellInvoke('shell_set_theme_mode', { dark: mode === 'dark' }).catch(() => {});
+  }
   void apiPost('/api/window/theme', { mode, bgHex, borderHex }).catch(() => {});
 }
 

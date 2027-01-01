@@ -17,9 +17,10 @@ import {
   Settings,
   ShieldCheck,
   Sparkles,
+  Terminal,
 } from 'lucide-react';
 import { PlatformLogo } from '@/shared/ui/PlatformLogo';
-import { apiGet } from '@/lib/api';
+import { apiGet, cleanHost, windowDrag, windowMaximize } from '@/lib/api';
 import { useApp } from '@/store/AppContext';
 import './MainRailSidebar.css';
 
@@ -75,6 +76,9 @@ export function MainRailSidebar() {
     openSettingsModal,
     setLocalProxyDrawerOpen,
     updateInfo,
+    logs,
+    logDrawerOpen,
+    setLogDrawerOpen,
     sidebarCollapsed,
     toggleSidebarCollapsed,
   } = useApp();
@@ -160,6 +164,12 @@ export function MainRailSidebar() {
   const hasNewVer = Boolean(updateInfo?.updateAvailable || updateInfo?.hasUpdate);
   const localProxyEnabled = Boolean(state?.brand?.localProxyEnabled);
   const todayCostLabel = formatTodayCost(todayCostUsd);
+  const brandName = state?.brand?.displayName || state?.brand?.appName || 'OHLAO 助手';
+  const appVer = state?.version || '';
+  const epHost = cleanHost(state?.endpoint);
+  const latestLog = logs[logs.length - 1];
+  const logDotTone =
+    latestLog?.level === 'err' ? 'err' : latestLog?.level === 'warn' ? 'warn' : epHost ? 'ok' : '';
 
   const installedCount = useMemo(
     () => (state?.platforms ?? []).filter((p) => p.installed || p.configured).length,
@@ -186,6 +196,35 @@ export function MainRailSidebar() {
       style={sidebarCollapsed ? undefined : { width: railWidth }}
       aria-label="主导航"
     >
+      {/* Top Integrated Draggable Desktop Brand Header (sidebar runs y=0 to bottom) */}
+      <div
+        className="rail-brand-drag ui-window-drag"
+        onMouseDown={(e) => {
+          if (e.detail >= 2) return;
+          if ((e.target as HTMLElement | null)?.closest('button')) return;
+          windowDrag();
+        }}
+        onDoubleClick={() => void windowMaximize()}
+      >
+        <div className="rail-brand-logo" aria-hidden="true">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round">
+            <circle cx="12" cy="12" r="6.6" strokeWidth="2.1" />
+            <path d="M12 3.4v2.4M12 18.2v2.4M3.4 12h2.4M18.2 12h2.4" strokeWidth="1.8" opacity="0.9" />
+            <circle cx="16.7" cy="7.5" r="1.8" fill="currentColor" stroke="none" />
+          </svg>
+        </div>
+        {!sidebarCollapsed && (
+          <div className="rail-brand-meta">
+            <span className="rail-brand-name">{brandName}</span>
+            {appVer && (
+              <span className="rail-brand-ver" title={epHost ? `节点 ${epHost}` : `版本 v${appVer}`}>
+                v{appVer}
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+
       <div className="rail-scroll">
         {/* Top Hero: Agent (本机 + active tool breadcrumb) */}
         <div className="rail-agent-block">
@@ -392,7 +431,7 @@ export function MainRailSidebar() {
         </nav>
       </div>
 
-      {/* Pinned Quiet Footer: 设置 + 收起侧栏 */}
+      {/* Pinned Quiet Footer: 设置 + 日志 + 收起侧栏 */}
       <div className="rail-foot-bar">
         <button
           type="button"
@@ -402,10 +441,23 @@ export function MainRailSidebar() {
           onClick={() => openSettingsModal('general')}
         >
           <span className="rail-foot-ico-wrap">
-            <Settings size={14.5} strokeWidth={1.8} />
+            <Settings size={14} strokeWidth={1.85} />
             {hasNewVer && <span className="rail-foot-dot" aria-hidden="true" />}
           </span>
           {!sidebarCollapsed && <span>设置</span>}
+        </button>
+        <button
+          type="button"
+          className={`rail-collapse-btn${logDrawerOpen ? ' active' : ''}`}
+          title={latestLog ? `运行日志：${latestLog.text}` : '运行日志'}
+          aria-label="运行日志"
+          aria-expanded={logDrawerOpen}
+          onClick={() => setLogDrawerOpen(!logDrawerOpen)}
+        >
+          <span className="rail-foot-ico-wrap">
+            <Terminal size={13.5} strokeWidth={1.85} />
+            {logDotTone && <span className={`rail-log-dot ${logDotTone}`} aria-hidden="true" />}
+          </span>
         </button>
         <button
           type="button"

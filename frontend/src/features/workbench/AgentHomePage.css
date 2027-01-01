@@ -16,10 +16,13 @@
 
 /* Quick Start Card */
 .ah-card {
-  background: var(--ui-surface);
-  border: 1px solid var(--ui-border);
-  border-radius: 14px;
+  background: var(--ui-desk-raised, var(--ui-surface));
+  border: 1px solid var(--ui-desk-hairline, var(--ui-border));
+  border-radius: 13px;
   padding: 18px 22px 20px;
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--ui-desk-raised, var(--ui-surface)) 92%, transparent),
+    0 1px 3px color-mix(in srgb, var(--ui-text) 4.5%, transparent);
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -111,8 +114,8 @@
   height: 30px;
   padding: 0 11px 0 9px;
   border-radius: 999px;
-  border: 1px solid var(--ui-border);
-  background: var(--ui-surface);
+  border: 1px solid var(--ui-desk-hairline, var(--ui-border));
+  background: var(--ui-desk-raised, var(--ui-surface));
   color: var(--ui-text);
   font-family: inherit;
   font-size: 12.5px;
@@ -121,12 +124,19 @@
   align-items: center;
   gap: 6px;
   cursor: pointer;
-  transition: border-color 140ms ease, background-color 140ms ease;
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--ui-desk-raised, var(--ui-surface)) 90%, transparent),
+    0 1px 2px color-mix(in srgb, var(--ui-text) 4%, transparent);
+  transition: border-color 120ms ease, background-color 120ms ease, transform 80ms ease;
+}
+
+.ah-tool-pill:active {
+  transform: scale(0.98);
 }
 
 .ah-tool-pill:hover {
-  border-color: color-mix(in srgb, var(--ui-text) 28%, var(--ui-border));
-  background: var(--ui-soft);
+  border-color: var(--ui-desk-hairline-strong, var(--ui-border));
+  background: var(--ui-desk-subtle, var(--ui-soft));
 }
 
 .ah-tool-pill.is-dim {
@@ -258,8 +268,9 @@
   min-height: 40px;
   padding: 0 14px;
   border-radius: 10px;
-  border: 1px solid var(--ui-border);
-  background: var(--ui-surface);
+  border: 1px solid var(--ui-desk-hairline, var(--ui-border));
+  background: var(--ui-desk-raised, var(--ui-surface));
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--ui-text) 4%, transparent);
 }
 
 .ah-bar-toggle {

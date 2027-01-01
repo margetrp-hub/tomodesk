@@ -30,13 +30,40 @@ body,
   height: 100%;
   display: flex;
   flex-direction: column;
-  background: var(--ui-canvas);
+  background: var(--ui-desk-shell, var(--ui-canvas));
   color: var(--ui-text);
   font-family: var(--ui-font-sans);
-  font-size: calc(13.5px * var(--ui-font-scale, 1));
-  line-height: 1.5;
+  font-size: calc(13px * var(--ui-font-scale, 1));
+  line-height: 1.46;
   position: relative;
   user-select: none;
+}
+
+/* Native Desktop Slim Auto-Fading Scrollbars (zero chunky browser scrollbars) */
+.ohlao-root ::-webkit-scrollbar,
+.ohlao-tray-popover-root ::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.ohlao-root ::-webkit-scrollbar-track,
+.ohlao-tray-popover-root ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.ohlao-root ::-webkit-scrollbar-thumb,
+.ohlao-tray-popover-root ::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--ui-text) 14%, transparent);
+  border-radius: 999px;
+}
+
+.ohlao-root ::-webkit-scrollbar-thumb:hover,
+.ohlao-tray-popover-root ::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--ui-text) 28%, transparent);
+}
+
+.ohlao-root ::-webkit-scrollbar-corner {
+  background: transparent;
 }
 
 .ohlao-live-wp-layer {
@@ -101,19 +128,73 @@ body,
 .ohlao-rz-sw { bottom: 0; left: 0; width: 8px; height: 8px; cursor: nesw-resize; }
 .ohlao-rz-se { bottom: 0; right: 0; width: 8px; height: 8px; cursor: nwse-resize; }
 
-/* 44px Quiet Frameless TitleBar */
-.ohlao-titlebar {
-  height: 44px;
+/* 38px Transparent Desktop Caption Strip above Floating Right Content Island */
+.ohlao-titlebar.ohlao-desk-captionbar {
+  height: 38px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 0 10px 0 14px;
-  background: color-mix(in srgb, var(--ui-soft) 42%, var(--ui-canvas));
-  border-bottom: 1px solid color-mix(in srgb, var(--ui-border) 78%, transparent);
+  gap: 10px;
+  padding: 0 8px 0 4px;
+  background: transparent;
+  border-bottom: 0;
   position: relative;
   z-index: 40;
+}
+
+.ohlao-caption-left {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.ohlao-caption-cmd {
+  height: 26px;
+  padding: 0 8px 0 9px;
+  border-radius: 7px;
+  border: 1px solid var(--ui-desk-hairline, var(--ui-border));
+  background: color-mix(in srgb, var(--ui-desk-island, var(--ui-surface)) 68%, transparent);
+  color: var(--ui-muted);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 450;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.ohlao-caption-cmd:hover {
+  background: var(--ui-desk-island, var(--ui-surface));
+  border-color: var(--ui-desk-hairline-strong, var(--ui-border));
+  color: var(--ui-text);
+}
+
+/* Native Windows 11 Precision Caption Controls */
+.ohlao-winbtn {
+  width: 36px;
+  height: 28px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ui-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 110ms ease, color 110ms ease;
+}
+
+.ohlao-winbtn:hover {
+  background: color-mix(in srgb, var(--ui-text) 7%, transparent);
+  color: var(--ui-text);
+}
+
+.ohlao-winbtn.close:hover {
+  background: var(--ui-danger);
+  color: var(--ui-on-accent);
 }
 
 .ohlao-brand {
@@ -484,7 +565,28 @@ body,
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--ui-canvas);
+  background: var(--ui-desk-shell, var(--ui-canvas));
+}
+
+.ohlao-desk-right {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0 8px 8px 0;
+  overflow: hidden;
+}
+
+.ohlao-desk-island {
+  background: var(--ui-desk-island, var(--ui-surface));
+  border: 1px solid var(--ui-desk-hairline, var(--ui-border));
+  border-radius: 12px;
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--ui-desk-raised, var(--ui-surface)) 88%, transparent),
+    0 1px 2px color-mix(in srgb, var(--ui-text) 5%, transparent),
+    0 8px 24px -12px color-mix(in srgb, var(--ui-text) 12%, transparent);
+  overflow: hidden;
 }
 
 .ohlao-split {
@@ -685,12 +787,12 @@ body,
   align-items: center;
 }
 
-/* Seamless Content Surface (zero boxed double-frame around the main stage) */
+/* Seamless Content Surface inside Elevated Desktop Island */
 .ohlao-inset-pane {
   flex: 1;
   min-width: 0;
   min-height: 0;
-  background: var(--ui-canvas);
+  background: transparent;
   border: 0;
   border-radius: 0;
   padding: 20px 26px 24px;
@@ -762,62 +864,51 @@ body,
   background: color-mix(in srgb, var(--ui-success-soft) 30%, var(--ui-surface));
 }
 
-/* 28px Quiet StatusBar + Collapsible Log Drawer */
-.ohlao-statusbar-wrap {
-  flex-shrink: 0;
-  border-top: 1px solid color-mix(in srgb, var(--ui-border) 78%, transparent);
-  background: var(--ui-canvas);
+/* Floating On-Demand Log Sheet (replaces permanent browser-style StatusBar) */
+.ohlao-log-sheet {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  width: min(560px, calc(100vw - 32px));
+  z-index: 880;
+  border-radius: 12px;
+  border: 1px solid var(--ui-desk-hairline-strong, var(--ui-border));
+  background: var(--ui-desk-raised, var(--ui-surface));
+  box-shadow: var(--ui-overlay-shadow);
+  overflow: hidden;
   display: flex;
   flex-direction: column;
 }
 
-.ohlao-statusbar {
-  height: 28px;
-  padding: 0 14px;
+.ohlao-log-sheet-head {
+  height: 34px;
+  padding: 0 8px 0 12px;
+  border-bottom: 1px solid var(--ui-desk-hairline, var(--ui-border));
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  font-size: 12px;
-  color: var(--ui-muted);
-  cursor: pointer;
+  background: var(--ui-desk-subtle, var(--ui-soft));
 }
 
-.ohlao-statusbar:hover {
+.ohlao-log-sheet-title {
+  font-size: 12px;
+  font-weight: 600;
   color: var(--ui-text);
 }
 
-.ohlao-status-left {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-  flex: 1;
-}
-
-.ohlao-status-preview {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
-  font-size: 12px;
-}
-
-.ohlao-status-right {
+.ohlao-log-sheet-acts {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
+  gap: 2px;
 }
 
 .ohlao-log-drawer {
-  height: 156px;
-  border-top: 1px solid var(--ui-border);
-  background: var(--ui-surface);
+  height: 184px;
+  background: var(--ui-desk-raised, var(--ui-surface));
   overflow-y: auto;
-  padding: 8px 14px;
+  padding: 8px 12px;
   font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
-  font-size: 12px;
+  font-size: 11.5px;
   line-height: 1.5;
   display: flex;
   flex-direction: column;
@@ -1047,12 +1138,26 @@ body,
   .ohlao-sidebar .rail-group-label,
   .ohlao-sidebar .rail-more-toggle,
   .ohlao-sidebar .rail-resizer,
+  .ohlao-sidebar .rail-brand-meta,
   .ohlao-sidebar .rail-foot-btn span {
     display: none !important;
+  }
+  .ohlao-sidebar .rail-brand-drag {
+    justify-content: center;
+    padding: 0 6px;
   }
   .ohlao-sidebar .rail-nav-row,
   .ohlao-sidebar .rail-foot-btn {
     justify-content: center;
+  }
+  .ohlao-desk-right {
+    padding: 0;
+  }
+  .ohlao-desk-island {
+    border-radius: 0;
+    border-right: 0;
+    border-bottom: 0;
+    box-shadow: none;
   }
   /* Mascot sits above the compact dock on narrow windows, never covering it */
   .ohlao-pet-dock:not(.is-overlay-mode) {

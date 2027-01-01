@@ -1,13 +1,13 @@
-/* Magpie-grade Minimal Left Sidebar (default 204px, drag 176–264px, collapse 54px) */
+/* Native Desktop Full-Height Sidebar (sits directly on --ui-desk-shell beside floating island) */
 
 .rail-shell {
   position: relative;
   width: 204px;
   display: flex;
   flex-direction: column;
-  padding: 12px 10px 10px;
-  background: color-mix(in srgb, var(--ui-soft) 42%, var(--ui-canvas));
-  border-right: 1px solid color-mix(in srgb, var(--ui-border) 78%, transparent);
+  padding: 0 10px 10px;
+  background: transparent;
+  border-right: 0;
   gap: 0;
   min-height: 0;
   flex-shrink: 0;
@@ -19,9 +19,64 @@
 }
 
 .rail-shell.is-collapsed {
-  width: 54px;
-  padding: 10px 7px;
+  width: 56px;
+  padding: 0 7px 10px;
   align-items: center;
+}
+
+/* Integrated y=0 Draggable Brand Header */
+.rail-brand-drag {
+  height: 44px;
+  padding: 0 4px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.rail-shell.is-collapsed .rail-brand-drag {
+  justify-content: center;
+  padding: 0;
+}
+
+.rail-brand-logo {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: var(--ui-accent);
+  color: var(--ui-on-accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--ui-on-accent) 26%, transparent),
+    0 1px 2px color-mix(in srgb, var(--ui-text) 16%, transparent);
+}
+
+.rail-brand-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.rail-brand-name {
+  font-size: 13px;
+  font-weight: 620;
+  letter-spacing: -0.015em;
+  color: var(--ui-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rail-brand-ver {
+  font-size: 10.5px;
+  color: var(--ui-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  opacity: 0.8;
 }
 
 .rail-scroll {
@@ -31,15 +86,14 @@
   overflow-x: hidden;
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding-right: 2px;
-  scrollbar-width: thin;
+  gap: 13px;
+  padding: 2px 1px 0;
 }
 
 .rail-shell.is-collapsed .rail-scroll {
   width: 100%;
   align-items: center;
-  padding-right: 0;
+  padding: 2px 0 0;
   gap: 8px;
 }
 
@@ -53,20 +107,24 @@
 .rail-agent-card {
   display: flex;
   align-items: center;
-  height: 36px;
+  height: 34px;
   border-radius: 9px;
-  border: 1px solid color-mix(in srgb, var(--ui-border) 86%, transparent);
-  background: var(--ui-surface);
-  transition: border-color 140ms ease, background-color 140ms ease;
+  border: 1px solid var(--ui-desk-hairline, var(--ui-border));
+  background: color-mix(in srgb, var(--ui-desk-island, var(--ui-surface)) 76%, transparent);
+  transition: border-color 120ms ease, background-color 120ms ease, box-shadow 120ms ease;
 }
 
 .rail-agent-card:hover {
-  border-color: color-mix(in srgb, var(--ui-text) 20%, var(--ui-border));
+  background: var(--ui-desk-island, var(--ui-surface));
+  border-color: var(--ui-desk-hairline-strong, var(--ui-border));
 }
 
 .rail-agent-card.is-active {
-  border-color: color-mix(in srgb, var(--ui-text) 22%, var(--ui-border));
-  box-shadow: var(--ui-shadow-sm);
+  background: var(--ui-desk-raised, var(--ui-surface));
+  border-color: var(--ui-desk-hairline-strong, var(--ui-border));
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--ui-desk-raised, var(--ui-surface)) 92%, transparent),
+    0 1px 2px color-mix(in srgb, var(--ui-text) 7%, transparent);
 }
 
 .rail-shell.is-collapsed .rail-agent-card {
@@ -83,7 +141,7 @@
   background: transparent;
   color: var(--ui-text);
   font-family: inherit;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
   display: flex;
   align-items: center;
@@ -104,8 +162,8 @@
 }
 
 .rail-agent-chev {
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   margin-right: 3px;
   border: 0;
   border-radius: 6px;
@@ -116,26 +174,27 @@
   justify-content: center;
   cursor: pointer;
   flex-shrink: 0;
-  transition: background-color 140ms ease, color 140ms ease;
+  transition: background-color 120ms ease, color 120ms ease;
 }
 
 .rail-agent-chev:hover {
-  background: var(--ui-soft);
+  background: color-mix(in srgb, var(--ui-text) 6%, transparent);
   color: var(--ui-text);
 }
 
 .rail-agent-children {
   display: flex;
   flex-direction: column;
-  gap: 1px;
-  padding-left: 10px;
+  gap: 2px;
+  padding-left: 8px;
 }
 
 .rail-sub-row {
+  position: relative;
   width: 100%;
-  height: 30px;
-  padding: 0 9px;
-  border: 0;
+  height: 29px;
+  padding: 0 9px 0 11px;
+  border: 1px solid transparent;
   border-radius: 7px;
   background: transparent;
   color: var(--ui-muted);
@@ -147,7 +206,7 @@
   gap: 8px;
   cursor: pointer;
   min-width: 0;
-  transition: background-color 140ms ease, color 140ms ease;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
 }
 
 .rail-sub-row:hover {
@@ -156,16 +215,30 @@
 }
 
 .rail-sub-row.active {
-  background: color-mix(in srgb, var(--ui-text) 7%, transparent);
+  background: var(--ui-desk-raised, var(--ui-surface));
+  border-color: var(--ui-desk-hairline, var(--ui-border));
   color: var(--ui-text);
-  font-weight: 560;
+  font-weight: 580;
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--ui-text) 6%, transparent);
+}
+
+.rail-sub-row.active::before {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 2.5px;
+  height: 13px;
+  border-radius: 999px;
+  background: var(--ui-accent);
 }
 
 /* Clean Section Groups */
 .rail-group {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
 }
 
 .rail-shell.is-collapsed .rail-group {
@@ -174,31 +247,37 @@
 }
 
 .rail-group-label {
-  padding: 0 9px 4px;
+  padding: 0 10px 3px;
   font-size: 11px;
-  font-weight: 550;
+  font-weight: 560;
   color: var(--ui-muted);
   letter-spacing: 0.02em;
+  opacity: 0.85;
   user-select: none;
 }
 
 .rail-nav-row {
+  position: relative;
   width: 100%;
   height: 31px;
-  padding: 0 9px;
-  border: 0;
-  border-radius: 7px;
+  padding: 0 9px 0 11px;
+  border: 1px solid transparent;
+  border-radius: 8px;
   background: transparent;
   color: var(--ui-muted);
   font-family: inherit;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 500;
   display: flex;
   align-items: center;
   gap: 9px;
   cursor: pointer;
   min-width: 0;
-  transition: background-color 140ms ease, color 140ms ease;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease, transform 80ms ease;
+}
+
+.rail-nav-row:active {
+  transform: scale(0.985);
 }
 
 .rail-shell.is-collapsed .rail-nav-row {
@@ -214,18 +293,39 @@
 }
 
 .rail-nav-row.active {
-  background: color-mix(in srgb, var(--ui-text) 7%, transparent);
+  background: var(--ui-desk-raised, var(--ui-surface));
+  border-color: var(--ui-desk-hairline, var(--ui-border));
   color: var(--ui-text);
   font-weight: 580;
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--ui-desk-raised, var(--ui-surface)) 90%, transparent),
+    0 1px 2px color-mix(in srgb, var(--ui-text) 6%, transparent);
+}
+
+.rail-nav-row.active::before {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 2.5px;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--ui-accent);
+}
+
+.rail-shell.is-collapsed .rail-nav-row.active::before {
+  left: 2px;
 }
 
 .rail-nav-ico {
   flex-shrink: 0;
-  opacity: 0.85;
+  opacity: 0.82;
 }
 
 .rail-nav-row.active .rail-nav-ico {
   opacity: 1;
+  color: var(--ui-accent);
 }
 
 .rail-nav-label {
@@ -237,7 +337,7 @@
 
 .rail-nav-metric {
   margin-left: auto;
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 500;
   color: var(--ui-muted);
   font-variant-numeric: tabular-nums;
@@ -247,12 +347,12 @@
 
 .rail-nav-action {
   margin-left: auto;
-  font-size: 11.5px;
+  font-size: 11px;
   color: var(--ui-muted);
-  opacity: 0.72;
+  opacity: 0.7;
   white-space: nowrap;
   flex-shrink: 0;
-  transition: opacity 140ms ease, color 140ms ease;
+  transition: opacity 120ms ease, color 120ms ease;
 }
 
 .rail-nav-row:hover .rail-nav-action {
@@ -265,7 +365,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 2px 9px 4px;
+  padding: 2px 10px 4px;
   border: 0;
   background: transparent;
   color: var(--ui-muted);
@@ -274,7 +374,7 @@
   font-weight: 550;
   cursor: pointer;
   width: fit-content;
-  transition: color 140ms ease;
+  transition: color 120ms ease;
 }
 
 .rail-more-toggle:hover,
@@ -285,7 +385,7 @@
 .rail-more-list {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
 }
 
 .rail-shell.is-collapsed .rail-more-list {
@@ -295,7 +395,7 @@
 .rail-collapsed-sep {
   width: 24px;
   height: 1px;
-  background: var(--ui-border);
+  background: var(--ui-desk-hairline, var(--ui-border));
   margin: 2px 0 4px;
 }
 
@@ -305,10 +405,10 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 4px;
+  gap: 3px;
   padding-top: 8px;
-  margin-top: 8px;
-  border-top: 1px solid color-mix(in srgb, var(--ui-border) 72%, transparent);
+  margin-top: 6px;
+  border-top: 1px solid var(--ui-desk-hairline, var(--ui-border));
 }
 
 .rail-shell.is-collapsed .rail-foot-bar {
@@ -318,21 +418,21 @@
 
 .rail-foot-btn {
   flex: 1;
-  height: 31px;
+  height: 30px;
   padding: 0 9px;
-  border: 0;
+  border: 1px solid transparent;
   border-radius: 7px;
   background: transparent;
   color: var(--ui-muted);
   font-family: inherit;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 500;
   display: inline-flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   cursor: pointer;
   white-space: nowrap;
-  transition: background-color 140ms ease, color 140ms ease;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
 }
 
 .rail-shell.is-collapsed .rail-foot-btn {
@@ -345,13 +445,13 @@
 
 .rail-foot-btn:hover,
 .rail-foot-btn.active {
-  background: color-mix(in srgb, var(--ui-text) 5%, transparent);
+  background: color-mix(in srgb, var(--ui-text) 5.5%, transparent);
   color: var(--ui-text);
 }
 
 .rail-collapse-btn {
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   border: 0;
   border-radius: 7px;
   background: transparent;
@@ -361,11 +461,12 @@
   justify-content: center;
   cursor: pointer;
   flex-shrink: 0;
-  transition: background-color 140ms ease, color 140ms ease;
+  transition: background-color 120ms ease, color 120ms ease;
 }
 
-.rail-collapse-btn:hover {
-  background: color-mix(in srgb, var(--ui-text) 5%, transparent);
+.rail-collapse-btn:hover,
+.rail-collapse-btn.active {
+  background: color-mix(in srgb, var(--ui-text) 6%, transparent);
   color: var(--ui-text);
 }
 
@@ -385,11 +486,23 @@
   background: var(--ui-success);
 }
 
-/* Subtle resize handle along the hairline border */
+.rail-log-dot {
+  position: absolute;
+  top: -1px;
+  right: -2px;
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--ui-success);
+}
+.rail-log-dot.warn { background: var(--ui-warning); }
+.rail-log-dot.err { background: var(--ui-danger); }
+
+/* Subtle resize handle between sidebar and floating island */
 .rail-resizer {
   position: absolute;
-  top: 0;
-  bottom: 0;
+  top: 40px;
+  bottom: 10px;
   right: -4px;
   width: 8px;
   cursor: col-resize;
@@ -403,11 +516,12 @@
   content: '';
   width: 2px;
   height: 100%;
+  border-radius: 999px;
   background: transparent;
   transition: background-color 140ms ease;
 }
 
 .rail-resizer:hover::after,
 .rail-resizer.active::after {
-  background: color-mix(in srgb, var(--ui-accent) 45%, transparent);
+  background: color-mix(in srgb, var(--ui-accent) 48%, transparent);
 }

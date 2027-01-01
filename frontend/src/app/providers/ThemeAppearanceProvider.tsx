@@ -31,7 +31,7 @@ export interface ThemeAppearanceContextValue {
   applyLiveWallpaper: (wp: LiveWallpaperState | null) => void;
 }
 
-const STORAGE_APPEARANCE = 'ohlao_ui_appearance_v1';
+const STORAGE_APPEARANCE = 'ohlao_ui_appearance_v2';
 const STORAGE_LIVE_SKIN = 'ohlao_live_skin_v1';
 const STORAGE_LIVE_WP = 'ohlao_live_wp_v1';
 
@@ -43,23 +43,33 @@ const VALID_MATERIALS: AppearanceMaterial[] = ['solid', 'frosted', 'glass', 'liq
 const VALID_GLASS_VARIANTS: AppearanceGlassVariant[] = ['clear', 'regular', 'tinted'];
 const VALID_DENSITIES: AppearanceDensity[] = ['comfortable', 'compact'];
 
-const DEFAULT_PACK = resolveThemePack('ink');
+const WARM_PALETTES = new Set(['vermilion', 'warm', 'bento', 'black-gold', 'mineral', 'yellow-violet', 'dream-pink']);
+
+export function isWarmDesktopSurface(appearance: Pick<AppearancePrefs, 'pack' | 'design' | 'palette'>): boolean {
+  return (
+    appearance.pack === 'paper' ||
+    appearance.design === 'astryx' ||
+    WARM_PALETTES.has(appearance.palette)
+  );
+}
+
+const DEFAULT_PACK = resolveThemePack('paper');
 
 const DEFAULT_APPEARANCE: AppearancePrefs = {
-  pack: DEFAULT_PACK?.id ?? 'ink',
-  design: (DEFAULT_PACK?.design as AppearanceDesign) ?? 'geist',
-  palette: DEFAULT_PACK?.palette ?? 'neutral-black',
+  pack: DEFAULT_PACK?.id ?? 'paper',
+  design: (DEFAULT_PACK?.design as AppearanceDesign) ?? 'astryx',
+  palette: DEFAULT_PACK?.palette ?? 'vermilion',
   mode: 'light',
   modePreference: 'light',
   material: (DEFAULT_PACK?.material as AppearanceMaterial) ?? 'solid',
   glassVariant: (DEFAULT_PACK?.glassVariant as AppearanceGlassVariant) ?? 'clear',
   transparency: 86,
-  decoration: DEFAULT_PACK?.decoration ?? 'grid',
-  font: DEFAULT_PACK?.font ?? 'geist',
-  headingFont: DEFAULT_PACK?.headingFont ?? 'geist',
-  fontSize: 15,
+  decoration: DEFAULT_PACK?.decoration ?? 'none',
+  font: DEFAULT_PACK?.font ?? 'system',
+  headingFont: DEFAULT_PACK?.headingFont ?? 'system',
+  fontSize: 14,
   density: 'comfortable',
-  buttonFeel: DEFAULT_PACK?.buttonFeel ?? 'flat',
+  buttonFeel: DEFAULT_PACK?.buttonFeel ?? 'standard',
   motion: DEFAULT_PACK?.motion ?? 'crisp',
 };
 
@@ -369,10 +379,16 @@ export function ThemeAppearanceProvider({ children }: { children: React.ReactNod
       { syncThemeColor: false, transition: false },
     );
     root.style.removeProperty('font-size');
+    const isWarmSurface = isWarmDesktopSurface(appearance);
+    const surfaceTargets = [root, ...Array.from(document.querySelectorAll<HTMLElement>('.ui-theme'))];
+    for (const el of surfaceTargets) {
+      if (isWarmSurface) el.setAttribute('data-ui-desktop-surface', 'warm-paper');
+      else el.removeAttribute('data-ui-desktop-surface');
+    }
 
     const isDark = resolvedMode === 'dark';
-    const bg = liveSkinTheme?.background || (isDark ? '#141518' : '#f7f8fa');
-    const border = liveSkinTheme?.border || (isDark ? '#2a2c32' : '#e5e6eb');
+    const bg = liveSkinTheme?.background || (isDark ? (isWarmSurface ? '#141210' : '#111317') : (isWarmSurface ? '#f3efe9' : '#eff1f5'));
+    const border = liveSkinTheme?.border || (isDark ? '#2e2924' : '#ded7cc');
     syncWindowTheme(isDark ? 'dark' : 'light', bg, border);
 
     const targets: HTMLElement[] = [root];

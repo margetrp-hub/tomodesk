@@ -151,8 +151,11 @@
   gap: 12px;
   padding: 10px 14px;
   border-radius: 10px;
-  border: 1px solid var(--ui-border);
-  background: var(--ui-surface);
+  border: 1px solid var(--ui-desk-hairline, var(--ui-border));
+  background: var(--ui-desk-raised, var(--ui-surface));
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--ui-on-accent) 42%, transparent),
+    0 1px 2px color-mix(in srgb, var(--ui-text) 4%, transparent);
   flex-wrap: wrap;
 }
 

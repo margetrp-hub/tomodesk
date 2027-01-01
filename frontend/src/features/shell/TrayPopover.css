@@ -19,15 +19,17 @@
   box-sizing: border-box;
 }
 
-/* Main Panel (Right) */
+/* Main Panel (Right) — Warm Porcelain Frosted Desktop Surface */
 .tp-main {
   width: 344px;
   flex-shrink: 0;
   height: 100%;
-  background: var(--ui-surface);
-  border: 1px solid var(--ui-border);
+  background: color-mix(in srgb, var(--ui-desk-shell, var(--ui-canvas)) 94%, var(--ui-desk-island, var(--ui-surface)));
+  border: 1px solid var(--ui-desk-hairline-strong, var(--ui-border));
   border-radius: 14px;
-  box-shadow: var(--ui-overlay-shadow);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--ui-desk-raised, var(--ui-surface)) 86%, transparent),
+    var(--ui-overlay-shadow);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -36,7 +38,7 @@
 .tp-stage.is-expanded .tp-main {
   border-top-left-radius: 0;
   border-bottom-left-radius: 0;
-  border-left: 1px solid color-mix(in srgb, var(--ui-border) 78%, transparent);
+  border-left: 1px solid var(--ui-desk-hairline, var(--ui-border));
 }
 
 /* Left Flyout Panel */
@@ -44,11 +46,13 @@
   width: 284px;
   flex-shrink: 0;
   height: 100%;
-  background: color-mix(in srgb, var(--ui-soft) 36%, var(--ui-surface));
-  border: 1px solid var(--ui-border);
+  background: var(--ui-desk-island, var(--ui-surface));
+  border: 1px solid var(--ui-desk-hairline-strong, var(--ui-border));
   border-right: 0;
   border-radius: 14px 0 0 14px;
-  box-shadow: var(--ui-overlay-shadow);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--ui-desk-raised, var(--ui-surface)) 88%, transparent),
+    var(--ui-overlay-shadow);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -250,9 +254,64 @@
   transition: background-color 140ms ease, color 140ms ease;
 }
 
-.tp-gear-btn:hover {
-  background: var(--ui-soft);
+.tp-gear-btn:hover,
+.tp-gear-btn.active {
+  background: color-mix(in srgb, var(--ui-text) 7%, transparent);
   color: var(--ui-text);
+}
+
+.tp-more-wrap {
+  position: relative;
+}
+
+.tp-more-menu {
+  position: absolute;
+  top: calc(100% + 5px);
+  right: 0;
+  width: 154px;
+  padding: 5px;
+  border-radius: 10px;
+  border: 1px solid var(--ui-desk-hairline-strong, var(--ui-border));
+  background: var(--ui-desk-raised, var(--ui-surface));
+  box-shadow: var(--ui-overlay-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 60;
+}
+
+.tp-more-item {
+  width: 100%;
+  height: 30px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ui-text);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 110ms ease;
+}
+
+.tp-more-item:hover {
+  background: var(--ui-desk-subtle, var(--ui-soft));
+}
+
+.tp-more-chk {
+  margin-left: auto;
+  color: var(--ui-accent);
+}
+
+.tp-more-sep {
+  height: 1px;
+  margin: 3px 6px;
+  background: var(--ui-desk-hairline, var(--ui-border));
 }
 
 /* Top Segment Tabs (配置 | 用量) */
@@ -267,7 +326,8 @@
   gap: 2px;
   padding: 3px;
   border-radius: 999px;
-  background: var(--ui-soft);
+  background: color-mix(in srgb, var(--ui-text) 6%, transparent);
+  box-shadow: inset 0 1px 1.5px color-mix(in srgb, var(--ui-text) 6%, transparent);
 }
 
 .tp-seg-btn {
@@ -288,10 +348,10 @@
 }
 
 .tp-seg-btn.active {
-  background: var(--ui-surface);
+  background: var(--ui-desk-raised, var(--ui-surface));
   color: var(--ui-text);
   font-weight: 600;
-  box-shadow: var(--ui-shadow-sm);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--ui-text) 10%, transparent);
 }
 
 /* Scrollable Body */
@@ -465,8 +525,11 @@
 .tp-kpi-card {
   padding: 10px 11px;
   border-radius: 11px;
-  background: color-mix(in srgb, var(--ui-soft) 72%, var(--ui-surface));
-  border: 1px solid color-mix(in srgb, var(--ui-border) 55%, transparent);
+  background: var(--ui-desk-raised, var(--ui-surface));
+  border: 1px solid var(--ui-desk-hairline, var(--ui-border));
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--ui-desk-raised, var(--ui-surface)) 92%, transparent),
+    0 1px 2px color-mix(in srgb, var(--ui-text) 4%, transparent);
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -499,8 +562,11 @@
 .tp-trend-card {
   padding: 11px 12px 10px;
   border-radius: 12px;
-  background: color-mix(in srgb, var(--ui-soft) 72%, var(--ui-surface));
-  border: 1px solid color-mix(in srgb, var(--ui-border) 55%, transparent);
+  background: var(--ui-desk-raised, var(--ui-surface));
+  border: 1px solid var(--ui-desk-hairline, var(--ui-border));
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--ui-desk-raised, var(--ui-surface)) 92%, transparent),
+    0 1px 2px color-mix(in srgb, var(--ui-text) 4%, transparent);
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -604,14 +670,13 @@
   width: 100%;
   max-width: 18px;
   border-radius: 4px 4px 0 0;
-  background: var(--ui-info, var(--ui-accent));
-  opacity: 0.85;
+  background: var(--ui-accent);
+  opacity: 0.78;
   transition: height 180ms ease, opacity 120ms ease;
 }
 
 .tp-bar-slot.is-hover .tp-bar-fill {
   opacity: 1;
-  background: var(--ui-accent);
 }
 
 .tp-chart-empty {

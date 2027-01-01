@@ -3,9 +3,15 @@ import {
   Check,
   ChevronLeft,
   ExternalLink,
+  FolderOpen,
+  MoreHorizontal,
+  MousePointerClick,
+  Pin,
   Play,
   Plus,
   Power,
+  RefreshCw,
+  Rocket,
   Settings,
   Sparkles,
 } from 'lucide-react';
@@ -23,6 +29,13 @@ import type {
 } from '@/shared/types';
 import './TrayPopover.css';
 
+interface TrayShellState {
+  petVisible: boolean;
+  petClickThrough: boolean;
+  alwaysOnTop: boolean;
+  autostart: boolean;
+}
+
 declare global {
   interface Window {
     ohlaoTrayHide?: () => Promise<unknown>;
@@ -32,8 +45,14 @@ declare global {
       platformId?: string;
       openSettings?: boolean;
     }) => Promise<unknown>;
-    ohlaoTrayGetPet?: () => Promise<boolean>;
+    ohlaoTrayGetState?: () => Promise<TrayShellState>;
     ohlaoTraySetPet?: (visible: boolean) => Promise<unknown>;
+    ohlaoTraySetClickThrough?: (enabled: boolean) => Promise<unknown>;
+    ohlaoTrayToggleTop?: () => Promise<boolean>;
+    ohlaoTraySetAutostart?: (enabled: boolean) => Promise<unknown>;
+    ohlaoTrayRestartCore?: () => Promise<unknown>;
+    ohlaoTrayOpenLogs?: () => Promise<unknown>;
+    ohlaoTraySyncMain?: () => Promise<unknown>;
     ohlaoTrayQuit?: () => Promise<unknown>;
   }
 }
@@ -111,7 +130,13 @@ export function TrayPopover() {
   const [flyoutPlatId, setFlyoutPlatId] = useState<string>('');
   const [busyKey, setBusyKey] = useState<string>('');
   const [statusNotice, setStatusNotice] = useState<string>('');
-  const [petVisible, setPetVisible] = useState<boolean>(true);
+  const [moreMenuOpen, setMoreMenuOpen] = useState<boolean>(false);
+  const [shellState, setShellState] = useState<TrayShellState>({
+    petVisible: true,
+    petClickThrough: true,
+    alwaysOnTop: false,
+    autostart: false,
+  });
 
   // Usage tab state
   const [range, setRange] = useState<RangeKey>('today');
@@ -120,6 +145,7 @@ export function TrayPopover() {
   const [usageLoading, setUsageLoading] = useState<boolean>(false);
   const [hoveredIdx, setHoveredIdx] = useState<number>(-1);
 
+  const moreMenuRef = useRef<HTMLDivElement | null>(null);
   const noticeTimerRef = useRef<number | null>(null);
   const showNotice = useCallback((msg: string) => {
     setStatusNotice(msg);
@@ -127,11 +153,26 @@ export function TrayPopover() {
     noticeTimerRef.current = window.setTimeout(() => setStatusNotice(''), 2200);
   }, []);
 
-  const syncPetState = useCallback(() => {
-    if (typeof window.ohlaoTrayGetPet === 'function') {
-      void window.ohlaoTrayGetPet().then((v) => setPetVisible(Boolean(v))).catch(() => {});
+  const syncShellState = useCallback(() => {
+    if (typeof window.ohlaoTrayGetState === 'function') {
+      void window.ohlaoTrayGetState()
+        .then((st) => {
+          if (st) setShellState(st);
+        })
+        .catch(() => {});
     }
   }, []);
+
+  useEffect(() => {
+    if (!moreMenuOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
+        setMoreMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [moreMenuOpen]);
 
   const loadUsage = useCallback(async (r: RangeKey) => {
     setUsageLoading(true);
@@ -145,21 +186,28 @@ export function TrayPopover() {
     }
   }, []);
 
-  // Listen to Rust popover show/hide lifecycle events
+  // Listen to Rust popover show/hide/refresh lifecycle events
   useEffect(() => {
-    syncPetState();
+    syncShellState();
     const onShow = () => {
       void refreshState();
-      syncPetState();
+      syncShellState();
       if (tab === 'usage') void loadUsage(range);
+    };
+    const onRefresh = () => {
+      void refreshState();
+      syncShellState();
     };
     const onHide = () => {
       setFlyoutPlatId('');
+      setMoreMenuOpen(false);
       setHoveredIdx(-1);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (flyoutPlatId) {
+        if (moreMenuOpen) {
+          setMoreMenuOpen(false);
+        } else if (flyoutPlatId) {
           setFlyoutPlatId('');
         } else {
           void window.ohlaoTrayHide?.();
@@ -168,13 +216,15 @@ export function TrayPopover() {
     };
     window.addEventListener('ohlao:tray-popover-show', onShow);
     window.addEventListener('ohlao:tray-popover-hide', onHide);
+    window.addEventListener('ohlao:tray-refresh', onRefresh);
     window.addEventListener('keydown', onKey);
     return () => {
       window.removeEventListener('ohlao:tray-popover-show', onShow);
       window.removeEventListener('ohlao:tray-popover-hide', onHide);
+      window.removeEventListener('ohlao:tray-refresh', onRefresh);
       window.removeEventListener('keydown', onKey);
     };
-  }, [refreshState, syncPetState, tab, range, loadUsage, flyoutPlatId]);
+  }, [refreshState, syncShellState, tab, range, loadUsage, flyoutPlatId, moreMenuOpen]);
 
   useEffect(() => {
     if (tab === 'usage') {
@@ -279,6 +329,7 @@ export function TrayPopover() {
         });
       }
       await refreshState();
+      void window.ohlaoTraySyncMain?.();
       showNotice(`已切至 ${choice.title}`);
     } catch (err) {
       showNotice(err instanceof Error ? err.message : '切换失败');
@@ -305,8 +356,30 @@ export function TrayPopover() {
   };
 
   const handleTogglePet = (next: boolean) => {
-    setPetVisible(next);
+    setShellState((prev) => ({ ...prev, petVisible: next }));
     void window.ohlaoTraySetPet?.(next);
+  };
+
+  const handleToggleClickThrough = () => {
+    const next = !shellState.petClickThrough;
+    setShellState((prev) => ({ ...prev, petClickThrough: next }));
+    void window.ohlaoTraySetClickThrough?.(next);
+    showNotice(next ? '桌宠已开启穿透' : '桌宠已关闭穿透');
+  };
+
+  const handleToggleTop = () => {
+    void window.ohlaoTrayToggleTop?.().then((next) => {
+      setShellState((prev) => ({ ...prev, alwaysOnTop: Boolean(next) }));
+      showNotice(next ? '主窗口已置顶' : '已取消置顶');
+    });
+  };
+
+  const handleToggleAutostart = () => {
+    const next = !shellState.autostart;
+    setShellState((prev) => ({ ...prev, autostart: next }));
+    void window.ohlaoTraySetAutostart?.(next).then(() => {
+      showNotice(next ? '已开启开机自启' : '已关闭开机自启');
+    });
   };
 
   // Usage chart series
@@ -417,6 +490,80 @@ export function TrayPopover() {
           <span className="tp-brand">{brandName}</span>
           <div className="tp-header-right">
             {statusNotice && <span className="tp-notice">{statusNotice}</span>}
+            <div className="tp-more-wrap" ref={moreMenuRef}>
+              <button
+                type="button"
+                className={`tp-gear-btn${moreMenuOpen ? ' active' : ''}`}
+                title="维护与窗口选项"
+                aria-label="更多选项"
+                aria-expanded={moreMenuOpen}
+                onClick={() => setMoreMenuOpen((v) => !v)}
+              >
+                <MoreHorizontal size={15} strokeWidth={1.85} />
+              </button>
+              {moreMenuOpen && (
+                <div className="tp-more-menu" role="menu">
+                  <button
+                    type="button"
+                    role="menuitemcheckbox"
+                    aria-checked={shellState.petClickThrough}
+                    className="tp-more-item"
+                    onClick={handleToggleClickThrough}
+                  >
+                    <MousePointerClick size={13} strokeWidth={1.85} />
+                    <span>桌宠穿透</span>
+                    {shellState.petClickThrough && <Check size={13} className="tp-more-chk" />}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitemcheckbox"
+                    aria-checked={shellState.alwaysOnTop}
+                    className="tp-more-item"
+                    onClick={handleToggleTop}
+                  >
+                    <Pin size={13} strokeWidth={1.85} />
+                    <span>窗口置顶</span>
+                    {shellState.alwaysOnTop && <Check size={13} className="tp-more-chk" />}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitemcheckbox"
+                    aria-checked={shellState.autostart}
+                    className="tp-more-item"
+                    onClick={handleToggleAutostart}
+                  >
+                    <Rocket size={13} strokeWidth={1.85} />
+                    <span>开机自启</span>
+                    {shellState.autostart && <Check size={13} className="tp-more-chk" />}
+                  </button>
+                  <div className="tp-more-sep" />
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="tp-more-item"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      void window.ohlaoTrayRestartCore?.();
+                    }}
+                  >
+                    <RefreshCw size={13} strokeWidth={1.85} />
+                    <span>重启服务</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="tp-more-item"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      void window.ohlaoTrayOpenLogs?.();
+                    }}
+                  >
+                    <FolderOpen size={13} strokeWidth={1.85} />
+                    <span>日志目录</span>
+                  </button>
+                </div>
+              )}
+            </div>
             <button
               type="button"
               className="tp-gear-btn"
@@ -658,7 +805,7 @@ export function TrayPopover() {
             <UiSwitch
               label="显示桌宠"
               hideLabel
-              checked={petVisible}
+              checked={shellState.petVisible}
               onCheckedChange={handleTogglePet}
             />
           </div>

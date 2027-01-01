@@ -8,6 +8,7 @@ import {
 } from '@ai-design-system/react/core';
 import { observeScrollPause } from '@ai-design-system/effects';
 import { AppProvider, useApp } from '@/store/AppContext';
+import { isWarmDesktopSurface } from '@/app/providers/ThemeAppearanceProvider';
 import type { AppearancePrefs, TopTabId } from '@/shared/types';
 import {
   CommandPaletteModal,
@@ -119,7 +120,7 @@ function ShellView() {
     };
   }, [activeTab, usageSubTab, memorySection, appearanceView]);
 
-  const fontScale = Number((appearance.fontSize / 15).toFixed(3));
+  const fontScale = Number((appearance.fontSize / 14).toFixed(3));
   const compactDockVariant = resolveCompactDockVariant(appearance);
 
   return (
@@ -140,7 +141,8 @@ function ShellView() {
       locale="zh-CN"
       data-ui-pack={appearance.pack || undefined}
       data-ui-glass-variant={appearance.glassVariant}
-      className={`ohlao-root${liveWallpaper?.src ? ' has-live-wallpaper' : ''}`}
+      data-ui-desktop-surface={isWarmDesktopSurface(appearance) ? 'warm-paper' : undefined}
+      className={`ohlao-root ohlao-desk-shell${liveWallpaper?.src ? ' has-live-wallpaper' : ''}`}
     >
       {liveWallpaper?.src && (
         <div className="ohlao-live-wp-layer" aria-hidden="true">
@@ -157,18 +159,19 @@ function ShellView() {
         </div>
       )}
       <UiToastProvider>
-        <TitleBar />
-
         <div ref={mainStageRef} className="ohlao-main-stage">
           <div className="ohlao-split ohlao-shell-split">
             <MainRailSidebar />
-            <div className="ohlao-shell-content">
-              {activeTab === 'main' && (agentView === 'home' ? <AgentHomePage /> : <WorkbenchPage />)}
-              {activeTab === 'providers' && <ProvidersPage />}
-              {activeTab === 'usage' && <UsageQuotaPage />}
-              {activeTab === 'plugins' && <PluginsPage />}
-              {activeTab === 'memory' && <MemoryPage />}
-              {activeTab === 'enhance' && <AppearancePage />}
+            <div className="ohlao-desk-right">
+              <TitleBar />
+              <div className="ohlao-shell-content ohlao-desk-island">
+                {activeTab === 'main' && (agentView === 'home' ? <AgentHomePage /> : <WorkbenchPage />)}
+                {activeTab === 'providers' && <ProvidersPage />}
+                {activeTab === 'usage' && <UsageQuotaPage />}
+                {activeTab === 'plugins' && <PluginsPage />}
+                {activeTab === 'memory' && <MemoryPage />}
+                {activeTab === 'enhance' && <AppearancePage />}
+              </div>
             </div>
           </div>
         </div>
@@ -286,6 +289,7 @@ function TrayPopoverShell() {
       motion={appearance.motion as never}
       scale={fontScale}
       locale="zh-CN"
+      data-ui-desktop-surface={isWarmDesktopSurface(appearance) ? 'warm-paper' : undefined}
       className="ohlao-tray-popover-root"
     >
       <TrayPopover />
