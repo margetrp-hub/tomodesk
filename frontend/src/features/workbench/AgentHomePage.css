@@ -77,8 +77,87 @@
 }
 
 .ah-step-stage {
-  padding-top: 10px;
+  padding-top: 14px;
   border-top: 1px solid color-mix(in srgb, var(--ui-border) 55%, transparent);
+}
+
+.ah-guide-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ah-guide-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ah-guide-badge {
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ui-accent) 11%, var(--ui-surface));
+  color: var(--ui-accent);
+  font-size: 11px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.ah-guide-title {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 620;
+  color: var(--ui-text);
+}
+
+.ah-guide-desc {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--ui-muted);
+}
+
+.ah-guide-list {
+  margin: 0;
+  padding: 10px 14px 10px 28px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--ui-soft) 58%, var(--ui-surface));
+  border: 1px solid color-mix(in srgb, var(--ui-border) 62%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--ui-text);
+}
+
+.ah-guide-list code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-border);
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 11.5px;
+}
+
+.ah-guide-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-top: 2px;
+}
+
+.ah-guide-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  margin-left: auto;
 }
 
 .ah-step-stage-col {

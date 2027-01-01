@@ -1594,7 +1594,7 @@ export function WorkbenchPage() {
                           <span className="ac-url-text">
                             {activeOfficialSummary
                               ? `当前：${activeOfficialSummary}`
-                              : `无损还原 ${activePlat.name} 官方原生配置，保留全部本地 KEY`}
+                              : `无损还原 ${activePlat.name} 官方原生配置，保留全部本地 Key`}
                           </span>
                         </div>
                         <div className="ac-usage-box">

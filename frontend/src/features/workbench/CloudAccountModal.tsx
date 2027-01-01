@@ -232,7 +232,7 @@ export function CloudAccountModal() {
     e.preventDefault();
     const name = newKeyName.trim();
     if (!name) {
-      setCreateErr('请输入 KEY 名称');
+      setCreateErr('请输入 Key 名称');
       return;
     }
     setCreateErr('');
@@ -257,7 +257,7 @@ export function CloudAccountModal() {
       setNewKeyName('');
       setCreateOpen(false);
       pushToast({
-        text: res.savedLocal ? `已新建「${name}」并加密导入本地库` : `已新建云端 KEY「${name}」`,
+        text: res.savedLocal ? `已新建「${name}」并加密导入本地库` : `已新建云端 Key「${name}」`,
         tone: 'ok',
       });
       await loadAccountBundle();
@@ -281,7 +281,7 @@ export function CloudAccountModal() {
         return;
       }
       pushToast({
-        text: res.alreadyExisted ? '该 KEY 已在本地凭证库中' : `已加密导入「${res.label || k.name}」`,
+        text: res.alreadyExisted ? '该 Key 已在本地凭证库中' : `已加密导入「${res.label || k.name}」`,
         tone: 'ok',
       });
       await loadAccountBundle();
@@ -329,10 +329,10 @@ export function CloudAccountModal() {
         localKeyId: k.localKeyId || undefined,
       });
       if (!res.ok) {
-        pushToast({ text: res.error || '删除云端 KEY 失败', tone: 'err' });
+        pushToast({ text: res.error || '删除云端 Key 失败', tone: 'err' });
         return;
       }
-      pushToast({ text: `已删除云端 KEY「${k.name}」`, tone: 'warn' });
+      pushToast({ text: `已删除云端 Key「${k.name}」`, tone: 'warn' });
       await loadAccountBundle();
       await refreshState();
     } catch (err) {
@@ -555,7 +555,7 @@ export function CloudAccountModal() {
                     }}
                   >
                     <Plus size={14} />
-                    {createOpen ? '收起新建' : '新建云端 KEY'}
+                    {createOpen ? '收起新建' : '新建云端 Key'}
                   </UiButton>
                 </div>
 
@@ -568,7 +568,7 @@ export function CloudAccountModal() {
                     <div className="cm-form-grid">
                       <div className="cm-field">
                         <label className="cm-field-label" htmlFor="cloud-new-key-name">
-                          KEY 名称
+                          Key 名称
                         </label>
                         <input
                           id="cloud-new-key-name"
@@ -609,7 +609,7 @@ export function CloudAccountModal() {
                       />
                       {saveLocal && (
                         <UiCheckbox
-                          label="设为默认 KEY"
+                          label="设为默认 Key"
                           checked={setDefault}
                           onCheckedChange={(v) => setSetDefault(Boolean(v))}
                         />
@@ -631,7 +631,7 @@ export function CloudAccountModal() {
                 )}
 
                 {cloudKeys.length === 0 ? (
-                  <UiEmptyState compact title="暂无云端 KEY" />
+                  <UiEmptyState compact title="暂无云端 Key" />
                 ) : (
                     <div className="ohlao-hairline-list">
                     {cloudKeys.map((k) => {

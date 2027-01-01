@@ -72,7 +72,6 @@ export function ProvidersPage() {
     openOfficialModal,
     openCloudAccountModal,
     openCostAuditModal,
-    openClientZone,
     costAuditModal,
     pushToast,
   } = useApp();
@@ -311,6 +310,29 @@ export function ProvidersPage() {
       });
     } catch (err) {
       pushToast({ text: err instanceof Error ? err.message : '切换失败', tone: 'err' });
+    } finally {
+      setBusyId('');
+    }
+  };
+
+  const handleLaunchOfficial = async (acc: OfficialAccount) => {
+    setBusyId(`relaunch:${acc.id}`);
+    try {
+      if (acc.platform === 'antigravity') {
+        await apiPost('/api/go', {});
+        pushToast({ text: '正在启动 Antigravity', tone: 'ok' });
+      } else {
+        const res = await apiPost<{ message?: string; appName?: string }>('/api/platform/relaunch', {
+          platform: acc.platform,
+          preferDesktop: true,
+        });
+        pushToast({
+          text: res?.message || `正在启动 ${res?.appName || formatPlatformName(acc.platform)}`,
+          tone: 'ok',
+        });
+      }
+    } catch (err) {
+      pushToast({ text: err instanceof Error ? err.message : '启动失败', tone: 'err' });
     } finally {
       setBusyId('');
     }
@@ -639,6 +661,7 @@ export function ProvidersPage() {
                   editingLabel={editingOfficialLabel}
                   switching={busyId === `sw:${acc.id}`}
                   refreshing={busyId === `ref:${acc.id}`}
+                  relaunching={busyId === `relaunch:${acc.id}`}
                   onEditingLabelChange={setEditingOfficialLabel}
                   onStartEdit={() => {
                     setEditingOfficialId(acc.id);
@@ -647,7 +670,7 @@ export function ProvidersPage() {
                   onSaveEdit={() => void handleSaveOfficialEdit(acc)}
                   onCancelEdit={() => setEditingOfficialId('')}
                   onSwitch={() => void handleSwitchOfficial(acc)}
-                  onRelaunch={() => openClientZone(acc.platform)}
+                  onRelaunch={() => void handleLaunchOfficial(acc)}
                   onUpdatePlan={(plan) => void handleUpdateOfficialPlan(acc, plan)}
                   onRefresh={() => void handleRefreshOfficial(acc)}
                   onReauth={() =>

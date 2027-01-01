@@ -58,7 +58,7 @@ export function UsageQuotaPage() {
               onClick={() => setLocalProxyDrawerOpen(true)}
             >
               <Network size={13} strokeWidth={1.9} />
-              <span>本地代理 :{state?.brand?.localProxyDefaultPort || 8317}</span>
+              <span>本地网关 :{state?.brand?.localProxyDefaultPort || 8317}</span>
             </button>
           )}
         </div>

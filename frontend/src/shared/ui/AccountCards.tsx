@@ -63,6 +63,23 @@ const PLATFORM_TIER_PRESETS: Record<string, string[]> = {
   claude: ['Free', 'Pro', 'Max 5x', 'Max 20x', 'Team', 'Enterprise'],
 };
 
+function formatCompactTierLabel(raw: string): string {
+  const s = raw.trim();
+  if (!s) return '';
+  const up = s.toUpperCase();
+  if (up.includes('GOOGLE ONE AI ULTRA')) return 'AI ULTRA';
+  if (up.includes('GOOGLE ONE AI PRO')) return 'AI PRO';
+  if (up.includes('GEMINI CODE ASSIST')) {
+    if (up.includes('ENTERPRISE')) return 'ENTERPRISE';
+    if (up.includes('STANDARD')) return 'STANDARD';
+    if (up.includes('ULTRA')) return 'AI ULTRA';
+    if (up.includes('PRO')) return 'AI PRO';
+    return 'CODE ASSIST';
+  }
+  if (up.length > 16) return `${up.slice(0, 15)}…`;
+  return up;
+}
+
 function resolveOfficialTierInfo(account: OfficialAccount): {
   tier: string;
   tone: 'ultra' | 'pro' | 'team' | 'free' | 'unknown';
@@ -381,7 +398,9 @@ export function OfficialAccountCard({
   const tierPresets = PLATFORM_TIER_PRESETS[account.platform] ?? ['Free', 'Plus', 'Pro', 'Ultra', 'Team'];
   const tierOptions: UiOption[] = [
     { value: '', label: '待识别套餐' },
-    ...(!tierPresets.includes(tierTxt) && tierTxt ? [{ value: tierTxt, label: tierTxt.toUpperCase() }] : []),
+    ...(!tierPresets.includes(tierTxt) && tierTxt
+      ? [{ value: tierTxt, label: formatCompactTierLabel(tierTxt) }]
+      : []),
     ...tierPresets.map((p) => ({ value: p, label: p.toUpperCase() })),
   ];
   const q = account.quota;
@@ -430,7 +449,11 @@ export function OfficialAccountCard({
           {onUpdatePlan ? (
             <div
               className="ac-tier-select-wrap"
-              title="订阅类型（刷新额度自动识别，也可手动标注）"
+              title={
+                tierTxt
+                  ? `订阅类型：${tierTxt}（刷新额度自动识别，也可手动标注）`
+                  : '订阅类型（刷新额度自动识别，也可手动标注）'
+              }
             >
               <UiSelect
                 label="订阅套餐类型"
@@ -444,7 +467,9 @@ export function OfficialAccountCard({
               />
             </div>
           ) : tierTxt ? (
-            <span className={`ac-badge-tier is-${tierTone}`}>{tierTxt.toUpperCase()}</span>
+            <span className={`ac-badge-tier is-${tierTone}`} title={tierTxt}>
+              {formatCompactTierLabel(tierTxt)}
+            </span>
           ) : (
             <span className="ac-badge-tier is-unknown">待识别</span>
           )}

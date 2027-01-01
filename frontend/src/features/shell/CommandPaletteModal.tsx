@@ -209,8 +209,8 @@ export function CommandPaletteModal() {
             {
               id: 'act-local-proxy',
               group: '快捷操作',
-              label: `本地代理 (:${state?.brand?.localProxyDefaultPort || 8317})`,
-              keywords: 'proxy local akproxy 代理 号池 反代',
+              label: `本地网关 (:${state?.brand?.localProxyDefaultPort || 8317})`,
+              keywords: 'proxy local gateway akproxy 代理 网关 号池 反代',
               Icon: Network,
               run: () => {
                 close();
@@ -261,7 +261,7 @@ export function CommandPaletteModal() {
       {
         id: 'act-safety-guard',
         group: '快捷操作',
-        label: '规则与护栏 · 护栏',
+        label: '前往 · 安全护栏',
         keywords: 'guard safety net 防误删 安全 护栏 rm force drop',
         Icon: ShieldCheck,
         run: () => {
@@ -347,8 +347,8 @@ export function CommandPaletteModal() {
       },
       {
         id: 'mem-rules',
-        group: '记忆与规则',
-        label: '规则与护栏 · 规则',
+        group: '我的数据',
+        label: '前往 · 规则',
         keywords: 'memory rules claude.md agents.md gemini.md 全局规则 同步',
         Icon: BookOpen,
         run: () => {

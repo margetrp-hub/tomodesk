@@ -1382,26 +1382,18 @@ export function MemoryPage({ embeddedSection }: { embeddedSection?: 'rules' | 'r
               <Network size={16} strokeWidth={1.9} />
               <span>知识图谱</span>
             </>
+          ) : activeSection === 'rules' ? (
+            <>
+              <FileCode2 size={16} strokeWidth={1.9} />
+              <span>规则</span>
+            </>
           ) : (
             <>
               <ShieldCheck size={16} strokeWidth={1.9} />
-              <span>规则与护栏</span>
+              <span>安全护栏</span>
             </>
           )}
         </div>
-        {(activeSection === 'rules' || activeSection === 'guard') && (
-          <UiTabs
-            variant="segment"
-            size="sm"
-            hidePanels
-            label="规则与护栏切换"
-            value={activeSection}
-            onValueChange={(v) => setSection(v as MemorySectionId)}
-            items={sidebarItems
-              .filter((item) => item.id === 'rules' || item.id === 'guard')
-              .map((item) => ({ value: item.id, label: item.label }))}
-          />
-        )}
       </div>
       {innerSections}
     </main>

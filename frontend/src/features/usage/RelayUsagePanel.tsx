@@ -150,7 +150,7 @@ export function RelayUsagePanel({ headerSlot = null }: { headerSlot?: HTMLDivEle
       </UiButton>
       <UiButton variant="outline" size="sm" onClick={() => openCcsKeyModal({ mode: 'add' })}>
         <Plus size={13} />
-        <span>添加 KEY</span>
+        <span>添加 API Key</span>
       </UiButton>
       <UiButton variant="outline" size="sm" loading={loading} onClick={() => void loadAll()}>
         {!loading && <RefreshCw size={13} />}
@@ -439,7 +439,7 @@ export function RelayUsagePanel({ headerSlot = null }: { headerSlot?: HTMLDivEle
           <div className="ru-sec-head" style={{ marginTop: 4 }}>
             <span className="ru-sec-title">
               <Server size={14} />
-              <span>云端账户全部 KEY 消耗 ({cloudKeys.length})</span>
+              <span>云端账户全部 Key 消耗 ({cloudKeys.length})</span>
             </span>
           </div>
           <div className="ohlao-hairline-list">

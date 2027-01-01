@@ -100,7 +100,7 @@ export function CostReconciliationPanel({ headerSlot = null }: { headerSlot?: HT
           size="sm"
           onClick={() => openCostAuditModal({ keyId: state?.currentId || localKeys[0].id })}
         >
-          立即核验当前 KEY
+          立即核验当前 Key
         </UiButton>
       )}
       <UiButton variant="outline" size="sm" loading={loading} onClick={() => void load()}>
@@ -208,9 +208,9 @@ export function CostReconciliationPanel({ headerSlot = null }: { headerSlot?: HT
         <div className="ca-recon-section-head">
           <div className="ca-monitor-title">
             <ShieldCheck size={14} />
-            <span>KEY 实扣倍率、缓存命中率与余额对账台账</span>
+            <span>Key 实扣倍率、缓存命中率与余额对账台账</span>
           </div>
-          <span className="cm-hint">{reconciliation.length} 个已记录 KEY</span>
+          <span className="cm-hint">{reconciliation.length} 个已记录 Key</span>
         </div>
 
         {reconciliation.length === 0 ? (

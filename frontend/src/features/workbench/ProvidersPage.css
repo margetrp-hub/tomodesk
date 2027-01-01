@@ -7,6 +7,8 @@
 .pv-container {
   width: 100%;
   max-width: 960px;
+  min-width: 0;
+  box-sizing: border-box;
   margin: 0 auto;
   padding: 24px 28px 48px;
   display: flex;
@@ -194,6 +196,9 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .pv-sec-head {
@@ -216,8 +221,10 @@
 
 .pv-card-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  gap: 12px;
 }
 
 @media (max-width: 780px) {

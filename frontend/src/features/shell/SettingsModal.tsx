@@ -122,9 +122,9 @@ const SETTINGS_NAV_GROUPS: SettingsNavGroup[] = [
       {
         id: 'client-skins',
         label: '皮肤',
-        subtitle: '多端主题包、壁纸开屏与像素精灵同步。',
+        subtitle: '多端主题包、壁纸开屏、像素精灵与创意工坊源。',
         scope: 'client',
-        keywords: '皮肤 外观 agtheme 壁纸 开屏 提示音 精灵 codex antigravity claude cursor',
+        keywords: '皮肤 外观 agtheme 壁纸 开屏 提示音 精灵 工坊 workshop codex antigravity claude cursor',
         Icon: Sparkles,
       },
       {
@@ -138,9 +138,9 @@ const SETTINGS_NAV_GROUPS: SettingsNavGroup[] = [
       {
         id: 'providers',
         label: '线路',
-        subtitle: '中转节点测速、自定义站点与云端工坊接入。',
+        subtitle: '中转 API 站点管理与网关节点测速优选。',
         scope: 'client',
-        keywords: '站点 供应商 线路 测速 节点 工坊 云端 账号 余额 provider site endpoint cloud',
+        keywords: '站点 供应商 中转 线路 测速 节点 provider site endpoint relay',
         Icon: Globe,
       },
       {
@@ -353,7 +353,6 @@ export function SettingsModal() {
 
   // Cloud Account summary
   const [cloudState, setCloudState] = useState<AccountState | null>(null);
-  const [cloudLoading, setCloudLoading] = useState(false);
 
   // Client Paths
   const [pathBusyId, setPathBusyId] = useState('');
@@ -406,14 +405,11 @@ export function SettingsModal() {
   }, [settingsModal.open, settingsModal.tab]);
 
   const loadCloudSummary = useCallback(async () => {
-    setCloudLoading(true);
     try {
       const res = await apiGet<AccountState>('/api/account/state');
       setCloudState(res);
     } catch {
       setCloudState(null);
-    } finally {
-      setCloudLoading(false);
     }
   }, []);
 
@@ -566,7 +562,7 @@ export function SettingsModal() {
       setWorkshopUrlInput(val);
       await refreshState();
       pushToast({
-        text: val ? `已切换创意工坊源：${cleanHost(val)}` : '已恢复默认官方创意工坊源',
+        text: val ? `已切换创意工坊源：${cleanHost(val)}` : '已恢复默认创意工坊源',
         tone: 'ok',
       });
     } catch (err) {
@@ -1626,6 +1622,48 @@ export function SettingsModal() {
                     </div>
                   </div>
                 )}
+
+                <div className="cm-section">
+                  <div className="cm-section-head">
+                    <span className="cm-section-title">开放创意工坊源</span>
+                    <UiBadge variant="quiet" mono tone="neutral">
+                      {cleanHost(state?.workshopUrl || state?.brand?.defaultWorkshop || '')}
+                    </UiBadge>
+                  </div>
+                  <div className="cm-inline-form">
+                    <input
+                      type="url"
+                      className="cm-input"
+                      placeholder={
+                        state?.brand?.defaultWorkshop
+                          ? `默认：${state.brand.defaultWorkshop}`
+                          : '填入自建 HTTPS 工坊地址'
+                      }
+                      value={workshopUrlInput}
+                      onChange={(e) => setWorkshopUrlInput(e.target.value)}
+                    />
+                    <UiButton
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      loading={workshopUrlBusy}
+                      onClick={() => void handleSaveWorkshopUrl()}
+                    >
+                      保存源
+                    </UiButton>
+                    {state?.customWorkshopUrl && (
+                      <UiButton
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        loading={workshopUrlBusy}
+                        onClick={() => void handleSaveWorkshopUrl('')}
+                      >
+                        恢复默认
+                      </UiButton>
+                    )}
+                  </div>
+                </div>
               </>
             )}
 
@@ -1772,12 +1810,12 @@ export function SettingsModal() {
               </>
             )}
 
-            {/* 6. CLIENT: Providers, Endpoints, Workshop & Cloud Account */}
+            {/* 6. CLIENT: Relay Sites, Endpoints, Workshop & Cloud Account */}
             {section === 'providers' && (
               <>
                 <div className="cm-section">
                   <div className="cm-section-head">
-                    <span className="cm-section-title">默认 API 供应商站点</span>
+                    <span className="cm-section-title">中转 API 站点</span>
                     {!state?.brand?.lockOfficialSite && state?.brand?.sponsor?.hidden && (
                       <UiButton variant="ghost" size="sm" loading={sponsorBusy} onClick={() => void handleToggleSponsorHidden(false)}>
                         恢复 Sponsor 推荐
@@ -1785,34 +1823,44 @@ export function SettingsModal() {
                     )}
                   </div>
                   <div className="ohlao-hairline-list">
-                    {state?.brand?.lockOfficialSite && (
-                      <div className="ohlao-hairline-row is-active">
-                        <div className="cm-row-main">
-                          <div className="cm-row-title">
-                            <span>{brandName}（默认）</span>
-                            <UiBadge variant="quiet" tone="neutral">
-                              <Lock size={11} style={{ marginRight: 3 }} />
-                              内置默认
-                            </UiBadge>
+                    {state?.brand?.lockOfficialSite && (() => {
+                      const defaultSiteActive =
+                        !state?.pinnedEndpoint ||
+                        officialSites.some(
+                          (s) => cleanHost(s).toLowerCase() === cleanHost(state?.endpoint).toLowerCase(),
+                        );
+                      return (
+                        <div className={`ohlao-hairline-row${defaultSiteActive ? ' is-active' : ''}`}>
+                          <div className="cm-row-main">
+                            <div className="cm-row-title">
+                              <span>默认中转站点</span>
+                              <UiBadge variant="quiet" tone="neutral">
+                                <Lock size={11} style={{ marginRight: 3 }} />
+                                内置默认
+                              </UiBadge>
+                              {defaultSiteActive && (
+                                <UiBadge variant="dot" tone="success">当前站点</UiBadge>
+                              )}
+                            </div>
+                            <span className="cm-row-sub cm-mono">
+                              {officialSites.map((s) => cleanHost(s)).join(' · ') || cleanHost(state?.endpoint)}
+                            </span>
                           </div>
-                          <span className="cm-row-sub cm-mono">
-                            {officialSites.map((s) => cleanHost(s)).join(' · ') || cleanHost(state?.endpoint)}
-                          </span>
+                          <div className="cm-row-actions">
+                            {officialSites[0] && !defaultSiteActive && (
+                              <UiButton
+                                variant="outline"
+                                size="sm"
+                                disabled={siteBusy}
+                                onClick={() => void handleUseSite(officialSites[0])}
+                              >
+                                切回默认
+                              </UiButton>
+                            )}
+                          </div>
                         </div>
-                        <div className="cm-row-actions">
-                          {officialSites[0] && (
-                            <UiButton
-                              variant="outline"
-                              size="sm"
-                              disabled={siteBusy}
-                              onClick={() => void handleUseSite(officialSites[0])}
-                            >
-                              使用官方
-                            </UiButton>
-                          )}
-                        </div>
-                      </div>
-                    )}
+                      );
+                    })()}
 
                     {!state?.brand?.lockOfficialSite && state?.brand?.sponsor?.enabled && state.brand.sponsor.endpoint && (
                       <div className="ohlao-hairline-row">
@@ -1959,84 +2007,6 @@ export function SettingsModal() {
                         </div>
                       );
                     })}
-                  </div>
-                </div>
-
-                <div className="cm-section">
-                  <div className="cm-section-head">
-                    <span className="cm-section-title">开放创意工坊源</span>
-                    <UiBadge variant="quiet" mono tone="neutral">
-                      {cleanHost(state?.workshopUrl || state?.brand?.defaultWorkshop || '')}
-                    </UiBadge>
-                  </div>
-                  <div className="cm-inline-form">
-                    <input
-                      type="url"
-                      className="cm-input"
-                      placeholder={
-                        state?.brand?.defaultWorkshop
-                          ? `默认：${state.brand.defaultWorkshop}`
-                          : '填入自建 HTTPS 工坊地址'
-                      }
-                      value={workshopUrlInput}
-                      onChange={(e) => setWorkshopUrlInput(e.target.value)}
-                    />
-                    <UiButton
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      loading={workshopUrlBusy}
-                      onClick={() => void handleSaveWorkshopUrl()}
-                    >
-                      保存源
-                    </UiButton>
-                    {state?.customWorkshopUrl && (
-                      <UiButton
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        loading={workshopUrlBusy}
-                        onClick={() => void handleSaveWorkshopUrl('')}
-                      >
-                        恢复默认
-                      </UiButton>
-                    )}
-                  </div>
-                </div>
-
-                <div className="cm-section">
-                  <div className="cm-section-head">
-                    <span className="cm-section-title">云端账号</span>
-                    <UiButton variant="ghost" size="sm" loading={cloudLoading} onClick={() => void loadCloudSummary()}>
-                      {!cloudLoading && <RefreshCw size={13} />}
-                      刷新
-                    </UiButton>
-                  </div>
-                  <div className="ohlao-hairline-list">
-                    <div className="ohlao-hairline-row">
-                      <div className="cm-row-main">
-                        <div className="cm-row-title">
-                          <span>
-                            {cloudState?.loggedIn
-                              ? cloudState.email || cloudState.username || '已登录云端账号'
-                              : '尚未登录云端账号'}
-                          </span>
-                          {cloudState?.loggedIn && <UiBadge variant="dot" tone="success">已连接</UiBadge>}
-                        </div>
-                        {cloudState?.loggedIn && (
-                          <span className="cm-row-sub cm-mono">
-                            {cleanHost(cloudState.siteUrl)}
-                            {typeof cloudState.balance === 'number' ? ` · 余额 $${cloudState.balance.toFixed(2)}` : ''}
-                          </span>
-                        )}
-                      </div>
-                      <div className="cm-row-actions">
-                        <UiButton variant="primary" size="sm" onClick={() => openCloudAccountModal('cloud')}>
-                          <Cloud size={14} />
-                          {cloudState?.loggedIn ? '管理云端 KEY' : '登录云端账号'}
-                        </UiButton>
-                      </div>
-                    </div>
                   </div>
                 </div>
               </>

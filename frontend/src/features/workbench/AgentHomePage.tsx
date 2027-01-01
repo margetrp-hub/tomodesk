@@ -231,8 +231,8 @@ export function AgentHomePage() {
           <section className="ah-card" aria-label="快速上手">
             <div className="ah-card-head">
               <div className="ah-card-title-row">
-                <span className="ah-card-title">快速上手</span>
-                <span className="ah-progress">已完成 {completedCount}/4</span>
+                <span className="ah-card-title">快速上手引导</span>
+                <span className="ah-progress">已完成 {completedCount}/4 · 点击步骤查看教程</span>
               </div>
               <button
                 type="button"
@@ -257,18 +257,54 @@ export function AgentHomePage() {
 
             <div className="ah-step-stage">
               {activeStepId === 'provider' && (
-                <div className="ah-step-actions">
-                  <UiButton variant="primary" size="sm" onClick={() => setActiveTab('providers')}>
-                    添加供应商
-                  </UiButton>
-                  {totalAccounts > 0 && (
-                    <span className="ah-step-meta">已配置 {totalAccounts} 个账号</span>
-                  )}
+                <div className="ah-guide-body">
+                  <div className="ah-guide-head">
+                    <span className="ah-guide-badge">第 1/4 步</span>
+                    <h4 className="ah-guide-title">添加官方订阅或 API Key（两者可同时纳管）</h4>
+                  </div>
+                  <p className="ah-guide-desc">
+                    先准备至少一个模型来源：官方订阅适合直接使用 Claude / Codex / Antigravity / Gemini 套餐额度，API Key 适合接入中转站或自定义 OpenAI / Anthropic 接口。
+                  </p>
+                  <ol className="ah-guide-list">
+                    <li>打开「供应商」页，点击右上角「+ 添加」选择「官方订阅账号」或「API Key」。</li>
+                    <li>官方账号支持直接抓包本机已登录会话或浏览器 OAuth 授权，自动同步 5h / 周限配额。</li>
+                    <li>API Key 填入站点地址与密钥后，会自动探测余额并按协议分组。</li>
+                  </ol>
+                  <div className="ah-guide-foot">
+                    <div className="ah-step-actions">
+                      <UiButton variant="primary" size="sm" onClick={() => setActiveTab('providers')}>
+                        前往供应商页
+                      </UiButton>
+                      <UiButton variant="outline" size="sm" onClick={() => openOfficialModal('antigravity')}>
+                        登录官方账号
+                      </UiButton>
+                      {totalAccounts > 0 && (
+                        <span className="ah-step-meta">当前已纳管 {totalAccounts} 个账号</span>
+                      )}
+                    </div>
+                    <div className="ah-guide-nav">
+                      <button type="button" className="ah-text-link accent" onClick={() => setPickedStep('connect')}>
+                        下一步：接入工具 →
+                      </button>
+                    </div>
+                  </div>
                 </div>
               )}
 
               {activeStepId === 'connect' && (
-                <div className="ah-step-stage-col">
+                <div className="ah-guide-body">
+                  <div className="ah-guide-head">
+                    <span className="ah-guide-badge">第 2/4 步</span>
+                    <h4 className="ah-guide-title">一键写入本机 AI 客户端配置</h4>
+                  </div>
+                  <p className="ah-guide-desc">
+                    无需手改 JSON / TOML 配置文件。点选下方任意已装工具进入详情页，选择要绑定的官方账号或 API Key，助手会自动备份原配置并一键生效。
+                  </p>
+                  <ol className="ah-guide-list">
+                    <li>点击下方工具胶囊进入对应专区，选择「官方模式」或某条「API Key」点击应用。</li>
+                    <li>切换完成后点击「启动」即可自动拉起或重启该工具使配置立即生效。</li>
+                    <li>其他未列出的 SDK / 客户端可直接复制下方的接口地址与密钥接入。</li>
+                  </ol>
                   {quickTools.length > 0 ? (
                     <div className="ah-tool-pills">
                       {quickTools.map((p) => {
@@ -299,7 +335,7 @@ export function AgentHomePage() {
                   ) : (
                     <div className="ah-step-actions">
                       <UiButton variant="primary" size="sm" onClick={() => setInstallAppsOpen(true)}>
-                        安装工具
+                        安装本机工具
                       </UiButton>
                     </div>
                   )}
@@ -346,14 +382,14 @@ export function AgentHomePage() {
                   ) : relayEndpoint ? (
                     <div className="ah-endpoint-strip">
                       <span className="ah-ep-pair">
-                        <span className="ah-ep-lbl">当前线路</span>
+                        <span className="ah-ep-lbl">当前中转站点</span>
                         <code className="ah-ep-val">{relayEndpoint}</code>
                         <button
                           type="button"
                           className="ah-copy-ico"
-                          title="复制线路地址"
-                          aria-label="复制线路地址"
-                          onClick={() => void copyText('relay', relayEndpoint, '线路地址')}
+                          title="复制站点地址"
+                          aria-label="复制站点地址"
+                          onClick={() => void copyText('relay', relayEndpoint, '站点地址')}
                         >
                           {copiedField === 'relay' ? <Check size={12} /> : <Copy size={12} />}
                         </button>
@@ -367,50 +403,108 @@ export function AgentHomePage() {
                       </button>
                     </div>
                   ) : null}
+
+                  <div className="ah-guide-foot">
+                    <button type="button" className="ah-text-link muted" onClick={() => setPickedStep('provider')}>
+                      ← 上一步
+                    </button>
+                    <button type="button" className="ah-text-link accent" onClick={() => setPickedStep('multi')}>
+                      下一步：多账号切换 →
+                    </button>
+                  </div>
                 </div>
               )}
 
               {activeStepId === 'multi' && (
-                <div className="ah-step-actions">
-                  <UiButton variant="outline" size="sm" onClick={() => openOfficialModal('antigravity')}>
-                    添加官方账号
-                  </UiButton>
-                  <button
-                    type="button"
-                    className="ah-text-link"
-                    onClick={() => setActiveTab('providers')}
-                  >
-                    全部供应商
-                  </button>
+                <div className="ah-guide-body">
+                  <div className="ah-guide-head">
+                    <span className="ah-guide-badge">第 3/4 步</span>
+                    <h4 className="ah-guide-title">多号轮换与右下角托盘秒切</h4>
+                  </div>
+                  <p className="ah-guide-desc">
+                    为常用客户端添加多个备用号或中转 Key 后，单一账号触发 5h / 周限配额时可秒级无缝接力，无需退出登录或手改环境变量。
+                  </p>
+                  <ol className="ah-guide-list">
+                    <li>平时直接关闭主窗口即可进入「轻量驻留模式」（仅占 ~37 MB），随时点击右下角托盘图标弹出快捷面板。</li>
+                    <li>在快捷面板中点选客户端即可展开全部账号，一键切换并即时查看今日用量与成本。</li>
+                    <li>按全局热键 <code>Ctrl + Alt + O</code> 或双击桌面陪伴桌宠可随时唤回主窗口。</li>
+                  </ol>
+                  <div className="ah-guide-foot">
+                    <div className="ah-step-actions">
+                      <UiButton variant="primary" size="sm" onClick={() => openOfficialModal('antigravity')}>
+                        再加一个官方账号
+                      </UiButton>
+                      <button
+                        type="button"
+                        className="ah-text-link"
+                        onClick={() => setActiveTab('providers')}
+                      >
+                        查看全部配额与 Key
+                      </button>
+                    </div>
+                    <div className="ah-guide-nav">
+                      <button type="button" className="ah-text-link muted" onClick={() => setPickedStep('connect')}>
+                        ← 上一步
+                      </button>
+                      <button type="button" className="ah-text-link accent" onClick={() => setPickedStep('migrate')}>
+                        下一步：迁移资料 →
+                      </button>
+                    </div>
+                  </div>
                 </div>
               )}
 
               {activeStepId === 'migrate' && (
-                <div className="ah-step-actions">
-                  {extNewCount > 0 && (
-                    <UiButton
-                      variant="primary"
-                      size="sm"
-                      loading={importingExt}
-                      onClick={() => void handleImportExternal()}
-                    >
-                      一键导入 {extNewCount} 个旧账号
-                    </UiButton>
-                  )}
-                  <button
-                    type="button"
-                    className="ah-text-link"
-                    onClick={() => openMemorySection('vault')}
-                  >
-                    记忆库
-                  </button>
-                  <button
-                    type="button"
-                    className="ah-text-link"
-                    onClick={() => openPluginSection('mcp')}
-                  >
-                    管理 MCP
-                  </button>
+                <div className="ah-guide-body">
+                  <div className="ah-guide-head">
+                    <span className="ah-guide-badge">第 4/4 步</span>
+                    <h4 className="ah-guide-title">把旧工具账号、记忆规则与 MCP 一次带进来</h4>
+                  </div>
+                  <p className="ah-guide-desc">
+                    自动发现本机 Cockpit / CC-Switch 等工具里的历史配置，同时把全局记忆、系统指令与 MCP 服务统一同步到 Claude、Codex、Antigravity、OpenCode 等多端。
+                  </p>
+                  <ol className="ah-guide-list">
+                    <li>有未导入的旧账号时，点击下方「一键导入」无损迁移，不覆盖原工具文件。</li>
+                    <li>在「我的数据」统一维护跨端记忆库与规则（高危命令拦截可在「更多功能 → 护栏」独立开启）。</li>
+                    <li>在「扩展 · MCP」通过复选矩阵一次勾选，即可把同一套 MCP 服务同步下发给全部客户端。</li>
+                  </ol>
+                  <div className="ah-guide-foot">
+                    <div className="ah-step-actions">
+                      {extNewCount > 0 ? (
+                        <UiButton
+                          variant="primary"
+                          size="sm"
+                          loading={importingExt}
+                          onClick={() => void handleImportExternal()}
+                        >
+                          一键导入 {extNewCount} 个旧账号
+                        </UiButton>
+                      ) : (
+                        <UiButton variant="primary" size="sm" onClick={() => setDismissQuickstart(true)}>
+                          完成引导
+                        </UiButton>
+                      )}
+                      <button
+                        type="button"
+                        className="ah-text-link"
+                        onClick={() => openMemorySection('vault')}
+                      >
+                        打开记忆库
+                      </button>
+                      <button
+                        type="button"
+                        className="ah-text-link"
+                        onClick={() => openPluginSection('mcp')}
+                      >
+                        管理 MCP 矩阵
+                      </button>
+                    </div>
+                    <div className="ah-guide-nav">
+                      <button type="button" className="ah-text-link muted" onClick={() => setPickedStep('multi')}>
+                        ← 上一步
+                      </button>
+                    </div>
+                  </div>
                 </div>
               )}
             </div>

@@ -107,7 +107,7 @@ export function LocalProxyDrawer() {
       if (res.ok === false) throw new Error(res.error || '操作失败');
       setStatus(res);
       pushToast({
-        text: res.running ? `本地代理已启动：${res.endpoint}` : '本地代理已停止',
+        text: res.running ? `本地网关已启动：${res.endpoint}` : '本地网关已停止',
         tone: 'ok',
       });
     } catch (err) {
@@ -132,7 +132,7 @@ export function LocalProxyDrawer() {
       });
       if (res.ok === false) throw new Error(res.error || '保存失败');
       setStatus(res);
-      pushToast({ text: '已更新本地代理配置', tone: 'ok' });
+      pushToast({ text: '已更新本地网关配置', tone: 'ok' });
     } catch (err) {
       pushToast({ text: err instanceof Error ? err.message : String(err), tone: 'err' });
     } finally {
@@ -147,7 +147,7 @@ export function LocalProxyDrawer() {
       const res = await apiPost<LocalProxyStatus>('/api/local-proxy/regenerate-key', {});
       if (res.ok === false) throw new Error(res.error || '重置密钥失败');
       setStatus(res);
-      pushToast({ text: '已重新生成本地代理密钥', tone: 'ok' });
+      pushToast({ text: '已重新生成本地网关密钥', tone: 'ok' });
     } catch (err) {
       pushToast({ text: err instanceof Error ? err.message : String(err), tone: 'err' });
     } finally {
@@ -167,7 +167,7 @@ export function LocalProxyDrawer() {
       className="lp-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label="本地订阅代理池"
+      aria-label="本地网关"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) setLocalProxyDrawerOpen(false);
       }}
@@ -176,7 +176,7 @@ export function LocalProxyDrawer() {
         <div className="lp-head">
           <div className="lp-title">
             <Network size={15} strokeWidth={1.9} />
-            <span>本地订阅代理池</span>
+            <span>本地网关</span>
             <span className={`lp-state-pill${status?.running ? ' on' : ''}`}>
               <span className={`ohlao-dot${status?.running ? ' ok' : ''}`} />
               <span>{status?.running ? '运行中' : '已停止'}</span>
@@ -202,7 +202,7 @@ export function LocalProxyDrawer() {
           <div className="lp-power-card">
             <div className="lp-power-meta">
               <div className="lp-mono-val">{endpoint}</div>
-              <div className="lp-sub-meta">仅监听 127.0.0.1 · OpenAI / Anthropic 双协议</div>
+              <div className="lp-sub-meta">仅监听 127.0.0.1 · 订阅聚合池 · OpenAI / Anthropic 双协议</div>
             </div>
             <UiButton
               variant={status?.running ? 'outline' : 'primary'}
@@ -211,7 +211,7 @@ export function LocalProxyDrawer() {
               onClick={() => void handleToggleRun()}
             >
               {status?.running ? <Square size={12} /> : <Play size={12} />}
-              <span>{status?.running ? '停止代理' : '启动代理'}</span>
+              <span>{status?.running ? '停止网关' : '启动网关'}</span>
             </UiButton>
           </div>
 
@@ -224,7 +224,7 @@ export function LocalProxyDrawer() {
               <UiButton
                 variant="ghost"
                 size="sm"
-                onClick={() => void copyText('ep', endpoint, '代理地址')}
+                onClick={() => void copyText('ep', endpoint, '网关地址')}
               >
                 {copiedField === 'ep' ? <Check size={13} /> : <Copy size={13} />}
                 <span>复制</span>
@@ -244,7 +244,7 @@ export function LocalProxyDrawer() {
               <UiButton
                 variant="ghost"
                 size="sm"
-                onClick={() => void copyText('key', rawKey, '本地代理密钥')}
+                onClick={() => void copyText('key', rawKey, '本地网关密钥')}
               >
                 {copiedField === 'key' ? <Check size={13} /> : <Copy size={13} />}
                 <span>复制</span>

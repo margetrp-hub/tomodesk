@@ -4,6 +4,9 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .qo-head {
@@ -11,12 +14,14 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  min-width: 0;
 }
 
 .qo-head-left {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
 }
 
 .qo-title {
@@ -59,18 +64,55 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .qo-arcs {
   display: grid;
   gap: 12px;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  width: 100%;
+  min-width: 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 188px), 1fr));
 }
 
 .qo-arcs-1 {
-  grid-template-columns: minmax(220px, 320px);
+  grid-template-columns: minmax(min(100%, 220px), 320px);
+}
+
+.qo-arcs > *,
+.qo-arcs .ui-split-arc {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.qo-arcs .ui-split-arc-head {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.qo-arcs .ui-split-arc-title,
+.qo-arcs .ui-split-arc-sub {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qo-arcs .ui-split-arc-tray {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 .qo-calendar {
   min-width: 0;
+  max-width: 100%;
 }

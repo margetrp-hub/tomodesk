@@ -806,6 +806,9 @@ body,
 .ohlao-inset-pane > *,
 .ohlao-page-scroll > * {
   flex-shrink: 0;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .ohlao-page-shell {
