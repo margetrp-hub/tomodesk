@@ -95,6 +95,7 @@ export interface OfficialLiveStatus {
   plan?: string;
   accountUid?: string;
   captured?: boolean;
+  dismissed?: boolean;
 }
 
 export interface BillingResponse {

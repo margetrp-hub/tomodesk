@@ -78,3 +78,6 @@ func apiExternalToolsScan(w http.ResponseWriter, r *http.Request) {
 func apiExternalToolsImport(w http.ResponseWriter, r *http.Request) {
 	getAccountsService().HandleExternalToolsImport(w, r)
 }
+func apiExternalToolsDismiss(w http.ResponseWriter, r *http.Request) {
+	getAccountsService().HandleExternalToolsDismiss(w, r)
+}

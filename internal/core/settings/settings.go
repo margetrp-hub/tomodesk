@@ -1,6 +1,10 @@
 package settings
 
-import "strings"
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"strings"
+)
 
 // KeyEntry represents one locally stored API credential and its optional cost-audit metadata.
 type KeyEntry struct {
@@ -50,8 +54,9 @@ type Settings struct {
 	ActiveOfficialAccounts map[string]string `json:"activeOfficialAccounts,omitempty"`
 	ExtraSessionDirs       []string          `json:"extraSessionDirs,omitempty"`
 	KnowledgeVaults        []string          `json:"knowledgeVaults,omitempty"`
-	CustomWorkshopURL      string            `json:"customWorkshopUrl,omitempty"`
-	HideSponsor            bool              `json:"hideSponsor,omitempty"`
+	CustomWorkshopURL         string            `json:"customWorkshopUrl,omitempty"`
+	HideSponsor               bool              `json:"hideSponsor,omitempty"`
+	DismissedExternalAccounts []string          `json:"dismissedExternalAccounts,omitempty"`
 }
 
 // CloneStringMap returns a shallow copy of m (or nil if empty).
@@ -111,6 +116,9 @@ func CloneSettings(src Settings) Settings {
 	if src.KnowledgeVaults != nil {
 		c.KnowledgeVaults = append([]string{}, src.KnowledgeVaults...)
 	}
+	if src.DismissedExternalAccounts != nil {
+		c.DismissedExternalAccounts = append([]string{}, src.DismissedExternalAccounts...)
+	}
 	c.PlatformKeys = CloneStringMap(src.PlatformKeys)
 	c.PlatformModes = CloneStringMap(src.PlatformModes)
 	c.PlatformProtos = CloneStringMap(src.PlatformProtos)
@@ -119,4 +127,107 @@ func CloneSettings(src Settings) Settings {
 	c.ClaudeSlots = CloneStringMap(src.ClaudeSlots)
 	c.ActiveOfficialAccounts = CloneStringMap(src.ActiveOfficialAccounts)
 	return c
+}
+
+// OfficialExternalFingerprints returns secret-free stable identifiers for an official account
+// so deleting or dismissing an external-tool account suppresses future re-import reminders.
+func OfficialExternalFingerprints(platform, accountUID, email string) []string {
+	p := strings.ToLower(strings.TrimSpace(platform))
+	if p == "" {
+		return nil
+	}
+	var out []string
+	if uid := strings.ToLower(strings.TrimSpace(accountUID)); uid != "" {
+		out = append(out, "off:"+p+":uid:"+uid)
+	}
+	if em := strings.ToLower(strings.TrimSpace(email)); em != "" {
+		out = append(out, "off:"+p+":email:"+em)
+	}
+	return out
+}
+
+// KeyExternalFingerprints returns secret-free SHA-256 hash fingerprints for an API key entry.
+func KeyExternalFingerprints(secretKey, baseURL string) []string {
+	k := strings.TrimSpace(secretKey)
+	if k == "" {
+		return nil
+	}
+	sum := sha256.Sum256([]byte(k))
+	h := hex.EncodeToString(sum[:8])
+	out := []string{"key:" + h}
+	if nb := strings.ToLower(strings.TrimRight(strings.TrimSpace(baseURL), "/")); nb != "" {
+		out = append(out, "key:"+h+":"+nb)
+	}
+	return out
+}
+
+// AppendDismissedExternal merges fingerprints into existing without duplicates.
+func AppendDismissedExternal(existing []string, fps ...string) []string {
+	if len(fps) == 0 {
+		return existing
+	}
+	seen := make(map[string]struct{}, len(existing)+len(fps))
+	out := make([]string, 0, len(existing)+len(fps))
+	for _, s := range existing {
+		v := strings.ToLower(strings.TrimSpace(s))
+		if v == "" {
+			continue
+		}
+		if _, ok := seen[v]; !ok {
+			seen[v] = struct{}{}
+			out = append(out, v)
+		}
+	}
+	for _, s := range fps {
+		v := strings.ToLower(strings.TrimSpace(s))
+		if v == "" {
+			continue
+		}
+		if _, ok := seen[v]; !ok {
+			seen[v] = struct{}{}
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// RemoveDismissedExternal removes matching fingerprints when a user explicitly re-adds an account.
+func RemoveDismissedExternal(existing []string, fps ...string) []string {
+	if len(existing) == 0 || len(fps) == 0 {
+		return existing
+	}
+	drop := make(map[string]struct{}, len(fps))
+	for _, s := range fps {
+		if v := strings.ToLower(strings.TrimSpace(s)); v != "" {
+			drop[v] = struct{}{}
+		}
+	}
+	out := make([]string, 0, len(existing))
+	for _, s := range existing {
+		v := strings.ToLower(strings.TrimSpace(s))
+		if _, ok := drop[v]; ok {
+			continue
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
+// HasAnyDismissedExternal reports whether any fingerprint appears in dismissed.
+func HasAnyDismissedExternal(dismissed []string, fps ...string) bool {
+	if len(dismissed) == 0 || len(fps) == 0 {
+		return false
+	}
+	set := make(map[string]struct{}, len(dismissed))
+	for _, s := range dismissed {
+		if v := strings.ToLower(strings.TrimSpace(s)); v != "" {
+			set[v] = struct{}{}
+		}
+	}
+	for _, fp := range fps {
+		if _, ok := set[strings.ToLower(strings.TrimSpace(fp))]; ok {
+			return true
+		}
+	}
+	return false
 }

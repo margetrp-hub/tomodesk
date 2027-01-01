@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/margetrp-hub/tomodesk/internal/core/security"
+	coresettings "github.com/margetrp-hub/tomodesk/internal/core/settings"
 	"github.com/margetrp-hub/tomodesk/internal/core/textutil"
 	"io"
 	"net/http"
@@ -233,6 +234,9 @@ func apiKeyAdd(w http.ResponseWriter, r *http.Request) {
 			syncKeyEntryToPlatformLocked(meta.ID, entry)
 		}
 	}
+	if fps := coresettings.KeyExternalFingerprints(entry.Key, entry.BaseURL); len(fps) > 0 {
+		cfg.DismissedExternalAccounts = coresettings.RemoveDismissedExternal(cfg.DismissedExternalAccounts, fps...)
+	}
 	setMu.Unlock()
 	saveSettings()
 	_ = json.NewEncoder(w).Encode(map[string]any{
@@ -418,13 +422,22 @@ func apiKeyDelete(w http.ResponseWriter, r *http.Request) {
 	var body struct{ ID string }
 	json.NewDecoder(r.Body).Decode(&body)
 	setMu.Lock()
+	var removedKey *coresettings.KeyEntry
 	out := cfg.Keys[:0]
 	for _, k := range cfg.Keys {
-		if k.ID != body.ID {
-			out = append(out, k)
+		if k.ID == body.ID {
+			cp := k
+			removedKey = &cp
+			continue
 		}
+		out = append(out, k)
 	}
 	cfg.Keys = out
+	if removedKey != nil {
+		if fps := coresettings.KeyExternalFingerprints(removedKey.Key, removedKey.BaseURL); len(fps) > 0 {
+			cfg.DismissedExternalAccounts = coresettings.AppendDismissedExternal(cfg.DismissedExternalAccounts, fps...)
+		}
+	}
 	if cfg.CurrentID == body.ID {
 		cfg.CurrentID = ""
 		if len(cfg.Keys) > 0 {

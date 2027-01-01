@@ -299,6 +299,24 @@ export function ProvidersPage() {
     }
   };
 
+  const handleDismissExternal = async () => {
+    if (importingExt) return;
+    setImportingExt(true);
+    try {
+      const res = await apiPost<ExternalToolsScanResp>('/api/accounts/external-tools/dismiss', {});
+      if (res?.ok) {
+        setExtScan(res);
+      } else {
+        setExtScan((prev) => (prev ? { ...prev, totalNew: 0 } : prev));
+      }
+      pushToast({ text: '已忽略当前旧工具导入提醒', tone: 'default', durationMs: 2200 });
+    } catch (err) {
+      pushToast({ text: err instanceof Error ? err.message : '操作失败', tone: 'err' });
+    } finally {
+      setImportingExt(false);
+    }
+  };
+
   const handleSwitchOfficial = async (acc: OfficialAccount) => {
     setBusyId(`sw:${acc.id}`);
     try {
@@ -674,20 +692,30 @@ export function ProvidersPage() {
           </div>
         </header>
 
-        {/* External Tool Import Banner (only when unimported items exist) */}
+        {/* External Tool Import Banner (only when unimported & non-dismissed items exist) */}
         {(extScan?.totalNew ?? 0) > 0 && (
           <div className="pv-banner">
             <span className="pv-banner-text">
               检测到 Cockpit / CC-Switch 中有 {extScan?.totalNew} 个可导入账号
             </span>
-            <UiButton
-              variant="outline"
-              size="sm"
-              loading={importingExt}
-              onClick={() => void handleImportExternal()}
-            >
-              一键导入
-            </UiButton>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+              <UiButton
+                variant="ghost"
+                size="sm"
+                disabled={importingExt}
+                onClick={() => void handleDismissExternal()}
+              >
+                不再提醒
+              </UiButton>
+              <UiButton
+                variant="outline"
+                size="sm"
+                loading={importingExt}
+                onClick={() => void handleImportExternal()}
+              >
+                一键导入
+              </UiButton>
+            </div>
           </div>
         )}
 

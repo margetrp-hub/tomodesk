@@ -156,6 +156,7 @@ interface ExternalToolSourceSummary {
     plan?: string;
     siteHost?: string;
     alreadyImported?: boolean;
+    dismissed?: boolean;
   }>;
 }
 
@@ -293,6 +294,23 @@ export function WorkbenchPage() {
     }
   };
 
+  const handleDismissExternalTools = async () => {
+    setImportingExternal('all');
+    try {
+      const res = await apiPost<ExternalToolsScanResponse>('/api/accounts/external-tools/dismiss', {});
+      if (res?.ok) {
+        setExternalTools(res);
+      } else {
+        setExternalTools((prev) => (prev ? { ...prev, totalNew: 0 } : prev));
+      }
+      pushToast({ text: '已忽略旧工具导入提醒（随时可在设置→备份还原中恢复扫描）', tone: 'default' });
+    } catch (err) {
+      pushToast({ text: err instanceof Error ? err.message : '忽略失败', tone: 'err' });
+    } finally {
+      setImportingExternal('none');
+    }
+  };
+
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const pendingDeletesRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
 
@@ -376,7 +394,7 @@ export function WorkbenchPage() {
   const uncapturedLiveForPlat = useMemo(() => {
     if (!activePlat || !OFFICIAL_MULTI_PLATFORMS.has(activePlat.id)) return null;
     const lv = state?.officialLive?.[activePlat.id];
-    if (!lv || !(lv.loggedIn || lv.email || lv.accountUid)) return null;
+    if (!lv || lv.dismissed || !(lv.loggedIn || lv.email || lv.accountUid)) return null;
     const saved =
       Boolean(lv.captured) ||
       (state?.officialAccounts ?? []).some(
@@ -1527,7 +1545,7 @@ export function WorkbenchPage() {
                     (acc, s) =>
                       acc +
                       (s.items ?? []).filter(
-                        (it) => !it.alreadyImported && it.platform === activePlat.id,
+                        (it) => !it.alreadyImported && !it.dismissed && it.platform === activePlat.id,
                       ).length,
                     0,
                   );
@@ -1543,6 +1561,14 @@ export function WorkbenchPage() {
                         ))}
                       </div>
                       <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                        <UiButton
+                          variant="ghost"
+                          size="sm"
+                          disabled={importingExternal !== 'none'}
+                          onClick={() => void handleDismissExternalTools()}
+                        >
+                          不再提醒
+                        </UiButton>
                         {platNewCount > 0 && platNewCount < (externalTools?.totalNew ?? 0) && (
                           <UiButton
                             variant="outline"

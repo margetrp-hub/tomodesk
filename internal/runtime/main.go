@@ -501,6 +501,7 @@ func buildMux() *http.ServeMux {
 	mux.HandleFunc("/api/official-accounts/oauth/cancel", apiOfficialAccountsOAuthCancel)
 	mux.HandleFunc("/api/accounts/external-tools", apiExternalToolsScan)
 	mux.HandleFunc("/api/accounts/external-tools/import", apiExternalToolsImport)
+	mux.HandleFunc("/api/accounts/external-tools/dismiss", apiExternalToolsDismiss)
 	mux.HandleFunc("/api/local-proxy/status", apiLocalProxyStatus)
 	mux.HandleFunc("/api/local-proxy/start", apiLocalProxyStart)
 	mux.HandleFunc("/api/local-proxy/stop", apiLocalProxyStop)

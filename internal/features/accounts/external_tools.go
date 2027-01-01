@@ -35,6 +35,7 @@ type ExternalToolItemView struct {
 	Plan            string `json:"plan,omitempty"`
 	SiteHost        string `json:"siteHost,omitempty"`
 	AlreadyImported bool   `json:"alreadyImported"`
+	Dismissed       bool   `json:"dismissed,omitempty"`
 }
 
 // ExternalToolSourceView summarizes one detected external tool on this machine.
@@ -890,8 +891,31 @@ func (s *Service) collectExternalToolsDiscovery() ([]ExternalToolSourceView, []e
 	s.officialAcctMu.Unlock()
 
 	var existingKeys []coresettings.KeyEntry
+	var dismissed []string
 	if s.host != nil && s.host.SettingsSnapshot != nil {
-		existingKeys = s.host.SettingsSnapshot().Keys
+		snap := s.host.SettingsSnapshot()
+		existingKeys = snap.Keys
+		dismissed = snap.DismissedExternalAccounts
+	}
+
+	isOfficialDismissed := func(rec *officialAccountRecord) bool {
+		if rec == nil || len(dismissed) == 0 {
+			return false
+		}
+		return coresettings.HasAnyDismissedExternal(
+			dismissed,
+			coresettings.OfficialExternalFingerprints(rec.Platform, rec.AccountUID, rec.Email)...,
+		)
+	}
+
+	isKeyDismissed := func(ke *coresettings.KeyEntry) bool {
+		if ke == nil || len(dismissed) == 0 {
+			return false
+		}
+		return coresettings.HasAnyDismissedExternal(
+			dismissed,
+			coresettings.KeyExternalFingerprints(ke.Key, ke.BaseURL)...,
+		)
 	}
 
 	isOfficialPresent := func(rec *officialAccountRecord) bool {
@@ -977,6 +1001,7 @@ func (s *Service) collectExternalToolsDiscovery() ([]ExternalToolSourceView, []e
 			allEntries = append(allEntries, e)
 			sv.Platforms[e.Platform]++
 			var already bool
+			var isDismissed bool
 			item := ExternalToolItemView{
 				Kind:     e.Kind,
 				Source:   rs.id,
@@ -986,16 +1011,23 @@ func (s *Service) collectExternalToolsDiscovery() ([]ExternalToolSourceView, []e
 			if e.Kind == "official" && e.Official != nil {
 				sv.OfficialCount++
 				already = isOfficialPresent(e.Official)
+				if !already {
+					isDismissed = isOfficialDismissed(e.Official)
+				}
 				item.Label = e.Official.Label
 				item.Email = e.Official.Email
 				item.Plan = e.Official.Plan
 			} else if e.Kind == "key" && e.KeyEntry != nil {
 				sv.KeyCount++
 				already = isKeyPresent(e.KeyEntry)
+				if !already {
+					isDismissed = isKeyDismissed(e.KeyEntry)
+				}
 				item.Label = e.KeyEntry.Label
 			}
 			item.AlreadyImported = already
-			if !already {
+			item.Dismissed = isDismissed
+			if !already && !isDismissed {
 				sv.NewCount++
 				totalNew++
 			}
@@ -1022,8 +1054,9 @@ func (s *Service) HandleExternalToolsScan(w http.ResponseWriter, r *http.Request
 func (s *Service) HandleExternalToolsImport(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("content-type", "application/json; charset=utf-8")
 	var req struct {
-		Sources  []string `json:"sources"`
-		Platform string   `json:"platform"`
+		Sources          []string `json:"sources"`
+		Platform         string   `json:"platform"`
+		IncludeDismissed bool     `json:"includeDismissed"`
 	}
 	if r.Body != nil {
 		_ = json.NewDecoder(io.LimitReader(r.Body, 16*1024)).Decode(&req)
@@ -1035,6 +1068,11 @@ func (s *Service) HandleExternalToolsImport(w http.ResponseWriter, r *http.Reque
 		}
 	}
 	platFilter := strings.ToLower(strings.TrimSpace(req.Platform))
+
+	var dismissed []string
+	if s.host != nil && s.host.SettingsSnapshot != nil {
+		dismissed = s.host.SettingsSnapshot().DismissedExternalAccounts
+	}
 
 	_, entries, _ := s.collectExternalToolsDiscovery()
 	importedOfficial := 0
@@ -1051,8 +1089,22 @@ func (s *Service) HandleExternalToolsImport(w http.ResponseWriter, r *http.Reque
 			continue
 		}
 		if e.Kind == "official" && e.Official != nil {
+			if !req.IncludeDismissed && len(dismissed) > 0 {
+				fps := coresettings.OfficialExternalFingerprints(e.Official.Platform, e.Official.AccountUID, e.Official.Email)
+				if coresettings.HasAnyDismissedExternal(dismissed, fps...) {
+					skipped++
+					continue
+				}
+			}
 			newOfficials = append(newOfficials, *e.Official)
 		} else if e.Kind == "key" && e.KeyEntry != nil {
+			if !req.IncludeDismissed && len(dismissed) > 0 {
+				fps := coresettings.KeyExternalFingerprints(e.KeyEntry.Key, e.KeyEntry.BaseURL)
+				if coresettings.HasAnyDismissedExternal(dismissed, fps...) {
+					skipped++
+					continue
+				}
+			}
 			newKeys = append(newKeys, *e.KeyEntry)
 		}
 	}
@@ -1135,6 +1187,21 @@ func (s *Service) HandleExternalToolsImport(w http.ResponseWriter, r *http.Reque
 		}
 	}
 
+	if importedOfficial > 0 && req.IncludeDismissed && s.host != nil && s.host.UpdateSettings != nil {
+		var clearFps []string
+		for _, rec := range newOfficials {
+			clearFps = append(clearFps, coresettings.OfficialExternalFingerprints(rec.Platform, rec.AccountUID, rec.Email)...)
+		}
+		if len(clearFps) > 0 {
+			s.host.UpdateSettings(func(cfg *coresettings.Settings) {
+				cfg.DismissedExternalAccounts = coresettings.RemoveDismissedExternal(cfg.DismissedExternalAccounts, clearFps...)
+			})
+			if s.host.SaveSettings != nil {
+				s.host.SaveSettings()
+			}
+		}
+	}
+
 	views, liveMap := s.CollectOfficialAccountsPublicState()
 	sourcesAfter, _, totalNewAfter := s.collectExternalToolsDiscovery()
 	if importedOfficial+importedKeys > 0 {
@@ -1149,6 +1216,68 @@ func (s *Service) HandleExternalToolsImport(w http.ResponseWriter, r *http.Reque
 		"live":             liveMap,
 		"sources":          sourcesAfter,
 		"totalNew":         totalNewAfter,
+	})
+}
+
+// HandleExternalToolsDismiss handles POST /api/accounts/external-tools/dismiss.
+// Persists secret-free fingerprints for currently discovered external items so they stop showing reminder banners.
+func (s *Service) HandleExternalToolsDismiss(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("content-type", "application/json; charset=utf-8")
+	var req struct {
+		Sources  []string `json:"sources"`
+		Platform string   `json:"platform"`
+	}
+	if r.Body != nil {
+		_ = json.NewDecoder(io.LimitReader(r.Body, 16*1024)).Decode(&req)
+	}
+	srcFilter := map[string]bool{}
+	for _, id := range req.Sources {
+		if v := strings.ToLower(strings.TrimSpace(id)); v != "" {
+			srcFilter[v] = true
+		}
+	}
+	platFilter := strings.ToLower(strings.TrimSpace(req.Platform))
+
+	_, entries, _ := s.collectExternalToolsDiscovery()
+	var fps []string
+	dismissedCount := 0
+	for _, e := range entries {
+		if len(srcFilter) > 0 && !srcFilter[e.Source] {
+			continue
+		}
+		if platFilter != "" && !strings.EqualFold(e.Platform, platFilter) {
+			continue
+		}
+		if e.Kind == "official" && e.Official != nil {
+			f := coresettings.OfficialExternalFingerprints(e.Official.Platform, e.Official.AccountUID, e.Official.Email)
+			if len(f) > 0 {
+				fps = append(fps, f...)
+				dismissedCount++
+			}
+		} else if e.Kind == "key" && e.KeyEntry != nil {
+			f := coresettings.KeyExternalFingerprints(e.KeyEntry.Key, e.KeyEntry.BaseURL)
+			if len(f) > 0 {
+				fps = append(fps, f...)
+				dismissedCount++
+			}
+		}
+	}
+
+	if len(fps) > 0 && s.host != nil && s.host.UpdateSettings != nil {
+		s.host.UpdateSettings(func(cfg *coresettings.Settings) {
+			cfg.DismissedExternalAccounts = coresettings.AppendDismissedExternal(cfg.DismissedExternalAccounts, fps...)
+		})
+		if s.host.SaveSettings != nil {
+			s.host.SaveSettings()
+		}
+	}
+
+	sourcesAfter, _, totalNewAfter := s.collectExternalToolsDiscovery()
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"ok":        true,
+		"dismissed": dismissedCount,
+		"sources":   sourcesAfter,
+		"totalNew":  totalNewAfter,
 	})
 }
 

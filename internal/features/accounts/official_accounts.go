@@ -118,6 +118,7 @@ type OfficialLiveStatus struct {
 	AccountUID string `json:"accountUid,omitempty"`
 	Captured   bool   `json:"captured"`
 	CapturedID string `json:"capturedId,omitempty"`
+	Dismissed  bool   `json:"dismissed,omitempty"`
 }
 
 func isSupportedOfficialPlatform(p string) bool {
@@ -733,6 +734,11 @@ func (s *Service) CollectOfficialAccountsPublicState() ([]OfficialAccountPublicV
 		return views[i].CapturedAt > views[j].CapturedAt
 	})
 
+	var dismissed []string
+	if s.host != nil && s.host.SettingsSnapshot != nil {
+		dismissed = s.host.SettingsSnapshot().DismissedExternalAccounts
+	}
+
 	liveMap := make(map[string]OfficialLiveStatus, 4)
 	for _, pid := range []string{"antigravity", "codex", "claude", "gemini"} {
 		live := s.probeOfficialLiveForPlatform(pid)
@@ -746,6 +752,12 @@ func (s *Service) CollectOfficialAccountsPublicState() ([]OfficialAccountPublicV
 					live.Captured = true
 					live.CapturedID = a.ID
 					break
+				}
+			}
+			if !live.Captured && len(dismissed) > 0 {
+				fps := coresettings.OfficialExternalFingerprints(pid, live.AccountUID, live.Email)
+				if coresettings.HasAnyDismissedExternal(dismissed, fps...) {
+					live.Dismissed = true
 				}
 			}
 		}
@@ -1477,21 +1489,23 @@ func (s *Service) HandleOfficialAccountsDelete(w http.ResponseWriter, r *http.Re
 	id := strings.TrimSpace(req.ID)
 	s.officialAcctMu.Lock()
 	v := s.loadOfficialAccountsVaultLocked()
-	var removedPlatform string
+	var removedRec *officialAccountRecord
 	kept := make([]officialAccountRecord, 0, len(v.Accounts))
 	for _, a := range v.Accounts {
 		if a.ID == id {
-			removedPlatform = a.Platform
+			cp := a
+			removedRec = &cp
 			continue
 		}
 		kept = append(kept, a)
 	}
-	if removedPlatform == "" {
+	if removedRec == nil {
 		s.officialAcctMu.Unlock()
 		w.WriteHeader(http.StatusNotFound)
 		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "未找到对应的官方账号记录"})
 		return
 	}
+	removedPlatform := removedRec.Platform
 	v.Accounts = kept
 	err := s.saveOfficialAccountsVaultLocked(v)
 	s.officialAcctMu.Unlock()
@@ -1499,6 +1513,15 @@ func (s *Service) HandleOfficialAccountsDelete(w http.ResponseWriter, r *http.Re
 		w.WriteHeader(http.StatusInternalServerError)
 		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": err.Error()})
 		return
+	}
+	// Persist secret-free dismissed fingerprints so deleted external/live accounts stop triggering import banners.
+	if fps := coresettings.OfficialExternalFingerprints(removedRec.Platform, removedRec.AccountUID, removedRec.Email); len(fps) > 0 && s.host != nil && s.host.UpdateSettings != nil {
+		s.host.UpdateSettings(func(cfg *coresettings.Settings) {
+			cfg.DismissedExternalAccounts = coresettings.AppendDismissedExternal(cfg.DismissedExternalAccounts, fps...)
+		})
+		if s.host.SaveSettings != nil {
+			s.host.SaveSettings()
+		}
 	}
 	if s.activeOfficialAccountID(removedPlatform) == id {
 		s.setActiveOfficialAccountID(removedPlatform, "")
