@@ -5,9 +5,9 @@ import (
 	"regexp"
 	"sync"
 
-	"github.com/margetrp-hub/tomodesk/internal/core/clientpaths"
-	"github.com/margetrp-hub/tomodesk/internal/core/fsutil"
-	"github.com/margetrp-hub/tomodesk/internal/features/platforms"
+	"github.com/ohlao/tomodesk/internal/core/clientpaths"
+	"github.com/ohlao/tomodesk/internal/core/fsutil"
+	"github.com/ohlao/tomodesk/internal/features/platforms"
 )
 
 // Thin adapter delegating platform registry, detection, config patching, and HTTP handlers

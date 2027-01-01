@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-tray-popover-toggle-top"
+description = "Enables the tray_popover_toggle_top command without any pre-configured scope."
+commands.allow = ["tray_popover_toggle_top"]
+
+[[permission]]
+identifier = "deny-tray-popover-toggle-top"
+description = "Denies the tray_popover_toggle_top command without any pre-configured scope."
+commands.deny = ["tray_popover_toggle_top"]

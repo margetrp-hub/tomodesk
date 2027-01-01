@@ -1,7 +1,7 @@
 package pet
 
 import (
-	"github.com/margetrp-hub/tomodesk/internal/features/skins"
+	"github.com/ohlao/tomodesk/internal/features/skins"
 )
 
 // Legacy Go Win32 WebView2 pet overlay retired: Rust + Tauri 2 shell owns the transparent

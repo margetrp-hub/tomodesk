@@ -1,14 +1,14 @@
 package runtime
 
 import (
-	"github.com/margetrp-hub/tomodesk/internal/core/clientpaths"
+	"github.com/ohlao/tomodesk/internal/core/clientpaths"
 	"encoding/json"
 	"fmt"
-	"github.com/margetrp-hub/tomodesk/internal/core/billing"
-	"github.com/margetrp-hub/tomodesk/internal/core/fsutil"
-	coresettings "github.com/margetrp-hub/tomodesk/internal/core/settings"
-	"github.com/margetrp-hub/tomodesk/internal/core/textutil"
-	"github.com/margetrp-hub/tomodesk/internal/features/selfupdate"
+	"github.com/ohlao/tomodesk/internal/core/billing"
+	"github.com/ohlao/tomodesk/internal/core/fsutil"
+	coresettings "github.com/ohlao/tomodesk/internal/core/settings"
+	"github.com/ohlao/tomodesk/internal/core/textutil"
+	"github.com/ohlao/tomodesk/internal/features/selfupdate"
 	"io"
 	"net/http"
 	neturl "net/url"

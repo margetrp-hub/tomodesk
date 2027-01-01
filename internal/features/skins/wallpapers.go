@@ -19,8 +19,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/margetrp-hub/tomodesk/internal/core/clientpaths"
-	"github.com/margetrp-hub/tomodesk/internal/core/fsutil"
+	"github.com/ohlao/tomodesk/internal/core/clientpaths"
+	"github.com/ohlao/tomodesk/internal/core/fsutil"
 )
 
 const (

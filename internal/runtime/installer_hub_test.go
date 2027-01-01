@@ -22,7 +22,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/margetrp-hub/tomodesk/internal/features/installer"
+	"github.com/ohlao/tomodesk/internal/features/installer"
 )
 
 func setupBootstrapTestEnv(t *testing.T) string {
@@ -1254,6 +1254,18 @@ func TestTidyMultiWorkspaceAndGroupAlign(t *testing.T) {
 
 	_ = os.MkdirAll(filepath.Join(tmp, ".claude"), 0o700)
 	_ = os.MkdirAll(filepath.Join(tmp, ".codex"), 0o700)
+	fakeBinDir := filepath.Join(tmp, "fake-tidy-bin")
+	_ = os.MkdirAll(fakeBinDir, 0o755)
+	for _, tool := range []string{"claude", "codex"} {
+		name := tool
+		body := "#!/bin/sh\nexit 0\n"
+		if runtime.GOOS == "windows" {
+			name = tool + ".cmd"
+			body = "@echo off\r\nexit /b 0\r\n"
+		}
+		_ = os.WriteFile(filepath.Join(fakeBinDir, name), []byte(body), 0o755)
+	}
+	t.Setenv("PATH", fakeBinDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	RegisterBootstrapPlatformHooks(func(platformID string) error { return nil }, nil)
 	defer RegisterBootstrapPlatformHooks(nil, nil)
 

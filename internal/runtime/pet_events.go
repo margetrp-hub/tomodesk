@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"sync"
 
-	"github.com/margetrp-hub/tomodesk/internal/features/pet"
+	"github.com/ohlao/tomodesk/internal/features/pet"
 )
 
 // Thin adapter delegating mascot events, SSE stream, sound synthesizer, CLI banner/notify,

@@ -5,8 +5,8 @@ import (
 	neturl "net/url"
 	"sync"
 
-	"github.com/margetrp-hub/tomodesk/internal/core/textutil"
-	"github.com/margetrp-hub/tomodesk/internal/features/deeplink"
+	"github.com/ohlao/tomodesk/internal/core/textutil"
+	"github.com/ohlao/tomodesk/internal/features/deeplink"
 )
 
 type connectPayload = deeplink.ConnectPayload

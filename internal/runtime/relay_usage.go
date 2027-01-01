@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/margetrp-hub/tomodesk/internal/core/billing"
-	"github.com/margetrp-hub/tomodesk/internal/core/textutil"
+	"github.com/ohlao/tomodesk/internal/core/billing"
+	"github.com/ohlao/tomodesk/internal/core/textutil"
 )
 
 type relayKeyUsageItem struct {

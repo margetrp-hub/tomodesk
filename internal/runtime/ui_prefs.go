@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/margetrp-hub/tomodesk/internal/core/fsutil"
+	"github.com/ohlao/tomodesk/internal/core/fsutil"
 )
 
 // ---------- 1. 磁盘持久化 UI 偏好（彻底根治随机端口 / WebView2 清理导致 localStorage 丢失） ----------

@@ -3,9 +3,9 @@ package runtime
 import (
 	"io/fs"
 
-	"github.com/margetrp-hub/tomodesk/internal/core/appctx"
-	coresettings "github.com/margetrp-hub/tomodesk/internal/core/settings"
-	"github.com/margetrp-hub/tomodesk/pkg/edition"
+	"github.com/ohlao/tomodesk/internal/core/appctx"
+	coresettings "github.com/ohlao/tomodesk/internal/core/settings"
+	"github.com/ohlao/tomodesk/pkg/edition"
 )
 
 // runtimeHost exposes a single dependency-injected Host contract consumed by extracted

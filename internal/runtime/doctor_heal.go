@@ -3,8 +3,8 @@ package runtime
 import (
 	"net/http"
 
-	"github.com/margetrp-hub/tomodesk/internal/core/textutil"
-	"github.com/margetrp-hub/tomodesk/internal/features/cockpit"
+	"github.com/ohlao/tomodesk/internal/core/textutil"
+	"github.com/ohlao/tomodesk/internal/features/cockpit"
 )
 
 // Thin adapter delegating Doctor self-healing scanner, preview, apply, undo, and CLI fix

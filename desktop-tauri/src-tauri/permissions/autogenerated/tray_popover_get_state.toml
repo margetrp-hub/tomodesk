@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-tray-popover-get-state"
+description = "Enables the tray_popover_get_state command without any pre-configured scope."
+commands.allow = ["tray_popover_get_state"]
+
+[[permission]]
+identifier = "deny-tray-popover-get-state"
+description = "Denies the tray_popover_get_state command without any pre-configured scope."
+commands.deny = ["tray_popover_get_state"]

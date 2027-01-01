@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/margetrp-hub/tomodesk/internal/core/appctx"
-	coresettings "github.com/margetrp-hub/tomodesk/internal/core/settings"
-	"github.com/margetrp-hub/tomodesk/internal/features/platforms"
+	"github.com/ohlao/tomodesk/internal/core/appctx"
+	coresettings "github.com/ohlao/tomodesk/internal/core/settings"
+	"github.com/ohlao/tomodesk/internal/features/platforms"
 )
 
 // mockGateway serves a Sub2API-shaped /v1/usage payload. balance/days are

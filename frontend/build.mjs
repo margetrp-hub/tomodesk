@@ -158,7 +158,7 @@ const t0 = performance.now();
 if (isWatch) {
   const ctx = await esbuild.context(buildOptions);
   await ctx.watch();
-  console.log('esbuild watching frontend/src -> agapp/ui/dist ...');
+  console.log('esbuild watching frontend/src -> web/dist ...');
 } else {
   await esbuild.build(buildOptions);
   console.log(`esbuild finished in ${Math.round(performance.now() - t0)}ms`);

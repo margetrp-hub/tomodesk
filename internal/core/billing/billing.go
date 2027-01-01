@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/margetrp-hub/tomodesk/internal/core/textutil"
+	"github.com/ohlao/tomodesk/internal/core/textutil"
 )
 
 // Summary represents normalized balance, quota, subscription, and cache-hit metrics for a relay API key.

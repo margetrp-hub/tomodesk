@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-shell-hotkey-get"
+description = "Enables the shell_hotkey_get command without any pre-configured scope."
+commands.allow = ["shell_hotkey_get"]
+
+[[permission]]
+identifier = "deny-shell-hotkey-get"
+description = "Denies the shell_hotkey_get command without any pre-configured scope."
+commands.deny = ["shell_hotkey_get"]

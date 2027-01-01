@@ -1,8 +1,8 @@
 package runtime
 
 import (
-	"github.com/margetrp-hub/tomodesk/internal/core/clientpaths"
-	"github.com/margetrp-hub/tomodesk/internal/features/platforms"
+	"github.com/ohlao/tomodesk/internal/core/clientpaths"
+	"github.com/ohlao/tomodesk/internal/features/platforms"
 )
 
 // Thin adapter delegating CCS-compatible client platform adapters (Zed, Roo Code, Droid, Qwen,

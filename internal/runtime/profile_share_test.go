@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/margetrp-hub/tomodesk/internal/features/cockpit"
+	"github.com/ohlao/tomodesk/internal/features/cockpit"
 )
 
 type roundTripFunc func(*http.Request) (*http.Response, error)

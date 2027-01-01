@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/margetrp-hub/tomodesk/internal/core/fsutil"
-	"github.com/margetrp-hub/tomodesk/internal/core/textutil"
+	"github.com/ohlao/tomodesk/internal/core/fsutil"
+	"github.com/ohlao/tomodesk/internal/core/textutil"
 )
 
 // DSH NEXT（DeepSeek Harness 桌面端，anywhere-labs/dsh-desktop）与上游 dsh CLI

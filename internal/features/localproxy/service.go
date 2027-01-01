@@ -17,8 +17,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/margetrp-hub/tomodesk/internal/core/appctx"
-	"github.com/margetrp-hub/tomodesk/internal/core/fsutil"
+	"github.com/ohlao/tomodesk/internal/core/appctx"
+	"github.com/ohlao/tomodesk/internal/core/fsutil"
 )
 
 const (

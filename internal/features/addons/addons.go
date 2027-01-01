@@ -18,10 +18,10 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/margetrp-hub/tomodesk/internal/core/clientpaths"
-	"github.com/margetrp-hub/tomodesk/internal/core/fsutil"
-	"github.com/margetrp-hub/tomodesk/internal/core/jsonc"
-	"github.com/margetrp-hub/tomodesk/internal/core/textutil"
+	"github.com/ohlao/tomodesk/internal/core/clientpaths"
+	"github.com/ohlao/tomodesk/internal/core/fsutil"
+	"github.com/ohlao/tomodesk/internal/core/jsonc"
+	"github.com/ohlao/tomodesk/internal/core/textutil"
 )
 
 func addonHTTPUserAgent() string {

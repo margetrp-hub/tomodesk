@@ -7,12 +7,12 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/margetrp-hub/tomodesk/internal/core/security"
-	"github.com/margetrp-hub/tomodesk/internal/embedded"
-	platformconsole "github.com/margetrp-hub/tomodesk/internal/platform/console"
-	platformcrypto "github.com/margetrp-hub/tomodesk/internal/platform/crypto"
-	"github.com/margetrp-hub/tomodesk/pkg/edition"
-	"github.com/margetrp-hub/tomodesk/web"
+	"github.com/ohlao/tomodesk/internal/core/security"
+	"github.com/ohlao/tomodesk/internal/embedded"
+	platformconsole "github.com/ohlao/tomodesk/internal/platform/console"
+	platformcrypto "github.com/ohlao/tomodesk/internal/platform/crypto"
+	"github.com/ohlao/tomodesk/pkg/edition"
+	"github.com/ohlao/tomodesk/web"
 )
 
 var (

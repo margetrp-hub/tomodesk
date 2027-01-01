@@ -1,0 +1,54 @@
+[package]
+name = "tomodesk-shell"
+version = "27.101.1"
+description = "TomoDesk open-source native desktop shell (Rust + Tauri 2 + pure-Rust Win32 layered 3D pet) supervising the Go core sidecar"
+edition = "2021"
+
+[[bin]]
+name = "tomodesk"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-runtime = "2"
+tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-deep-link = "2"
+tauri-plugin-autostart = "2"
+tauri-plugin-notification = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+# Windows Job Object：KILL_ON_JOB_CLOSE 保证壳退出/崩溃时核心进程树被内核回收
+# LibraryLoader：预加载 runtime/WebView2Loader.dll，使根目录仅露出 1 个主程序 EXE
+# Gdi / WindowsAndMessaging + image：纯 Rust Win32 原生透明分层桌宠（零 WebView2）
+[target.'cfg(windows)'.dependencies]
+image = { version = "0.25", default-features = false, features = ["png", "webp", "jpeg"] }
+webview2-com = "0.39"
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Gdi",
+    "Win32_Media_MediaFoundation",
+    "Win32_System_Com",
+    "Win32_System_JobObjects",
+    "Win32_System_LibraryLoader",
+    "Win32_System_ProcessStatus",
+    "Win32_System_Threading",
+    "Win32_Security",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

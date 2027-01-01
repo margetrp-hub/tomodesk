@@ -237,6 +237,36 @@ body,
   color: var(--ui-accent);
 }
 
+/* Interactive Quickstart Target Spotlight Ring */
+.ohlao-guide-spotlight {
+  position: fixed;
+  z-index: 980;
+  border-radius: 10px;
+  border: 2px solid var(--ui-accent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--ui-accent) 20%, transparent);
+  pointer-events: none;
+  animation: ohlaoGuidePulse 1.3s ease-in-out infinite;
+}
+
+.ohlao-guide-spotlight-tip {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 8px);
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: var(--ui-text);
+  color: var(--ui-surface);
+  font-size: 12px;
+  font-weight: 550;
+  white-space: nowrap;
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--ui-text) 22%, transparent);
+}
+
+@keyframes ohlaoGuidePulse {
+  0%, 100% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-accent) 18%, transparent); }
+  50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--ui-accent) 30%, transparent); }
+}
+
 @media (max-width: 1060px) {
   .ohlao-caption-cmd-label {
     display: none;

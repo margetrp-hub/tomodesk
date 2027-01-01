@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/margetrp-hub/tomodesk/internal/core/fsutil"
+	"github.com/ohlao/tomodesk/internal/core/fsutil"
 )
 
 const (
@@ -148,6 +148,9 @@ var nativeClientCatalog = []clientCatalogEntry{
 	{ID: "dsh", Name: "DSH NEXT"},
 	{ID: "windsurf", Name: "Windsurf"},
 	{ID: "cline", Name: "Cline / Roo"},
+	{ID: "roo-code", Name: "Roo Code / Cline"},
+	{ID: "qwen", Name: "Qwen Code"},
+	{ID: "openclaw", Name: "OpenClaw"},
 }
 
 type scanTarget struct {
@@ -721,6 +724,191 @@ func parseGeminiJSONNative(path string, info fs.FileInfo, todayStr string) (*nat
 	return rec, nil
 }
 
+func parseRooCodeJSONNative(path string, info fs.FileInfo, todayStr string) (*nativeSessionRecord, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var msgs []map[string]any
+	if json.Unmarshal(raw, &msgs) != nil || len(msgs) == 0 {
+		return nil, nil
+	}
+	taskID := filepath.Base(filepath.Dir(path))
+	rec := &nativeSessionRecord{
+		ID:          taskID,
+		Client:      "roo-code",
+		FilePath:    path,
+		MtimeMs:     info.ModTime().UnixMilli(),
+		FileSize:    info.Size(),
+		UpdatedAtMs: info.ModTime().UnixMilli(),
+		Daily:       map[string]*nativeDailyBucket{},
+		Project:     "Roo Code / Cline",
+	}
+	var latestTs time.Time
+	for _, m := range msgs {
+		ts := parseFlexibleTimestamp(m["ts"])
+		if ts.After(latestTs) {
+			latestTs = ts
+		}
+		say := strings.ToLower(asString(m["say"]))
+		txt := asString(m["text"])
+		switch say {
+		case "text":
+			if txt != "" {
+				rec.Turns++
+				if rec.Title == "" {
+					rec.Title = cleanNativeSnippet(txt, 72)
+				}
+				rec.LastMessage = cleanNativeSnippet(txt, 110)
+			}
+		case "api_req_started":
+			if txt == "" {
+				continue
+			}
+			var meta map[string]any
+			if json.Unmarshal([]byte(txt), &meta) != nil {
+				continue
+			}
+			inTok := asInt64(meta["tokensIn"])
+			outTok := asInt64(meta["tokensOut"])
+			cRead := asInt64(meta["cacheReads"])
+			cWrite := asInt64(meta["cacheWrites"])
+			tot := inTok + outTok + cRead + cWrite
+			if mdl := asString(meta["model"]); mdl != "" {
+				rec.PrimaryModel = mdl
+			}
+			cost, _ := meta["cost"].(float64)
+			if cost <= 0 && tot > 0 {
+				rate, priced := resolveNativeModelRate(rec.PrimaryModel)
+				if priced {
+					rec.Priced = true
+				}
+				cost = calcNativeCost(rate, inTok, outTok, cRead, cWrite)
+			} else if cost > 0 {
+				rec.Priced = true
+			}
+			if tot > 0 || cost > 0 {
+				rec.ModelCalls++
+				rec.InputTokens += inTok
+				rec.OutputTokens += outTok
+				rec.CacheReadTokens += cRead
+				rec.CacheWriteTokens += cWrite
+				rec.TotalTokens += tot
+				rec.CostUSD += cost
+				addSessionBucket(rec, ts, tot, cost, 1, todayStr)
+			}
+		}
+	}
+	if !latestTs.IsZero() {
+		rec.UpdatedAtMs = latestTs.UnixMilli()
+	}
+	if rec.Title == "" {
+		rec.Title = "Roo · " + taskID[:minInt(10, len(taskID))]
+	}
+	if rec.TotalTokens == 0 && rec.Turns == 0 {
+		return nil, nil
+	}
+	return rec, nil
+}
+
+func parseGenericChatJSONLNative(client, path string, info fs.FileInfo, archived bool, todayStr string) (*nativeSessionRecord, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+
+	baseID := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+	rec := &nativeSessionRecord{
+		ID:          baseID,
+		Client:      client,
+		FilePath:    path,
+		MtimeMs:     info.ModTime().UnixMilli(),
+		FileSize:    info.Size(),
+		Archived:    archived,
+		UpdatedAtMs: info.ModTime().UnixMilli(),
+		Daily:       map[string]*nativeDailyBucket{},
+	}
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 64*1024), maxLineBytesNative)
+	var latestTs time.Time
+	for sc.Scan() {
+		line := strings.TrimSpace(sc.Text())
+		if len(line) < 2 || line[0] != '{' {
+			continue
+		}
+		var obj map[string]any
+		if json.Unmarshal([]byte(line), &obj) != nil {
+			continue
+		}
+		ts := parseFlexibleTimestamp(obj["timestamp"])
+		if ts.After(latestTs) {
+			latestTs = ts
+		}
+		if cwd := asString(obj["cwd"]); cwd != "" && rec.Cwd == "" {
+			rec.Cwd = cwd
+		}
+		if mdl := asString(obj["model"]); mdl != "" {
+			rec.PrimaryModel = mdl
+		}
+		role := strings.ToLower(asString(obj["role"]))
+		txt := extractTextFromContent(obj["content"])
+		if role == "user" && txt != "" {
+			rec.Turns++
+			if rec.Title == "" {
+				rec.Title = cleanNativeSnippet(txt, 72)
+			}
+			rec.LastMessage = cleanNativeSnippet(txt, 110)
+		}
+		if usage, ok := obj["usage"].(map[string]any); ok {
+			inTok := asInt64(usage["input_tokens"])
+			if inTok == 0 {
+				inTok = asInt64(usage["prompt_tokens"])
+			}
+			outTok := asInt64(usage["output_tokens"])
+			if outTok == 0 {
+				outTok = asInt64(usage["completion_tokens"])
+			}
+			cRead := asInt64(usage["cache_read_input_tokens"])
+			if cRead == 0 {
+				cRead = asInt64(usage["cached_tokens"])
+			}
+			tot := inTok + outTok + cRead
+			if tot > 0 {
+				rec.ModelCalls++
+				rec.InputTokens += inTok
+				rec.OutputTokens += outTok
+				rec.CacheReadTokens += cRead
+				rec.TotalTokens += tot
+				rate, priced := resolveNativeModelRate(rec.PrimaryModel)
+				if priced {
+					rec.Priced = true
+				}
+				cost := calcNativeCost(rate, inTok, outTok, cRead, 0)
+				rec.CostUSD += cost
+				addSessionBucket(rec, ts, tot, cost, 1, todayStr)
+			}
+		}
+	}
+	if !latestTs.IsZero() {
+		rec.UpdatedAtMs = latestTs.UnixMilli()
+	}
+	fallbackProj := client
+	if client == "qwen" {
+		fallbackProj = "Qwen Code"
+	} else if client == "openclaw" {
+		fallbackProj = "OpenClaw"
+	}
+	rec.Project = projectNameFromCwd(rec.Cwd, fallbackProj)
+	if rec.Title == "" {
+		rec.Title = rec.Project + " · " + baseID[:minInt(10, len(baseID))]
+	}
+	if rec.TotalTokens == 0 && rec.Turns == 0 {
+		return nil, nil
+	}
+	return rec, nil
+}
+
 func discoverNativeScanTargets(home string, extraDirs []string) ([]scanTarget, []string) {
 	var targets []scanTarget
 	var sources []string
@@ -784,14 +972,66 @@ func discoverNativeScanTargets(home string, extraDirs []string) ([]scanTarget, [
 	// Gemini CLI
 	addWalk("gemini", filepath.Join(home, ".gemini", "tmp"), ".json", false)
 
-	// Custom extra directories
+	// Roo Code / Cline (VS Code globalStorage)
+	var editorBase string
+	switch runtime.GOOS {
+	case "windows":
+		editorBase = strings.TrimSpace(os.Getenv("APPDATA"))
+		if editorBase == "" {
+			editorBase = filepath.Join(home, "AppData", "Roaming")
+		}
+	case "darwin":
+		editorBase = filepath.Join(home, "Library", "Application Support")
+	default:
+		editorBase = filepath.Join(home, ".config")
+	}
+	if editorBase != "" {
+		addWalk("roo-code", filepath.Join(editorBase, "Code", "User", "globalStorage", "rooveterinaryinc.roo-cline", "tasks"), "ui_messages.json", false)
+		addWalk("roo-code", filepath.Join(editorBase, "Code", "User", "globalStorage", "saoudrizwan.claude-dev", "tasks"), "ui_messages.json", false)
+	}
+
+	// Qwen Code & OpenClaw default roots
+	addWalk("qwen", filepath.Join(home, ".qwen", "projects"), ".jsonl", false)
+	addWalk("openclaw", filepath.Join(home, ".openclaw", "agents"), ".jsonl", false)
+
+	// Custom extra directories (supports both home-like roots containing .qwen/.openclaw/.claude/.codex
+	// and direct per-client session folders)
 	for _, d := range extraDirs {
+		matchedSub := false
+		subChecks := []struct {
+			client   string
+			sub      string
+			ext      string
+			archived bool
+		}{
+			{"claude", filepath.Join(d, ".claude", "projects"), ".jsonl", false},
+			{"codex", filepath.Join(d, ".codex", "sessions"), ".jsonl", false},
+			{"codex", filepath.Join(d, ".codex", "archived_sessions"), ".jsonl", true},
+			{"gemini", filepath.Join(d, ".gemini", "tmp"), ".json", false},
+			{"qwen", filepath.Join(d, ".qwen", "projects"), ".jsonl", false},
+			{"openclaw", filepath.Join(d, ".openclaw", "agents"), ".jsonl", false},
+		}
+		for _, sc := range subChecks {
+			if st, err := os.Stat(sc.sub); err == nil && st.IsDir() {
+				addWalk(sc.client, sc.sub, sc.ext, sc.archived)
+				matchedSub = true
+			}
+		}
+		if matchedSub {
+			continue
+		}
 		low := strings.ToLower(d)
 		switch {
 		case strings.Contains(low, "codex"):
 			addWalk("codex", d, ".jsonl", strings.Contains(low, "archived"))
 		case strings.Contains(low, "gemini"):
 			addWalk("gemini", d, ".json", false)
+		case strings.Contains(low, "qwen"):
+			addWalk("qwen", d, ".jsonl", false)
+		case strings.Contains(low, "openclaw"):
+			addWalk("openclaw", d, ".jsonl", false)
+		case strings.Contains(low, "roo") || strings.Contains(low, "cline"):
+			addWalk("roo-code", d, "ui_messages.json", false)
 		default:
 			addWalk("claude", d, ".jsonl", false)
 		}
@@ -960,6 +1200,10 @@ func (s *Service) collectNativeSessions(opts QueryOpts) ([]*nativeSessionRecord,
 						rec, perr = parseCodexJSONLNative(j.target.path, j.info, j.target.archived, todayStr)
 					case "gemini":
 						rec, perr = parseGeminiJSONNative(j.target.path, j.info, todayStr)
+					case "roo-code":
+						rec, perr = parseRooCodeJSONNative(j.target.path, j.info, todayStr)
+					case "qwen", "openclaw":
+						rec, perr = parseGenericChatJSONLNative(j.target.client, j.target.path, j.info, j.target.archived, todayStr)
 					}
 					if perr == nil && rec != nil {
 						mu.Lock()

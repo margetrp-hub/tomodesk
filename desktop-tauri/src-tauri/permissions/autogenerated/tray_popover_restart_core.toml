@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-tray-popover-restart-core"
+description = "Enables the tray_popover_restart_core command without any pre-configured scope."
+commands.allow = ["tray_popover_restart_core"]
+
+[[permission]]
+identifier = "deny-tray-popover-restart-core"
+description = "Denies the tray_popover_restart_core command without any pre-configured scope."
+commands.deny = ["tray_popover_restart_core"]

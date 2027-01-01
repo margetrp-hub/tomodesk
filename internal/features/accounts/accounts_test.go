@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/margetrp-hub/tomodesk/internal/core/appctx"
-	coresettings "github.com/margetrp-hub/tomodesk/internal/core/settings"
+	"github.com/ohlao/tomodesk/internal/core/appctx"
+	coresettings "github.com/ohlao/tomodesk/internal/core/settings"
 )
 
 func TestAccountsSiteWhitelistAndSSRFBlock(t *testing.T) {

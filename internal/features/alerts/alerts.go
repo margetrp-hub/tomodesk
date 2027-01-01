@@ -35,11 +35,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/margetrp-hub/tomodesk/internal/core/appctx"
-	"github.com/margetrp-hub/tomodesk/internal/core/textutil"
-	"github.com/margetrp-hub/tomodesk/internal/features/costaudit"
-	"github.com/margetrp-hub/tomodesk/internal/features/platforms"
-	"github.com/margetrp-hub/tomodesk/internal/platform/sysutil"
+	"github.com/ohlao/tomodesk/internal/core/appctx"
+	"github.com/ohlao/tomodesk/internal/core/textutil"
+	"github.com/ohlao/tomodesk/internal/features/costaudit"
+	"github.com/ohlao/tomodesk/internal/features/platforms"
+	"github.com/ohlao/tomodesk/internal/platform/sysutil"
 )
 
 // Status values for one platform's usage entry.

@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"sync"
 
-	"github.com/margetrp-hub/tomodesk/internal/features/cockpit"
+	"github.com/ohlao/tomodesk/internal/features/cockpit"
 )
 
 // Thin adapter delegating cockpit overview, snapshots, hotkey, tray billing alerts,

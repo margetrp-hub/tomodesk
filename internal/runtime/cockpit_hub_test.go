@@ -8,13 +8,14 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	goruntime "runtime"
 	"strings"
 	"sync"
 	"testing"
 	"testing/fstest"
 	"time"
 
-	"github.com/margetrp-hub/tomodesk/internal/features/cockpit"
+	"github.com/ohlao/tomodesk/internal/features/cockpit"
 )
 
 func setupCockpitTestEnv(t *testing.T) string {
@@ -299,6 +300,25 @@ enabled = false
 	// DSH: mcp.json + prompt-inject.md (3 lines)
 	mustWrite(filepath.Join(tmp, ".dsh", "mcp.json"), `{"mcpServers":{"dsh-browser":{"command":"node"}}}`)
 	mustWrite(filepath.Join(tmp, ".dsh", "prompt-inject.md"), "dsh1\ndsh2\ndsh3\n")
+
+	// 创建模拟 CLI 可执行文件并注入 PATH，确保在未预装客户端的干净 CI 机器上
+	// sync-skill 的 targets:["all"] 稳定识别 claude / codex / opencode 为已安装。
+	fakeBinDir := filepath.Join(tmp, "fake-cli-bin")
+	if err := os.MkdirAll(fakeBinDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range []string{"claude", "codex", "opencode"} {
+		name := tool
+		body := "#!/bin/sh\nexit 0\n"
+		if goruntime.GOOS == "windows" {
+			name = tool + ".cmd"
+			body = "@echo off\r\nexit /b 0\r\n"
+		}
+		if err := os.WriteFile(filepath.Join(fakeBinDir, name), []byte(body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", fakeBinDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 
 	// 启动模拟计费网关验证多分组 KEY 并发全景矩阵
 	secretK1 := "sk-live-budget-secret-111111"

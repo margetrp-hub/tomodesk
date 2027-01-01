@@ -3,8 +3,8 @@ package appctx
 import (
 	"io/fs"
 
-	"github.com/margetrp-hub/tomodesk/internal/core/settings"
-	"github.com/margetrp-hub/tomodesk/pkg/edition"
+	"github.com/ohlao/tomodesk/internal/core/settings"
+	"github.com/ohlao/tomodesk/pkg/edition"
 )
 
 // Host provides decoupled, dependency-injected access to runtime state, edition metadata,

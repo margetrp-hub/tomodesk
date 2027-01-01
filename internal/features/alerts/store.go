@@ -10,7 +10,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/margetrp-hub/tomodesk/internal/core/fsutil"
+	"github.com/ohlao/tomodesk/internal/core/fsutil"
 )
 
 // Settings holds user-configurable alert thresholds. Persisted in alerts.json

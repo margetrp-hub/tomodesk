@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-pet-bridge-log"
+description = "Enables the pet_bridge_log command without any pre-configured scope."
+commands.allow = ["pet_bridge_log"]
+
+[[permission]]
+identifier = "deny-pet-bridge-log"
+description = "Denies the pet_bridge_log command without any pre-configured scope."
+commands.deny = ["pet_bridge_log"]

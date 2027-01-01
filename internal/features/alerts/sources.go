@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/margetrp-hub/tomodesk/internal/core/textutil"
-	"github.com/margetrp-hub/tomodesk/internal/features/selfupdate"
+	"github.com/ohlao/tomodesk/internal/core/textutil"
+	"github.com/ohlao/tomodesk/internal/features/selfupdate"
 )
 
 // FetchGatewayKeyExpiry reads key expiry from the Sub2API /v1/usage payload

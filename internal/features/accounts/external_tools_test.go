@@ -13,8 +13,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/margetrp-hub/tomodesk/internal/core/appctx"
-	coresettings "github.com/margetrp-hub/tomodesk/internal/core/settings"
+	"github.com/ohlao/tomodesk/internal/core/appctx"
+	coresettings "github.com/ohlao/tomodesk/internal/core/settings"
 )
 
 func encryptCockpitEnvelopeForTest(t *testing.T, key []byte, kind string, obj any) []byte {

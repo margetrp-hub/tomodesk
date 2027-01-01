@@ -25,10 +25,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/margetrp-hub/tomodesk/internal/features/coverproxy"
+	"github.com/ohlao/tomodesk/internal/features/coverproxy"
 
-	"github.com/margetrp-hub/tomodesk/internal/core/fsutil"
-	"github.com/margetrp-hub/tomodesk/internal/core/textutil"
+	"github.com/ohlao/tomodesk/internal/core/fsutil"
+	"github.com/ohlao/tomodesk/internal/core/textutil"
 )
 
 // ---------- 1. Antigravity 原生插件安全常量与辅助 ----------

@@ -18,10 +18,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/margetrp-hub/tomodesk/internal/core/fsutil"
-	"github.com/margetrp-hub/tomodesk/internal/core/security"
-	coresettings "github.com/margetrp-hub/tomodesk/internal/core/settings"
-	"github.com/margetrp-hub/tomodesk/internal/core/textutil"
+	"github.com/ohlao/tomodesk/internal/core/fsutil"
+	"github.com/ohlao/tomodesk/internal/core/security"
+	coresettings "github.com/ohlao/tomodesk/internal/core/settings"
+	"github.com/ohlao/tomodesk/internal/core/textutil"
 )
 
 // ---------- 1. 站点白名单、常量与状态结构 ----------

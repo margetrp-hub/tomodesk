@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-shell-deeplink-scheme"
+description = "Enables the shell_deeplink_scheme command without any pre-configured scope."
+commands.allow = ["shell_deeplink_scheme"]
+
+[[permission]]
+identifier = "deny-shell-deeplink-scheme"
+description = "Denies the shell_deeplink_scheme command without any pre-configured scope."
+commands.deny = ["shell_deeplink_scheme"]

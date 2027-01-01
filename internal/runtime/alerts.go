@@ -7,8 +7,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/margetrp-hub/tomodesk/internal/features/alerts"
-	"github.com/margetrp-hub/tomodesk/internal/features/insights"
+	"github.com/ohlao/tomodesk/internal/features/alerts"
+	"github.com/ohlao/tomodesk/internal/features/insights"
 )
 
 // Thin wiring for the stage-2 alerts / notification center

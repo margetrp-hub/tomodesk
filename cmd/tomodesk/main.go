@@ -1,8 +1,8 @@
 package main
 
 import (
-	"github.com/margetrp-hub/tomodesk/editions/oss"
-	"github.com/margetrp-hub/tomodesk/pkg/app"
+	"github.com/ohlao/tomodesk/editions/oss"
+	"github.com/ohlao/tomodesk/pkg/app"
 )
 
 func main() {

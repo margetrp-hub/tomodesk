@@ -1,7 +1,7 @@
 package skins
 
 import (
-	"github.com/margetrp-hub/tomodesk/internal/core/appctx"
+	"github.com/ohlao/tomodesk/internal/core/appctx"
 )
 
 // CustomMascotSummary carries the lightweight metadata skins needs from pet custom mascots

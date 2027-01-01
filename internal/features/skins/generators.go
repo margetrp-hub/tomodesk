@@ -3,7 +3,7 @@ package skins
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/margetrp-hub/tomodesk/internal/core/fsutil"
+	"github.com/ohlao/tomodesk/internal/core/fsutil"
 	"os"
 	"os/exec"
 	"path/filepath"

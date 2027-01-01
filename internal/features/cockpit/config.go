@@ -4,9 +4,9 @@ import (
 	"os"
 	"strings"
 
-	"github.com/margetrp-hub/tomodesk/internal/core/appctx"
-	coresettings "github.com/margetrp-hub/tomodesk/internal/core/settings"
-	"github.com/margetrp-hub/tomodesk/internal/core/textutil"
+	"github.com/ohlao/tomodesk/internal/core/appctx"
+	coresettings "github.com/ohlao/tomodesk/internal/core/settings"
+	"github.com/ohlao/tomodesk/internal/core/textutil"
 )
 
 // Deps supplies narrow runtime callbacks for OS tray/hotkey integration and settings defaults.

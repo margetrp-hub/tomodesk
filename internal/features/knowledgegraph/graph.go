@@ -13,11 +13,11 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/margetrp-hub/tomodesk/internal/core/fsutil"
-	"github.com/margetrp-hub/tomodesk/internal/core/security"
-	coresettings "github.com/margetrp-hub/tomodesk/internal/core/settings"
-	"github.com/margetrp-hub/tomodesk/internal/core/textutil"
-	"github.com/margetrp-hub/tomodesk/internal/features/memory"
+	"github.com/ohlao/tomodesk/internal/core/fsutil"
+	"github.com/ohlao/tomodesk/internal/core/security"
+	coresettings "github.com/ohlao/tomodesk/internal/core/settings"
+	"github.com/ohlao/tomodesk/internal/core/textutil"
+	"github.com/ohlao/tomodesk/internal/features/memory"
 )
 
 // ---------- 类 Obsidian 知识图谱聚合引擎（共享图谱 + 各端原生记忆 + 全局规则 + 本地 Markdown/Obsidian 知识库） ----------

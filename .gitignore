@@ -2,8 +2,14 @@
 /dist/
 *.exe
 *.syso
-# web/dist 是预构建前端产物，入仓供 Go module 下游直接 embed；
-# 新鲜度由 CI 守卫（重建后 git diff --exit-code web/dist）
+# Generated frontend bundle (built during CI/Release/local `npm --prefix frontend run build`)
+web/dist/*
+!web/dist/.gitkeep
+# Rust / Tauri 2 desktop shell build artifacts
+desktop-tauri/src-tauri/target/
+desktop-tauri/src-tauri/gen/
+desktop-tauri/src-tauri/binaries/*
+!desktop-tauri/src-tauri/binaries/.gitkeep
 frontend/node_modules/
 *.log
 .DS_Store

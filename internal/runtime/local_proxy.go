@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"sync"
 
-	"github.com/margetrp-hub/tomodesk/internal/features/localproxy"
+	"github.com/ohlao/tomodesk/internal/features/localproxy"
 )
 
 var (

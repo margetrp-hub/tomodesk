@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-const modPrefix = "github.com/margetrp-hub/tomodesk/"
+const modPrefix = "github.com/ohlao/tomodesk/"
 
 // TestArchitectureLayerBoundaries enforces strict downward-only package dependencies
 // via AST inspection so layers can never silently tangle again.

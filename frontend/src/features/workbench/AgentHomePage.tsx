@@ -1,19 +1,21 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   ChevronDown,
   ChevronRight,
   ChevronUp,
+  Compass,
   ExternalLink,
   KeyRound,
   ListFilter,
   Loader2,
+  MapPin,
   Network,
   Plus,
   ShieldCheck,
   X,
 } from 'lucide-react';
-import { UiButton, UiCopyButton } from '@ai-design-system/react/core';
+import { UiButton, UiCopyButton, UiDialog } from '@ai-design-system/react/core';
 import { UiStepper, type StepperItem } from '@ai-design-system/react/domain';
 import { formatCompactTierLabel, resolveOfficialTierInfo } from '@/shared/ui/AccountCards';
 import { PlatformLogo } from '@/shared/ui/PlatformLogo';
@@ -64,7 +66,9 @@ export function AgentHomePage() {
   } = useApp();
 
   const [dismissed, setDismissed] = useState<boolean>(readQuickstartDismissed);
+  const [guideOpen, setGuideOpen] = useState<boolean>(false);
   const [pickedStep, setPickedStep] = useState<string>('');
+  const autoOpenedGuideRef = useRef<boolean>(false);
   const [installMoreOpen, setInstallMoreOpen] = useState<boolean>(false);
   const [proxyBrief, setProxyBrief] = useState<LocalProxyBrief | null>(null);
   const [extNewCount, setExtNewCount] = useState<number>(0);
@@ -178,11 +182,27 @@ export function AgentHomePage() {
 
   const setDismissQuickstart = (next: boolean) => {
     setDismissed(next);
+    if (next) setGuideOpen(false);
     try {
       window.localStorage.setItem(QUICKSTART_DISMISSED_KEY, next ? '1' : '0');
     } catch {
       // ignore
     }
+  };
+
+  // Auto-open interactive walkthrough once for genuinely fresh users (0 accounts & not dismissed)
+  useEffect(() => {
+    if (!state || autoOpenedGuideRef.current) return;
+    autoOpenedGuideRef.current = true;
+    if (!dismissed && totalAccounts === 0) {
+      setGuideOpen(true);
+    }
+  }, [state, dismissed, totalAccounts]);
+
+  const guideToTarget = (target: string, tip: string, action?: () => void) => {
+    setGuideOpen(false);
+    action?.();
+    window.dispatchEvent(new CustomEvent('ohlao:guide-spotlight', { detail: { target, tip } }));
   };
 
   const handleImportExternal = async () => {
@@ -339,25 +359,89 @@ export function AgentHomePage() {
           </button>
         </section>
 
-        {/* 1. Dismissible 4-Step Quick Start Card */}
-        {!dismissed && (
-          <section className="ah-card" aria-label="快速上手">
-            <div className="ah-card-head">
-              <div className="ah-card-title-row">
-                <span className="ah-card-title">快速上手引导</span>
-                <span className="ah-progress">已完成 {completedCount}/4 · 点击步骤查看教程</span>
-              </div>
+        {/* 1. Slim 1-Line Quickstart Strip (opens interactive walkthrough modal instead of crowding home) */}
+        {!dismissed && completedCount < 4 && (
+          <div className="ah-guide-strip" aria-label="快速上手入口">
+            <div className="ah-guide-strip-left">
+              <Compass size={14} className="ah-guide-strip-ico" />
+              <span className="ah-guide-strip-title">新手指引</span>
+              <span className="ah-progress">已完成 {completedCount}/4</span>
+            </div>
+            <div className="ah-guide-strip-acts">
+              <UiButton variant="outline" size="sm" onClick={() => setGuideOpen(true)}>
+                打开引导弹窗
+              </UiButton>
               <button
                 type="button"
                 className="ah-close-btn"
-                title="收起快速上手"
-                aria-label="收起快速上手"
+                title="不再显示此条提示"
+                aria-label="隐藏快速上手提示"
                 onClick={() => setDismissQuickstart(true)}
               >
-                <X size={14} strokeWidth={1.85} />
+                <X size={13.5} strokeWidth={1.85} />
               </button>
             </div>
+          </div>
+        )}
 
+        {/* Interactive 4-Step Walkthrough Dialog with Spotlight Guidance */}
+        <UiDialog
+          open={guideOpen}
+          onOpenChange={setGuideOpen}
+          title={`快速上手指引 (${completedCount}/4)`}
+          footer={
+            <div className="ah-guide-modal-foot">
+              <button
+                type="button"
+                className="ah-text-link muted"
+                onClick={() => setDismissQuickstart(true)}
+              >
+                不再自动提示
+              </button>
+              <div className="ah-guide-nav">
+                {activeStepId !== 'provider' && (
+                  <UiButton
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      setPickedStep(
+                        activeStepId === 'connect'
+                          ? 'provider'
+                          : activeStepId === 'multi'
+                            ? 'connect'
+                            : 'multi',
+                      )
+                    }
+                  >
+                    上一步
+                  </UiButton>
+                )}
+                {activeStepId !== 'migrate' ? (
+                  <UiButton
+                    variant="primary"
+                    size="sm"
+                    onClick={() =>
+                      setPickedStep(
+                        activeStepId === 'provider'
+                          ? 'connect'
+                          : activeStepId === 'connect'
+                            ? 'multi'
+                            : 'migrate',
+                      )
+                    }
+                  >
+                    下一步
+                  </UiButton>
+                ) : (
+                  <UiButton variant="primary" size="sm" onClick={() => setDismissQuickstart(true)}>
+                    完成引导
+                  </UiButton>
+                )}
+              </div>
+            </div>
+          }
+        >
+          <div className="ah-guide-modal-body">
             <UiStepper
               className="ah-stepper"
               variant="dots"
@@ -373,33 +457,38 @@ export function AgentHomePage() {
                 <div className="ah-guide-body">
                   <div className="ah-guide-head">
                     <span className="ah-guide-badge">第 1/4 步</span>
-                    <h4 className="ah-guide-title">添加官方订阅或 API Key（两者可同时纳管）</h4>
+                    <h4 className="ah-guide-title">添加官方订阅或 API Key</h4>
                   </div>
-                  <p className="ah-guide-desc">
-                    先准备至少一个模型来源：官方订阅适合直接使用 Claude / Codex / Antigravity / Gemini 套餐额度，API Key 适合接入中转站或自定义 OpenAI / Anthropic 接口。
-                  </p>
+                  <div className="ah-guide-loc">
+                    <MapPin size={12.5} />
+                    <span>入口位置：顶部导航「供应商」→ 右上角「+ 添加」</span>
+                  </div>
                   <ol className="ah-guide-list">
-                    <li>打开「供应商」页，点击右上角「+ 添加」选择「官方订阅账号」或「API Key」。</li>
-                    <li>官方账号支持直接抓包本机已登录会话或浏览器 OAuth 授权，自动同步 5h / 周限配额。</li>
-                    <li>API Key 填入站点地址与密钥后，会自动探测余额并按协议分组。</li>
+                    <li>官方订阅支持捕获本机登录会话或浏览器 OAuth，自动同步 5h / 周限配额。</li>
+                    <li>API Key 填入站点地址与密钥后，自动探测余额并按协议分组。</li>
                   </ol>
-                  <div className="ah-guide-foot">
-                    <div className="ah-step-actions">
-                      <UiButton variant="primary" size="sm" onClick={() => setActiveTab('providers')}>
-                        前往供应商页
-                      </UiButton>
-                      <UiButton variant="outline" size="sm" onClick={() => openOfficialModal('antigravity')}>
-                        登录官方账号
-                      </UiButton>
-                      {totalAccounts > 0 && (
-                        <span className="ah-step-meta">当前已纳管 {totalAccounts} 个账号</span>
-                      )}
-                    </div>
-                    <div className="ah-guide-nav">
-                      <button type="button" className="ah-text-link accent" onClick={() => setPickedStep('connect')}>
-                        下一步：接入工具 →
-                      </button>
-                    </div>
+                  <div className="ah-step-actions">
+                    <UiButton
+                      variant="primary"
+                      size="sm"
+                      onClick={() =>
+                        guideToTarget('top-providers', '点此进入供应商，右上角添加账号或 Key', () =>
+                          setActiveTab('providers'),
+                        )
+                      }
+                    >
+                      带我前往供应商
+                    </UiButton>
+                    <UiButton
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setGuideOpen(false);
+                        openOfficialModal('antigravity');
+                      }}
+                    >
+                      登录官方账号
+                    </UiButton>
                   </div>
                 </div>
               )}
@@ -410,13 +499,13 @@ export function AgentHomePage() {
                     <span className="ah-guide-badge">第 2/4 步</span>
                     <h4 className="ah-guide-title">一键写入本机 AI 客户端配置</h4>
                   </div>
-                  <p className="ah-guide-desc">
-                    无需手改 JSON / TOML 配置文件。点选下方任意已装工具进入详情页，选择要绑定的官方账号或 API Key，助手会自动备份原配置并一键生效。
-                  </p>
+                  <div className="ah-guide-loc">
+                    <MapPin size={12.5} />
+                    <span>入口位置：左侧应用栏或首页「已安装应用」卡片</span>
+                  </div>
                   <ol className="ah-guide-list">
-                    <li>点击下方工具胶囊进入对应专区，选择「官方模式」或某条「API Key」点击应用。</li>
-                    <li>切换完成后点击「启动」即可自动拉起或重启该工具使配置立即生效。</li>
-                    <li>其他未列出的 SDK / 客户端可直接复制下方的接口地址与密钥接入。</li>
+                    <li>点选任意已装工具进入专区，选定官方账号或 API Key 一键应用（自动留 `.bak` 备份）。</li>
+                    <li>切换完成后点「启动」立即生效，也可直接复制下方地址供任意 SDK 接入。</li>
                   </ol>
                   {quickTools.length > 0 ? (
                     <div className="ah-tool-pills">
@@ -427,7 +516,10 @@ export function AgentHomePage() {
                             key={p.id}
                             type="button"
                             className="ah-tool-pill"
-                            onClick={() => openClientZone(p.id)}
+                            onClick={() => {
+                              setGuideOpen(false);
+                              openClientZone(p.id);
+                            }}
                           >
                             <PlatformLogo id={p.id} size={16} />
                             <span>{p.name}</span>
@@ -436,12 +528,19 @@ export function AgentHomePage() {
                         );
                       })}
                       {hiddenInstalledCount > 0 && (
-                        <span className="ah-text-link muted">+{hiddenInstalledCount} 个见下方</span>
+                        <span className="ah-text-link muted">+{hiddenInstalledCount} 个</span>
                       )}
                     </div>
                   ) : (
                     <div className="ah-step-actions">
-                      <UiButton variant="primary" size="sm" onClick={() => setInstallAppsOpen(true)}>
+                      <UiButton
+                        variant="primary"
+                        size="sm"
+                        onClick={() => {
+                          setGuideOpen(false);
+                          setInstallAppsOpen(true);
+                        }}
+                      >
                         安装本机工具
                       </UiButton>
                     </div>
@@ -477,7 +576,10 @@ export function AgentHomePage() {
                       <button
                         type="button"
                         className="ah-text-link"
-                        onClick={() => setLocalProxyDrawerOpen(true)}
+                        onClick={() => {
+                          setGuideOpen(false);
+                          setLocalProxyDrawerOpen(true);
+                        }}
                       >
                         网关设置
                       </button>
@@ -498,20 +600,26 @@ export function AgentHomePage() {
                       <button
                         type="button"
                         className="ah-text-link"
-                        onClick={() => openCloudAccountModal('cloud')}
+                        onClick={() => {
+                          setGuideOpen(false);
+                          openCloudAccountModal('cloud');
+                        }}
                       >
                         云端账号
                       </button>
                     </div>
                   ) : null}
 
-                  <div className="ah-guide-foot">
-                    <button type="button" className="ah-text-link muted" onClick={() => setPickedStep('provider')}>
-                      ← 上一步
-                    </button>
-                    <button type="button" className="ah-text-link accent" onClick={() => setPickedStep('multi')}>
-                      下一步：多账号切换 →
-                    </button>
+                  <div className="ah-step-actions">
+                    <UiButton
+                      variant="outline"
+                      size="sm"
+                      onClick={() =>
+                        guideToTarget('home-apps', '点击这里任意客户端卡片即可绑定账号并启动')
+                      }
+                    >
+                      在页面高亮应用区
+                    </UiButton>
                   </div>
                 </div>
               )}
@@ -520,37 +628,38 @@ export function AgentHomePage() {
                 <div className="ah-guide-body">
                   <div className="ah-guide-head">
                     <span className="ah-guide-badge">第 3/4 步</span>
-                    <h4 className="ah-guide-title">多号轮换与右下角托盘秒切</h4>
+                    <h4 className="ah-guide-title">多号接力与托盘秒切</h4>
                   </div>
-                  <p className="ah-guide-desc">
-                    为常用客户端添加多个备用号或中转 Key 后，单一账号触发 5h / 周限配额时可秒级无缝接力，无需退出登录或手改环境变量。
-                  </p>
+                  <div className="ah-guide-loc">
+                    <MapPin size={12.5} />
+                    <span>日常用法：关窗轻量常驻 → 点击系统托盘图标或按 Ctrl+K 快速切号</span>
+                  </div>
                   <ol className="ah-guide-list">
-                    <li>平时直接关闭主窗口即可进入「轻量驻留模式」（仅占 ~37 MB），随时点击右下角托盘图标弹出快捷面板。</li>
-                    <li>在快捷面板中点选客户端即可展开全部账号，一键切换并即时查看今日用量与成本。</li>
-                    <li>按全局热键 <code>Ctrl + Alt + O</code> 或双击桌面陪伴桌宠可随时唤回主窗口。</li>
+                    <li>关闭主窗口自动回收 WebView2，仅留原生托盘与 3D 桌宠（约 24 MB）。</li>
+                    <li>在托盘面板点选客户端即可展开备用账号一键接力，双击桌宠可随时唤回主窗。</li>
                   </ol>
-                  <div className="ah-guide-foot">
-                    <div className="ah-step-actions">
-                      <UiButton variant="primary" size="sm" onClick={() => openOfficialModal('antigravity')}>
-                        再加一个官方账号
-                      </UiButton>
-                      <button
-                        type="button"
-                        className="ah-text-link"
-                        onClick={() => setActiveTab('providers')}
-                      >
-                        查看全部配额与 Key
-                      </button>
-                    </div>
-                    <div className="ah-guide-nav">
-                      <button type="button" className="ah-text-link muted" onClick={() => setPickedStep('connect')}>
-                        ← 上一步
-                      </button>
-                      <button type="button" className="ah-text-link accent" onClick={() => setPickedStep('migrate')}>
-                        下一步：迁移资料 →
-                      </button>
-                    </div>
+                  <div className="ah-step-actions">
+                    <UiButton
+                      variant="primary"
+                      size="sm"
+                      onClick={() => {
+                        setGuideOpen(false);
+                        openOfficialModal('antigravity');
+                      }}
+                    >
+                      再加一个官方账号
+                    </UiButton>
+                    <UiButton
+                      variant="outline"
+                      size="sm"
+                      onClick={() =>
+                        guideToTarget('top-providers', '在供应商页查看全部多号配额与推荐接力', () =>
+                          setActiveTab('providers'),
+                        )
+                      }
+                    >
+                      查看全部配额
+                    </UiButton>
                   </div>
                 </div>
               )}
@@ -559,76 +668,72 @@ export function AgentHomePage() {
                 <div className="ah-guide-body">
                   <div className="ah-guide-head">
                     <span className="ah-guide-badge">第 4/4 步</span>
-                    <h4 className="ah-guide-title">把旧工具账号、记忆规则与 MCP 一次带进来</h4>
+                    <h4 className="ah-guide-title">迁移旧账号、跨端记忆与 MCP 矩阵</h4>
                   </div>
-                  <p className="ah-guide-desc">
-                    自动发现本机 Cockpit / CC-Switch 等工具里的历史配置，同时把全局记忆、系统指令与 MCP 服务统一同步到 Claude、Codex、Antigravity、OpenCode 等多端。
-                  </p>
+                  <div className="ah-guide-loc">
+                    <MapPin size={12.5} />
+                    <span>入口位置：顶部导航「记忆与规则」与「扩展」</span>
+                  </div>
                   <ol className="ah-guide-list">
-                    <li>有未导入的旧账号时，点击下方「一键导入」无损迁移，不覆盖原工具文件。</li>
-                    <li>在「我的数据」统一维护跨端记忆库与规则（高危命令拦截可在「更多功能 → 护栏」独立开启）。</li>
-                    <li>在「扩展 · MCP」通过复选矩阵一次勾选，即可把同一套 MCP 服务同步下发给全部客户端。</li>
+                    <li>支持无损导入 Cockpit / CC-Switch 历史账号，不覆盖原工具数据。</li>
+                    <li>在顶部「记忆与规则」同步全局指令与开启护栏，在「扩展」一次勾选下发 MCP。</li>
                   </ol>
-                  <div className="ah-guide-foot">
-                    <div className="ah-step-actions">
-                      {extNewCount > 0 ? (
-                        <UiButton
-                          variant="primary"
-                          size="sm"
-                          loading={importingExt}
-                          onClick={() => void handleImportExternal()}
-                        >
-                          一键导入 {extNewCount} 个旧账号
-                        </UiButton>
-                      ) : (
-                        <UiButton variant="primary" size="sm" onClick={() => setDismissQuickstart(true)}>
-                          完成引导
-                        </UiButton>
-                      )}
-                      <button
-                        type="button"
-                        className="ah-text-link"
-                        onClick={() => openMemorySection('vault')}
+                  <div className="ah-step-actions">
+                    {extNewCount > 0 && (
+                      <UiButton
+                        variant="primary"
+                        size="sm"
+                        loading={importingExt}
+                        onClick={() => void handleImportExternal()}
                       >
-                        打开记忆库
-                      </button>
-                      <button
-                        type="button"
-                        className="ah-text-link"
-                        onClick={() => openPluginSection('mcp')}
-                      >
-                        管理 MCP 矩阵
-                      </button>
-                    </div>
-                    <div className="ah-guide-nav">
-                      <button type="button" className="ah-text-link muted" onClick={() => setPickedStep('multi')}>
-                        ← 上一步
-                      </button>
-                    </div>
+                        一键导入 {extNewCount} 个旧账号
+                      </UiButton>
+                    )}
+                    <UiButton
+                      variant="outline"
+                      size="sm"
+                      onClick={() =>
+                        guideToTarget('top-memory', '点此管理跨端记忆库、知识图谱、规则与护栏', () =>
+                          openMemorySection('vault'),
+                        )
+                      }
+                    >
+                      前往记忆与规则
+                    </UiButton>
+                    <UiButton
+                      variant="outline"
+                      size="sm"
+                      onClick={() =>
+                        guideToTarget('top-plugins', '点此通过矩阵一次向多端同步 MCP 与 Skills', () =>
+                          openPluginSection('mcp'),
+                        )
+                      }
+                    >
+                      前往扩展中心
+                    </UiButton>
                   </div>
                 </div>
               )}
             </div>
-          </section>
-        )}
+          </div>
+        </UiDialog>
 
         {/* 2. Installed Tools Section (clean left-aligned header, always visible) */}
-        <section className="ah-all-section" aria-label="本机已安装工具">
+        <section className="ah-all-section" data-guide-target="home-apps" aria-label="本机已安装工具">
           <div className="ah-sec-head">
             <div className="ah-sec-head-left">
               <h2 className="ah-sec-title">已安装应用</h2>
               <span className="ah-sec-cnt">{installedTools.length}</span>
             </div>
             <div className="ah-sec-head-acts">
-              {dismissed && (
-                <button
-                  type="button"
-                  className="ah-bar-manage"
-                  onClick={() => setDismissQuickstart(false)}
-                >
-                  <span>显示上手引导</span>
-                </button>
-              )}
+              <button
+                type="button"
+                className="ah-bar-manage"
+                onClick={() => setGuideOpen(true)}
+              >
+                <Compass size={13} strokeWidth={1.85} />
+                <span>快速上手</span>
+              </button>
               <button
                 type="button"
                 className="ah-bar-manage"

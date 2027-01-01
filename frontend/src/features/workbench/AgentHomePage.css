@@ -149,6 +149,70 @@
   min-width: 0;
 }
 
+/* Slim Quickstart Strip & Walkthrough Modal */
+.ah-guide-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 14px;
+  border-radius: 11px;
+  border: 1px solid color-mix(in srgb, var(--ui-accent) 26%, var(--ui-border));
+  background: color-mix(in srgb, var(--ui-accent) 5%, var(--ui-surface));
+}
+
+.ah-guide-strip-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ah-guide-strip-ico {
+  color: var(--ui-accent);
+  flex-shrink: 0;
+}
+
+.ah-guide-strip-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ui-text);
+}
+
+.ah-guide-strip-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.ah-guide-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ah-guide-modal-foot {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ah-guide-loc {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--ui-accent) 22%, var(--ui-border));
+  background: color-mix(in srgb, var(--ui-accent) 6%, var(--ui-surface));
+  color: var(--ui-accent);
+  font-size: 12px;
+  font-weight: 550;
+}
+
 /* Quick Start Card */
 .ah-card {
   background: var(--ui-desk-raised, var(--ui-surface));

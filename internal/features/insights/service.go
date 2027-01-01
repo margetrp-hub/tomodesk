@@ -12,12 +12,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/margetrp-hub/tomodesk/internal/core/appctx"
-	"github.com/margetrp-hub/tomodesk/internal/core/billing"
-	"github.com/margetrp-hub/tomodesk/internal/core/security"
-	coresettings "github.com/margetrp-hub/tomodesk/internal/core/settings"
-	"github.com/margetrp-hub/tomodesk/internal/core/textutil"
-	"github.com/margetrp-hub/tomodesk/internal/platform/sysutil"
+	"github.com/ohlao/tomodesk/internal/core/appctx"
+	"github.com/ohlao/tomodesk/internal/core/billing"
+	"github.com/ohlao/tomodesk/internal/core/security"
+	coresettings "github.com/ohlao/tomodesk/internal/core/settings"
+	"github.com/ohlao/tomodesk/internal/core/textutil"
+	"github.com/ohlao/tomodesk/internal/platform/sysutil"
 )
 
 // Deps supplies optional overrides for the Insights service (primarily for unit tests and hooks).

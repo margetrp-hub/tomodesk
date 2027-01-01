@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/margetrp-hub/tomodesk/internal/core/fsutil"
+	"github.com/ohlao/tomodesk/internal/core/fsutil"
 )
 
 // IQQuestionSpec defines one deterministic model IQ / cultural fidelity check.

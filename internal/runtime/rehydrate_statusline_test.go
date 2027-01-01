@@ -385,7 +385,8 @@ func TestRehydrateStatuslineCacheAndCLI(t *testing.T) {
 	if atomic.LoadInt32(&fetchCount) != 1 {
 		t.Fatalf("expected 1 billing fetch on cold cache, got %d", fetchCount)
 	}
-	for _, want := range []string{"⚡ OHLAO", "主力研发组", "缓存 93%", "余额 $64.20", "Claude Sonnet 4.6", "Ctx 42%", "会话 $0.28"} {
+	brandUpper := strings.ToUpper(cliBinaryName)
+	for _, want := range []string{"⚡ " + brandUpper, "主力研发组", "缓存 93%", "余额 $64.20", "Claude Sonnet 4.6", "Ctx 42%", "会话 $0.28"} {
 		if !strings.Contains(linePlain, want) {
 			t.Fatalf("statusline missing %q in %q", want, linePlain)
 		}
@@ -427,7 +428,7 @@ func TestRehydrateStatuslineCacheAndCLI(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("cliStatusline returned %d", code)
 	}
-	if !strings.Contains(string(captured), "⚡ OHLAO · 主力研发组") {
+	if !strings.Contains(string(captured), "⚡ "+brandUpper+" · 主力研发组") {
 		t.Fatalf("unexpected cliStatusline stdout: %q", string(captured))
 	}
 }
@@ -969,11 +970,14 @@ func TestRehydrateStatuslineDIYStylesModulesAndFastGit(t *testing.T) {
 		}
 	}
 
+	brandUpper := strings.ToUpper(cliBinaryName)
+	brandLower := strings.ToLower(cliBinaryName)
+
 	// (a) powerline + 全模块（验证 ▸ 分隔、 ANSI 块、███████░░░ 67% 进度条、⎇ feat/diy-studio）
 	writeDIY("powerline", []string{"brand", "group", "cache", "balance", "model", "ctxbar", "git", "cost"}, "#FF6B6B")
 	plPlain := renderStatuslineFromStdin(stdinPayload, false)
 	plANSI := renderStatuslineFromStdin(stdinPayload, true)
-	for _, want := range []string{"⚡ OHLAO", "▸", "极客组", "缓存 95%", "余额 $99.00", "Claude Opus 4.6", "Ctx ███████░░░ 67%", "⎇ feat/diy-studio", "会话 $1.42"} {
+	for _, want := range []string{"⚡ " + brandUpper, "▸", "极客组", "缓存 95%", "余额 $99.00", "Claude Opus 4.6", "Ctx ███████░░░ 67%", "⎇ feat/diy-studio", "会话 $1.42"} {
 		if !strings.Contains(plPlain, want) {
 			t.Fatalf("powerline plain missing %q in %q", want, plPlain)
 		}
@@ -985,7 +989,7 @@ func TestRehydrateStatuslineDIYStylesModulesAndFastGit(t *testing.T) {
 	// (b) minimal + 仅保留 [brand, git, ctxbar]（验证未勾选的 group/cache/balance/model/cost 绝不出现）
 	writeDIY("minimal", []string{"brand", "git", "ctxbar"}, "")
 	minPlain := renderStatuslineFromStdin(stdinPayload, false)
-	for _, want := range []string{"ohlao | git:feat/diy-studio | ctx ███████░░░ 67%"} {
+	for _, want := range []string{brandLower + " | git:feat/diy-studio | ctx ███████░░░ 67%"} {
 		if minPlain != want {
 			t.Fatalf("minimal selective modules mismatch:\ngot:  %q\nwant: %q", minPlain, want)
 		}
@@ -999,7 +1003,7 @@ func TestRehydrateStatuslineDIYStylesModulesAndFastGit(t *testing.T) {
 	// (c) neon 风格 + GET /api/hooks/state 实时预览联动验证
 	writeDIY("neon", []string{"brand", "group", "ctxbar", "git"}, "")
 	neonANSI := renderStatuslineFromStdin(stdinPayload, true)
-	if !strings.Contains(neonANSI, "✦ OHLAO") || !strings.Contains(neonANSI, "»") || !strings.Contains(neonANSI, "38;2;0;245;212") {
+	if !strings.Contains(neonANSI, "✦ "+brandUpper) || !strings.Contains(neonANSI, "»") || !strings.Contains(neonANSI, "38;2;0;245;212") {
 		t.Fatalf("neon ANSI missing expected styling: %q", neonANSI)
 	}
 
@@ -1012,7 +1016,7 @@ func TestRehydrateStatuslineDIYStylesModulesAndFastGit(t *testing.T) {
 	if stateResp.Statusline.Style != "neon" {
 		t.Fatalf("expected hooks state style=neon, got %q", stateResp.Statusline.Style)
 	}
-	if !strings.Contains(stateResp.Statusline.Preview, "✦ OHLAO » 极客组 » Ctx ████░░░░░░ 42% » ⎇ ") {
+	if !strings.Contains(stateResp.Statusline.Preview, "✦ "+brandUpper+" » 极客组 » Ctx ████░░░░░░ 42% » ⎇ ") {
 		t.Fatalf("expected GET /api/hooks/state preview to reflect DIY neon + modules, got %q", stateResp.Statusline.Preview)
 	}
 	if strings.Contains(stateResp.Statusline.Preview, "缓存") || strings.Contains(strings.ToLower(stateResp.Statusline.Preview), "sk-") {
@@ -1022,7 +1026,7 @@ func TestRehydrateStatuslineDIYStylesModulesAndFastGit(t *testing.T) {
 	// (d) pill DIY 风格验证
 	writeDIY("pill", []string{"brand", "balance", "ctxbar"}, "#3B82F6")
 	pillPlain := renderStatuslineFromStdin(stdinPayload, false)
-	if !strings.Contains(pillPlain, "[⚡ OHLAO] · 余额 $99.00 · Ctx ███████░░░ 67%") {
+	if !strings.Contains(pillPlain, "[⚡ "+brandUpper+"] · 余额 $99.00 · Ctx ███████░░░ 67%") {
 		t.Fatalf("unexpected DIY pill output: %q", pillPlain)
 	}
 

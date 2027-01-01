@@ -8,7 +8,7 @@ import (
 	"syscall"
 	"unsafe"
 
-	"github.com/margetrp-hub/tomodesk/internal/platform/singleinstance"
+	"github.com/ohlao/tomodesk/internal/platform/singleinstance"
 )
 
 var (

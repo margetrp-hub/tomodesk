@@ -3,7 +3,7 @@ package pet
 import (
 	"testing"
 
-	"github.com/margetrp-hub/tomodesk/internal/core/appctx"
+	"github.com/ohlao/tomodesk/internal/core/appctx"
 )
 
 func TestSynthesizeSoundWAVHeader(t *testing.T) {

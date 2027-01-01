@@ -14,7 +14,7 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/margetrp-hub/tomodesk/internal/platform/sysutil"
+	"github.com/ohlao/tomodesk/internal/platform/sysutil"
 )
 
 func appData() string { return sysutil.AppDataDir() }

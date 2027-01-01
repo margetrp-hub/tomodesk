@@ -16,7 +16,7 @@ import (
 	"unicode/utf16"
 	"unsafe"
 
-	"github.com/margetrp-hub/tomodesk/internal/platform/sysutil"
+	"github.com/ohlao/tomodesk/internal/platform/sysutil"
 )
 
 var (

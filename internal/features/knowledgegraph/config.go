@@ -1,6 +1,6 @@
 package knowledgegraph
 
-import "github.com/margetrp-hub/tomodesk/internal/core/appctx"
+import "github.com/ohlao/tomodesk/internal/core/appctx"
 
 var host = &appctx.Host{}
 

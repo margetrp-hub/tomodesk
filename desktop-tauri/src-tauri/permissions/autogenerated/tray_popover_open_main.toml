@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-tray-popover-open-main"
+description = "Enables the tray_popover_open_main command without any pre-configured scope."
+commands.allow = ["tray_popover_open_main"]
+
+[[permission]]
+identifier = "deny-tray-popover-open-main"
+description = "Denies the tray_popover_open_main command without any pre-configured scope."
+commands.deny = ["tray_popover_open_main"]

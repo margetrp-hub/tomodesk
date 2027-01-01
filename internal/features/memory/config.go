@@ -4,8 +4,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/margetrp-hub/tomodesk/internal/core/appctx"
-	"github.com/margetrp-hub/tomodesk/internal/core/billing"
+	"github.com/ohlao/tomodesk/internal/core/appctx"
+	"github.com/ohlao/tomodesk/internal/core/billing"
 )
 
 type (

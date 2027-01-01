@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/margetrp-hub/tomodesk/internal/features/memory"
+	"github.com/ohlao/tomodesk/internal/features/memory"
 )
 
 const (

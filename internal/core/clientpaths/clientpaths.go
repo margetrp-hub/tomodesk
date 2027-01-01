@@ -8,8 +8,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/margetrp-hub/tomodesk/internal/core/fsutil"
-	"github.com/margetrp-hub/tomodesk/internal/platform/sysutil"
+	"github.com/ohlao/tomodesk/internal/core/fsutil"
+	"github.com/ohlao/tomodesk/internal/platform/sysutil"
 )
 
 var (

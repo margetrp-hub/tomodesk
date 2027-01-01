@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/margetrp-hub/tomodesk/internal/features/installer"
+	"github.com/ohlao/tomodesk/internal/features/installer"
 )
 
 // Thin adapter delegating bootstrap installation, portable Node.js, launch, hello-test,

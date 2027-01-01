@@ -216,8 +216,12 @@ func TestInsightsMultiClientAndExtraDirs(t *testing.T) {
 	for _, it := range clientsRaw {
 		if m, ok := it.(map[string]any); ok {
 			cid, _ := m["id"].(string)
-			cnt, _ := m["sessionCount"].(float64)
-			counts[cid] = int(cnt)
+			switch v := m["sessionCount"].(type) {
+			case int:
+				counts[cid] = v
+			case float64:
+				counts[cid] = int(v)
+			}
 		}
 	}
 	if counts["codex"] != 2 {

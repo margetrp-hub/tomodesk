@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"sync"
 
-	"github.com/margetrp-hub/tomodesk/internal/features/insights"
+	"github.com/ohlao/tomodesk/internal/features/insights"
 )
 
 type (

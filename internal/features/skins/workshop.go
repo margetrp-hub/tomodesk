@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/margetrp-hub/tomodesk/internal/core/security"
-	coresettings "github.com/margetrp-hub/tomodesk/internal/core/settings"
+	"github.com/ohlao/tomodesk/internal/core/security"
+	coresettings "github.com/ohlao/tomodesk/internal/core/settings"
 )
 
 // ---------- 11. 创意工坊直连桥（支持开放自定义源 + 严格 HTTPS 防 SSRF） ----------

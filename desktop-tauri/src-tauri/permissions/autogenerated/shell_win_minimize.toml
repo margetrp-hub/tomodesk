@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-shell-win-minimize"
+description = "Enables the shell_win_minimize command without any pre-configured scope."
+commands.allow = ["shell_win_minimize"]
+
+[[permission]]
+identifier = "deny-shell-win-minimize"
+description = "Denies the shell_win_minimize command without any pre-configured scope."
+commands.deny = ["shell_win_minimize"]

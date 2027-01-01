@@ -12,4 +12,4 @@ TomoDesk is designed as a **local-first, zero-telemetry** desktop control plane 
 
 ## Reporting a Vulnerability
 
-If you discover a security vulnerability, please do **not** open a public GitHub Issue with exploit details. Instead, report it privately via GitHub Security Advisories on `https://github.com/margetrp-hub/tomodesk/security/advisories/new`.
+If you discover a security vulnerability, please do **not** open a public GitHub Issue with exploit details. Instead, report it privately via GitHub Security Advisories on `https://github.com/ohlao/tomodesk/security/advisories/new`.

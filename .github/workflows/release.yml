@@ -9,7 +9,8 @@ permissions:
   contents: write
 
 jobs:
-  release:
+  verify:
+    name: Pre-Release Quality Gate
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -20,7 +21,7 @@ jobs:
         run: |
           set -euo pipefail
           if [[ ! "$TAG_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-(rc|beta|alpha)\.[0-9]+)?$ ]]; then
-            echo "::error::Invalid release tag format: ${TAG_NAME} (expected vYY.MMDD.N, e.g. v26.1229.1)" >&2
+            echo "::error::Invalid release tag format: ${TAG_NAME} (expected vYY.MMDD.N, e.g. v27.101.1)" >&2
             exit 1
           fi
           VER="${TAG_NAME#v}"
@@ -44,30 +45,72 @@ jobs:
           go-version: '1.24'
           cache-dependency-path: go.sum
 
+      - name: Frontend Check, Test & Build
+        run: |
+          npm --prefix frontend install
+          npm --prefix frontend run check:layers
+          npm --prefix frontend run typecheck
+          npm --prefix frontend test
+          npm --prefix frontend run build
+
+      - name: Go Vet & Full Race Tests
+        run: |
+          go vet ./...
+          go test -race -count=1 -timeout=360s ./...
+
+  verify-rust-shell:
+    name: Verify Native Desktop Shell (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop-tauri/src-tauri
+      - name: Cargo Test Native Shell
+        working-directory: desktop-tauri/src-tauri
+        run: cargo test --locked
+
+  release:
+    name: Build & Publish Release Assets
+    needs: [verify, verify-rust-shell]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+          cache-dependency-path: go.sum
+
       - name: Build Frontend
         run: |
           npm --prefix frontend install
           npm --prefix frontend run typecheck
           npm --prefix frontend run build
 
-      - name: Build All Platform Single-File Binaries & Packages
+      - name: Build All Platform Core Binaries & Packages
         env:
           TAG_NAME: ${{ github.ref_name }}
         run: |
           VER="${TAG_NAME#v}"
-          LD_VER="-X github.com/margetrp-hub/tomodesk/editions/oss.Version=${VER}"
+          LD_VER="-X github.com/ohlao/tomodesk/editions/oss.Version=${VER}"
           mkdir -p dist
-          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -H=windowsgui ${LD_VER}" -o "dist/TomoDesk-v${VER}-windows-amd64.exe" ./cmd/tomodesk
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -H=windowsgui ${LD_VER}" -o "dist/TomoDesk-core-v${VER}-windows-amd64.exe" ./cmd/tomodesk
           CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags "-s -w ${LD_VER}" -o "dist/tomodesk-v${VER}-darwin-arm64" ./cmd/tomodesk
           CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -trimpath -ldflags "-s -w ${LD_VER}" -o "dist/tomodesk-v${VER}-darwin-amd64" ./cmd/tomodesk
           CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w ${LD_VER}" -o "dist/tomo-v${VER}-linux-amd64" ./cmd/tomodesk
           CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "-s -w ${LD_VER}" -o "dist/tomo-v${VER}-linux-arm64" ./cmd/tomodesk
 
-          cp "dist/TomoDesk-v${VER}-windows-amd64.exe" dist/TomoDesk.exe
-          (cd dist && zip -9 "TomoDesk-v${VER}-win-x64.zip" TomoDesk.exe)
+          cp "dist/TomoDesk-core-v${VER}-windows-amd64.exe" dist/tomodesk-core.exe
+          (cd dist && zip -9 "TomoDesk-core-v${VER}-win-x64.zip" tomodesk-core.exe)
           (cd dist && zip -9 "TomoDesk-v${VER}-mac-arm64.zip" "tomodesk-v${VER}-darwin-arm64")
           (cd dist && zip -9 "TomoDesk-v${VER}-mac-x64.zip" "tomodesk-v${VER}-darwin-amd64")
-          rm -f dist/TomoDesk.exe
+          rm -f dist/tomodesk-core.exe
 
           (cd dist && sha256sum * > SHA256SUMS.txt)
 

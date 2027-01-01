@@ -55,6 +55,41 @@ export function TitleBar() {
 
   const [maximized, setMaximized] = useState(false);
   const [todayCostUsd, setTodayCostUsd] = useState<number | null>(null);
+  const [spotlight, setSpotlight] = useState<{ rect: DOMRect; tip: string } | null>(null);
+
+  useEffect(() => {
+    let timer: number | null = null;
+    const clearSpot = () => {
+      if (timer !== null) {
+        window.clearTimeout(timer);
+        timer = null;
+      }
+      setSpotlight(null);
+    };
+    const onSpotlight = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ target?: string; tip?: string }>).detail;
+      if (!detail?.target) return;
+      window.setTimeout(() => {
+        const el = document.querySelector<HTMLElement>(`[data-guide-target="${detail.target}"]`);
+        if (!el) return;
+        const rect = el.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+        setSpotlight({ rect, tip: detail.tip || '点击这里开始操作' });
+        if (timer !== null) window.clearTimeout(timer);
+        timer = window.setTimeout(clearSpot, 4200);
+      }, 90);
+    };
+    const onDismiss = () => clearSpot();
+    window.addEventListener('ohlao:guide-spotlight', onSpotlight);
+    window.addEventListener('pointerdown', onDismiss, { capture: true });
+    window.addEventListener('keydown', onDismiss);
+    return () => {
+      clearSpot();
+      window.removeEventListener('ohlao:guide-spotlight', onSpotlight);
+      window.removeEventListener('pointerdown', onDismiss, { capture: true });
+      window.removeEventListener('keydown', onDismiss);
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -167,6 +202,7 @@ export function TitleBar() {
             <button
               type="button"
               className={`ohlao-top-nav-btn${activeTab === 'providers' ? ' is-active' : ''}`}
+              data-guide-target="top-providers"
               title="供应商与账号 (Ctrl+2)"
               onClick={() => setActiveTab('providers')}
             >
@@ -189,6 +225,7 @@ export function TitleBar() {
             <button
               type="button"
               className={`ohlao-top-nav-btn${isMemoryActive ? ' is-active' : ''}`}
+              data-guide-target="top-memory"
               title="记忆库 · 知识图谱 · 规则 (Ctrl+5)"
               onClick={() => openMemorySection(memorySection === 'guard' ? 'vault' : memorySection)}
             >
@@ -199,6 +236,7 @@ export function TitleBar() {
             <button
               type="button"
               className={`ohlao-top-nav-btn${activeTab === 'plugins' ? ' is-active' : ''}`}
+              data-guide-target="top-plugins"
               title="MCP 服务器与 Skills 技能 (Ctrl+4)"
               onClick={() => openPluginSection(pluginSection)}
             >
@@ -285,6 +323,20 @@ export function TitleBar() {
           </button>
         </div>
       </header>
+      {spotlight && (
+        <div
+          className="ohlao-guide-spotlight"
+          aria-live="polite"
+          style={{
+            left: Math.max(4, spotlight.rect.left - 4),
+            top: Math.max(4, spotlight.rect.top - 4),
+            width: spotlight.rect.width + 8,
+            height: spotlight.rect.height + 8,
+          }}
+        >
+          <span className="ohlao-guide-spotlight-tip">{spotlight.tip}</span>
+        </div>
+      )}
     </>
   );
 }

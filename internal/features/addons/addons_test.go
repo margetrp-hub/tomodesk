@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/margetrp-hub/tomodesk/internal/core/appctx"
+	"github.com/ohlao/tomodesk/internal/core/appctx"
 )
 
 func TestMCPClientValidationAndPaths(t *testing.T) {

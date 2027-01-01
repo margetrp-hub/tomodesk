@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/margetrp-hub/tomodesk/internal/features/costaudit"
+	"github.com/ohlao/tomodesk/internal/features/costaudit"
 )
 
 var (

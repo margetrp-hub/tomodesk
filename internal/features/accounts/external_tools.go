@@ -20,9 +20,9 @@ import (
 	"strings"
 	"time"
 
-	coresettings "github.com/margetrp-hub/tomodesk/internal/core/settings"
-	"github.com/margetrp-hub/tomodesk/internal/core/textutil"
-	"github.com/margetrp-hub/tomodesk/internal/platform/sysutil"
+	coresettings "github.com/ohlao/tomodesk/internal/core/settings"
+	"github.com/ohlao/tomodesk/internal/core/textutil"
+	"github.com/ohlao/tomodesk/internal/platform/sysutil"
 )
 
 // ExternalToolItemView is the secret-free public summary of one discovered external account or API key.

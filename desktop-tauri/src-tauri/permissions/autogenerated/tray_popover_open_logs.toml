@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-tray-popover-open-logs"
+description = "Enables the tray_popover_open_logs command without any pre-configured scope."
+commands.allow = ["tray_popover_open_logs"]
+
+[[permission]]
+identifier = "deny-tray-popover-open-logs"
+description = "Denies the tray_popover_open_logs command without any pre-configured scope."
+commands.deny = ["tray_popover_open_logs"]

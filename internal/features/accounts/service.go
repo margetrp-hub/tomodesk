@@ -9,10 +9,10 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/margetrp-hub/tomodesk/internal/core/appctx"
-	"github.com/margetrp-hub/tomodesk/internal/core/clientpaths"
-	coresettings "github.com/margetrp-hub/tomodesk/internal/core/settings"
-	"github.com/margetrp-hub/tomodesk/internal/platform/sysutil"
+	"github.com/ohlao/tomodesk/internal/core/appctx"
+	"github.com/ohlao/tomodesk/internal/core/clientpaths"
+	coresettings "github.com/ohlao/tomodesk/internal/core/settings"
+	"github.com/ohlao/tomodesk/internal/platform/sysutil"
 )
 
 // PlatformMeta describes the minimal platform identity metadata needed by account key sync.

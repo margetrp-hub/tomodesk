@@ -3,8 +3,8 @@ package addons
 import (
 	"strings"
 
-	"github.com/margetrp-hub/tomodesk/internal/core/appctx"
-	"github.com/margetrp-hub/tomodesk/pkg/edition"
+	"github.com/ohlao/tomodesk/internal/core/appctx"
+	"github.com/ohlao/tomodesk/pkg/edition"
 )
 
 // AddonItemSpec and AddonPack alias the public edition contract types directly.

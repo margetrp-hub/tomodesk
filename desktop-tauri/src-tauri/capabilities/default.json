@@ -1,0 +1,55 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "description": "主窗口与桌宠窗只加载核心 sidecar 的 loopback HTTP UI；仅开放壳的最小 command 集（通知/自启动/deeplink scheme/桌宠 4 Bind 等价 + 显示/穿透），不给文件系统/shell 等系统权限。remote 仅限 127.0.0.1/localhost 核心源。",
+  "identifier": "default",
+  "windows": [
+    "main",
+    "pet",
+    "tray-panel"
+  ],
+  "remote": {
+    "urls": [
+      "http://127.0.0.1:*",
+      "http://localhost:*"
+    ]
+  },
+  "permissions": [
+    "core:default",
+    "deep-link:default",
+    "autostart:default",
+    "notification:default",
+    "allow-shell-notify",
+    "allow-shell-autostart-get",
+    "allow-shell-autostart-set",
+    "allow-shell-hotkey-get",
+    "allow-shell-hotkey-set",
+    "allow-shell-deeplink-scheme",
+    "allow-shell-win-drag",
+    "allow-shell-win-resize",
+    "allow-shell-win-minimize",
+    "allow-shell-win-toggle-maximize",
+    "allow-shell-win-hide-tray",
+    "allow-shell-win-quit",
+    "allow-shell-apply-staged-update",
+    "allow-shell-refresh-tray",
+    "allow-shell-set-theme-mode",
+    "allow-pet-drag-window",
+    "allow-pet-set-dragging",
+    "allow-pet-set-regions",
+    "allow-pet-close-overlay",
+    "allow-pet-focus-main",
+    "allow-pet-show",
+    "allow-pet-hide",
+    "allow-pet-set-click-through",
+    "allow-pet-bridge-log",
+    "allow-tray-popover-hide",
+    "allow-tray-popover-set-expanded",
+    "allow-tray-popover-open-main",
+    "allow-tray-popover-get-state",
+    "allow-tray-popover-set-lightweight",
+    "allow-tray-popover-toggle-top",
+    "allow-tray-popover-restart-core",
+    "allow-tray-popover-open-logs",
+    "allow-tray-popover-sync-main"
+  ]
+}

@@ -8,10 +8,10 @@ Go 核心被桌面壳（Tauri Rust 壳，阶段 1）作为 sidecar 子进程守�
 ## 启动与协议（stdout）
 
 ```text
-ohlao --sidecar-serve        # 别名：sidecar-serve
+tomo --sidecar-serve         # 别名：sidecar-serve
 ```
 
-- 监听 `127.0.0.1:0` 随机端口（仅回环）。
+- 优先监听 `127.0.0.1:48765..48779` 固定优先环回端口（全被占用时降级 `127.0.0.1:0` 随机端口，仅回环）。
 - stdout **只**输出三行协议，随后保持沉默（日志走文件 + stderr）：
 
   ```text

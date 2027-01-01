@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/margetrp-hub/tomodesk/internal/core/textutil"
+	"github.com/ohlao/tomodesk/internal/core/textutil"
 )
 
 // SanitizeMarkdownSlug normalizes a session title or ID into a filesystem-safe markdown filename stem.

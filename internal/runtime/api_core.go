@@ -3,9 +3,9 @@ package runtime
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/margetrp-hub/tomodesk/internal/core/security"
-	coresettings "github.com/margetrp-hub/tomodesk/internal/core/settings"
-	"github.com/margetrp-hub/tomodesk/internal/core/textutil"
+	"github.com/ohlao/tomodesk/internal/core/security"
+	coresettings "github.com/ohlao/tomodesk/internal/core/settings"
+	"github.com/ohlao/tomodesk/internal/core/textutil"
 	"io"
 	"net/http"
 	neturl "net/url"

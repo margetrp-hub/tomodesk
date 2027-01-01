@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/margetrp-hub/tomodesk/internal/features/skins"
+	"github.com/ohlao/tomodesk/internal/features/skins"
 )
 
 // Thin adapter delegating multi-client skin palettes, DIY engine, Electron ASAR injection,

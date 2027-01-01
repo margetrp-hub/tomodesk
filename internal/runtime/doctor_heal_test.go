@@ -12,7 +12,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/margetrp-hub/tomodesk/internal/features/cockpit"
+	"github.com/ohlao/tomodesk/internal/features/cockpit"
 )
 
 func TestDoctorHealAllFiveCategoriesPreviewApplyAndUndo(t *testing.T) {

@@ -3,7 +3,7 @@ package runtime
 import (
 	"net/http"
 
-	"github.com/margetrp-hub/tomodesk/internal/features/addons"
+	"github.com/ohlao/tomodesk/internal/features/addons"
 )
 
 type (

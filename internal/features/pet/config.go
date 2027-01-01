@@ -1,7 +1,7 @@
 package pet
 
 import (
-	"github.com/margetrp-hub/tomodesk/internal/core/appctx"
+	"github.com/ohlao/tomodesk/internal/core/appctx"
 )
 
 var host = &appctx.Host{}

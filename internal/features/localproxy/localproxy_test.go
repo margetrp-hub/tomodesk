@@ -10,7 +10,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/margetrp-hub/tomodesk/internal/core/appctx"
+	"github.com/ohlao/tomodesk/internal/core/appctx"
 )
 
 func TestLocalProxyEditionDisabledReturns403(t *testing.T) {

@@ -1,8 +1,8 @@
 package app
 
 import (
-	"github.com/margetrp-hub/tomodesk/internal/runtime"
-	"github.com/margetrp-hub/tomodesk/pkg/edition"
+	"github.com/ohlao/tomodesk/internal/runtime"
+	"github.com/ohlao/tomodesk/pkg/edition"
 )
 
 // ApplyEdition configures the TomoDesk runtime with the supplied distribution edition.

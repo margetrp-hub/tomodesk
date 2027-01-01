@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-shell-win-drag"
+description = "Enables the shell_win_drag command without any pre-configured scope."
+commands.allow = ["shell_win_drag"]
+
+[[permission]]
+identifier = "deny-shell-win-drag"
+description = "Denies the shell_win_drag command without any pre-configured scope."
+commands.deny = ["shell_win_drag"]

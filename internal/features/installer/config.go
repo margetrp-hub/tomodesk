@@ -4,7 +4,7 @@ import (
 	"regexp"
 	"time"
 
-	"github.com/margetrp-hub/tomodesk/internal/core/appctx"
+	"github.com/ohlao/tomodesk/internal/core/appctx"
 )
 
 // Deps supplies narrow callbacks to avoid upward or cyclic dependencies with cockpit/insights/profile.

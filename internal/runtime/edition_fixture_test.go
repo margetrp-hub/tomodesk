@@ -6,7 +6,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/margetrp-hub/tomodesk/pkg/edition"
+	"github.com/ohlao/tomodesk/pkg/edition"
 )
 
 // applyVendorEditionForTest 注入厂商版（OHLAO）形态的 edition 配置，供断言
@@ -54,6 +54,10 @@ func applyVendorEditionForTest(t *testing.T) {
 		},
 		HasEmbeddedShim:      editionHasEmbeddedShim,
 		LockOfficialSite:     editionLockOfficialSite,
+		LocalProxy: edition.LocalProxyConfig{
+			Enabled:     editionLocalProxyEnabled,
+			DefaultPort: editionLocalProxyPort,
+		},
 		DefaultConfigJSON:    append([]byte(nil), defaultConfigJSON...),
 		OfficialAccountSites: append([]string(nil), editionOfficialAccountSites...),
 		ShimGz:               append([]byte(nil), shimGz...),

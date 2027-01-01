@@ -736,11 +736,11 @@ func TestElectronASARInjectByteRestoreAndSafetyGates(t *testing.T) {
 		t.Fatalf("restored app.asar is NOT byte-for-byte identical (got %d bytes, want %d bytes)", len(gotAsarBytes), len(origAsarBytes))
 	}
 
-	// DSH NEXT 已作为客户端接入，但与 aider/kimi 等一样不是皮肤注入目标
-	// （无可靠的主题注入格式依据，不硬凑），故不出现在皮肤目标列表中。
+	// DSH NEXT 仅保留在只读指引清单（support="guide"，无任何注入能力），
+	// 绝不具备实际主题注入能力。
 	for _, tgt := range collectSkinsTargetsState() {
-		if tgt.ID == "dsh" {
-			t.Fatalf("dsh is not a skin target and must not appear in collectSkinsTargetsState")
+		if tgt.ID == "dsh" && (tgt.Support != "guide" || len(tgt.Capabilities) > 0) {
+			t.Fatalf("dsh must remain guide-only with zero injection capabilities, got: %+v", tgt)
 		}
 	}
 

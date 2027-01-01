@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/margetrp-hub/tomodesk/internal/core/textutil"
-	"github.com/margetrp-hub/tomodesk/internal/features/selfupdate"
+	"github.com/ohlao/tomodesk/internal/core/textutil"
+	"github.com/ohlao/tomodesk/internal/features/selfupdate"
 )
 
 // RuleCheck reports whether one rule could actually be judged in an

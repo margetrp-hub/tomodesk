@@ -5,7 +5,7 @@ import (
 	neturl "net/url"
 	"time"
 
-	"github.com/margetrp-hub/tomodesk/internal/features/cockpit"
+	"github.com/ohlao/tomodesk/internal/features/cockpit"
 )
 
 // Thin adapter delegating zero-secret profile export, import, diff, and undo

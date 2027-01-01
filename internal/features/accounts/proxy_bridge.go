@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/margetrp-hub/tomodesk/internal/core/textutil"
+	"github.com/ohlao/tomodesk/internal/core/textutil"
 )
 
 // ProxyAccountCandidate is an in-memory projection of an encrypted official account

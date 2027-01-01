@@ -18,7 +18,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/margetrp-hub/tomodesk/internal/features/installer"
+	"github.com/ohlao/tomodesk/internal/features/installer"
 )
 
 func TestDPAPIRoundTrip(t *testing.T) {
@@ -466,11 +466,11 @@ func TestFetchKeyBillingNormalization(t *testing.T) {
 	defer srv.Close()
 
 	b1 := fetchKeyBilling(srv.URL, "sk-wallet-ok")
-	if !b1.OK || b1.Status != "active" || b1.Primary != "$18.42" || b1.NeedsTopup {
+	if !b1.OK || b1.Status != "active" || b1.Primary != "余额 $18.42" || b1.NeedsTopup {
 		t.Fatalf("unexpected wallet ok billing: %+v", b1)
 	}
 	b2 := fetchKeyBilling(srv.URL, "sk-wallet-zero")
-	if !b2.OK || b2.Status != "exhausted" || !b2.NeedsTopup || b2.Primary != "$0.00" {
+	if !b2.OK || b2.Status != "exhausted" || !b2.NeedsTopup || b2.Primary != "余额 $0.00" {
 		t.Fatalf("unexpected wallet zero billing: %+v", b2)
 	}
 	b3 := fetchKeyBilling(srv.URL, "sk-sub")

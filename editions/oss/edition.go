@@ -1,9 +1,9 @@
 package oss
 
-import "github.com/margetrp-hub/tomodesk/pkg/edition"
+import "github.com/ohlao/tomodesk/pkg/edition"
 
 // Version can be overridden at build time via:
-// -ldflags "-X github.com/margetrp-hub/tomodesk/editions/oss.Version=27.101.1"
+// -ldflags "-X github.com/ohlao/tomodesk/editions/oss.Version=27.101.1"
 var Version = "27.101.1"
 
 // Edition returns the 100% vendor-neutral MIT open-source TomoDesk edition config.

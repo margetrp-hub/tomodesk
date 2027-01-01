@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/margetrp-hub/tomodesk/internal/features/pet"
+	"github.com/ohlao/tomodesk/internal/features/pet"
 )
 
 func withMockWAVPlayer(t *testing.T, gap time.Duration) *int32 {

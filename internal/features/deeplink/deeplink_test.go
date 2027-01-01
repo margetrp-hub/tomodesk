@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/margetrp-hub/tomodesk/internal/core/appctx"
-	"github.com/margetrp-hub/tomodesk/internal/core/settings"
+	"github.com/ohlao/tomodesk/internal/core/appctx"
+	"github.com/ohlao/tomodesk/internal/core/settings"
 )
 
 func testService(scheme string, snap settings.Settings) *Service {
