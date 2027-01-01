@@ -575,12 +575,6 @@
 
 .ac-qwin-fill.is-err {
   background: var(--ui-danger);
-  animation: acLowPulse 2.1s ease-in-out infinite;
-}
-
-@keyframes acLowPulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.58; }
 }
 
 .ac-qwin-fill.is-muted {
@@ -699,9 +693,9 @@
 }
 
 .ac-copy-mini {
-  width: 20px;
-  height: 20px;
-  border-radius: 5px;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
   border: 0;
   background: transparent;
   color: var(--ui-muted);
@@ -711,6 +705,10 @@
   cursor: pointer;
   flex-shrink: 0;
   transition: background-color 140ms ease, color 140ms ease;
+}
+
+.ac-copy-mini-wrap {
+  flex-shrink: 0;
 }
 
 .ac-copy-mini:hover {
@@ -899,9 +897,10 @@
 }
 
 .ac-relaunch-btn {
-  height: 28px;
-  padding: 0 8px;
-  border-radius: 7px;
+  height: 30px;
+  min-width: 76px;
+  padding: 0 10px;
+  border-radius: 8px;
   border: 1px solid var(--ui-border);
   background: var(--ui-surface);
   color: var(--ui-text);
@@ -910,6 +909,7 @@
   font-weight: 550;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 4px;
   cursor: pointer;
   white-space: nowrap;
@@ -928,12 +928,14 @@
   cursor: not-allowed;
 }
 
-.ac-relaunch-btn.is-spin svg {
+.ac-spin {
   animation: ac-spin 0.85s linear infinite;
+  flex-shrink: 0;
 }
 
 .ac-switch-btn {
   height: 30px;
+  min-width: 82px;
   padding: 0 12px;
   border-radius: 8px;
   border: 1px solid color-mix(in srgb, var(--ui-accent) 24%, transparent);
@@ -944,6 +946,7 @@
   font-weight: 600;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 5px;
   cursor: pointer;
   white-space: nowrap;
@@ -986,9 +989,9 @@
 }
 
 .ac-active-btn {
-  height: 28px;
-  padding: 0 9px;
-  border-radius: 7px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
   border: 1px solid var(--ui-success-border);
   background: color-mix(in srgb, var(--ui-success-soft) 72%, var(--ui-surface));
   color: var(--ui-success);
@@ -1009,9 +1012,9 @@
 }
 
 .ac-ico-btn {
-  width: 26px;
-  height: 26px;
-  border-radius: 7px;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
   border: 1px solid var(--ui-border);
   background: var(--ui-surface);
   color: var(--ui-muted);
@@ -1023,9 +1026,9 @@
 }
 
 .ac-ico-btn.sm {
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
 }
 
 .ac-ico-btn:hover:not(:disabled) {
@@ -1066,7 +1069,7 @@
 .ac-rename-inp {
   flex: 1;
   min-width: 0;
-  height: 26px;
+  height: 28px;
   padding: 0 8px;
   border-radius: 6px;
   border: 1px solid var(--ui-accent);

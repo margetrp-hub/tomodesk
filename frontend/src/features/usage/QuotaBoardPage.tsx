@@ -415,6 +415,8 @@ export function QuotaBoardPage({
               type="button"
               className={`qt-filter-tab${layoutMode === 'grid' ? ' active' : ''}`}
               title="3列卡片视图"
+              aria-label="3列卡片视图"
+              aria-pressed={layoutMode === 'grid'}
               onClick={() => setLayoutMode('grid')}
             >
               <LayoutGrid size={13} />
@@ -423,6 +425,8 @@ export function QuotaBoardPage({
               type="button"
               className={`qt-filter-tab${layoutMode === 'list' ? ' active' : ''}`}
               title="列表视图"
+              aria-label="列表视图"
+              aria-pressed={layoutMode === 'list'}
               onClick={() => setLayoutMode('list')}
             >
               <List size={13} />

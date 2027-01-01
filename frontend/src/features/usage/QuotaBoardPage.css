@@ -18,9 +18,9 @@
 
 .qt-title {
   margin: 0;
-  font-size: 16.5px;
+  font-size: 16px;
   font-weight: 620;
-  letter-spacing: -0.018em;
+  letter-spacing: -0.015em;
   color: var(--ui-text);
 }
 
@@ -28,17 +28,20 @@
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  padding: 3px;
-  border-radius: 9px;
+  height: 32px;
+  padding: 2px;
+  border-radius: 8px;
   background: var(--ui-soft);
   border: 1px solid var(--ui-border);
-  flex-wrap: wrap;
+  box-sizing: border-box;
+  flex-wrap: nowrap;
   max-width: 100%;
 }
 
 .qt-filter-tab {
   height: 26px;
-  padding: 0 10px;
+  min-width: 28px;
+  padding: 0 8px;
   border: 0;
   border-radius: 6px;
   background: transparent;
@@ -49,6 +52,7 @@
   cursor: pointer;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 5px;
   white-space: nowrap;
   transition: background-color 140ms ease, color 140ms ease;

@@ -10,7 +10,7 @@
   min-width: 0;
   box-sizing: border-box;
   margin: 0 auto;
-  padding: 24px 28px 48px;
+  padding: 16px 24px 44px;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -22,6 +22,9 @@
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
+  min-height: 44px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid color-mix(in srgb, var(--ui-border) 78%, transparent);
 }
 
 .pv-header-left {
@@ -34,7 +37,7 @@
 .pv-title {
   margin: 0;
   font-size: 16px;
-  font-weight: 600;
+  font-weight: 620;
   color: var(--ui-text);
   letter-spacing: -0.015em;
 }
@@ -62,7 +65,7 @@
 
 .pv-search-inp {
   width: 100%;
-  height: 31px;
+  height: 32px;
   padding: 0 10px 0 28px;
   border-radius: 8px;
   border: 1px solid var(--ui-border);
@@ -147,7 +150,7 @@
 
 /* Compact Cloud Status Pill in Header */
 .pv-cloud-pill {
-  height: 31px;
+  height: 32px;
   padding: 0 10px;
   border-radius: 8px;
   border: 1px solid var(--ui-border);

@@ -1,22 +1,22 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   Activity,
   Check,
   ChevronDown,
   Clock,
-  Copy,
   GripVertical,
   KeyRound,
+  Loader2,
   Pencil,
   Play,
   RefreshCw,
   Send,
   Tag,
-  Trash2,
   X,
 } from 'lucide-react';
-import { UiButton } from '@ai-design-system/react/core';
+import { UiButton, UiCopyButton } from '@ai-design-system/react/core';
 import { UiDropdownMenu, UiSelect, type UiMenuItem, type UiOption } from '@ai-design-system/react/primitives';
+import { ConfirmDeleteButton } from '@/shared/ui/ConfirmDeleteButton';
 import { PlatformLogo } from '@/shared/ui/PlatformLogo';
 import { cleanHost } from '@/lib/api';
 import type {
@@ -581,12 +581,12 @@ export function OfficialAccountCard({
               {onRelaunch && (
                 <button
                   type="button"
-                  className={`ac-relaunch-btn${relaunching ? ' is-spin' : ''}`}
+                  className="ac-relaunch-btn"
                   disabled={relaunching}
                   title="重启并重新打开客户端应用以立即生效"
                   onClick={onRelaunch}
                 >
-                  <Play size={12} />
+                  {relaunching ? <Loader2 size={12} className="ac-spin" /> : <Play size={12} />}
                   <span>{relaunching ? '启动中…' : '启动'}</span>
                 </button>
               )}
@@ -598,7 +598,7 @@ export function OfficialAccountCard({
               disabled={switching}
               onClick={onSwitch}
             >
-              <Play size={12} />
+              {switching ? <Loader2 size={12} className="ac-spin" /> : <Play size={12} />}
               <span>{switching ? '切换中…' : '切换'}</span>
             </button>
           )}
@@ -615,15 +615,12 @@ export function OfficialAccountCard({
           >
             <RefreshCw size={13} />
           </button>
-          <button
-            type="button"
-            className="ac-ico-btn danger"
+          <ConfirmDeleteButton
+            onConfirm={onDelete}
+            confirmLabel={active ? '确认移出?' : '确认删?'}
             title="移出账号"
-            aria-label="移出账号"
-            onClick={onDelete}
-          >
-            <Trash2 size={13} />
-          </button>
+            ariaLabel="移出账号"
+          />
         </div>
       </div>
     </article>
@@ -694,7 +691,6 @@ export function ProviderKeyCard({
   onDelete,
   onCopyEndpoint,
 }: ProviderKeyCardProps) {
-  const [copiedUrl, setCopiedUrl] = useState(false);
   const title = entry.label || entry.groupName || cleanHost(entry.baseUrl) || '未命名 API Key';
   const urlDisplay = (entry.baseUrl || fallbackEndpoint || '').trim();
   const protoLabel = resolveProtocolLabel(entry);
@@ -710,7 +706,7 @@ export function ProviderKeyCard({
     ? Math.max(0, Math.min(100, Math.round(((balance?.remainingUsd ?? 0) / (balance?.limitUsd ?? 1)) * 100)))
     : null;
   const balLevel: 'ok' | 'warn' | 'err' =
-    balance?.needsTopup ? 'err' : balPct !== null ? (balPct >= 40 ? 'ok' : balPct >= 15 ? 'warn' : 'err') : 'ok';
+    balance?.needsTopup ? 'err' : balPct !== null ? pctLevel(balPct) : 'ok';
   const isBalLoading = Boolean(checkingBalance || balance?.loading);
 
   return (
@@ -765,19 +761,12 @@ export function ProviderKeyCard({
             <span className="ac-kv-lbl">API Key:</span>
             <span className="ac-mono">{entry.mask || '未配置'}</span>
             {urlDisplay && onCopyEndpoint && (
-              <button
-                type="button"
-                className={`ac-copy-mini${copiedUrl ? ' is-copied' : ''}`}
-                title={copiedUrl ? '已复制接口地址' : '复制接口地址'}
-                aria-label="复制接口地址"
-                onClick={() => {
-                  onCopyEndpoint(urlDisplay);
-                  setCopiedUrl(true);
-                  window.setTimeout(() => setCopiedUrl(false), 1500);
-                }}
-              >
-                {copiedUrl ? <Check size={11} /> : <Copy size={11} />}
-              </button>
+              <UiCopyButton
+                className="ohlao-copy-compact ac-copy-mini-wrap"
+                text={urlDisplay}
+                label="复制"
+                onCopied={() => onCopyEndpoint(urlDisplay)}
+              />
             )}
           </div>
           {mismatch && <span className="ac-warn-pill sm">跨组</span>}
@@ -927,12 +916,12 @@ export function ProviderKeyCard({
                 {onRelaunch && (
                   <button
                     type="button"
-                    className={`ac-relaunch-btn${relaunching ? ' is-spin' : ''}`}
+                    className="ac-relaunch-btn"
                     disabled={relaunching}
                     title="重启并打开对应客户端应用"
                     onClick={onRelaunch}
                   >
-                    <Play size={12} />
+                    {relaunching ? <Loader2 size={12} className="ac-spin" /> : <Play size={12} />}
                     <span>{relaunching ? '启动中…' : '启动'}</span>
                   </button>
                 )}
@@ -944,7 +933,7 @@ export function ProviderKeyCard({
                 disabled={applying}
                 onClick={onActivate}
               >
-                <Play size={12} />
+                {applying ? <Loader2 size={12} className="ac-spin" /> : <Play size={12} />}
                 <span>{applying ? '切换中…' : '切换'}</span>
               </button>
             )
@@ -1008,15 +997,12 @@ export function ProviderKeyCard({
             <Pencil size={13} />
           </button>
           {onDelete && (
-            <button
-              type="button"
-              className="ac-ico-btn danger"
+            <ConfirmDeleteButton
+              onConfirm={onDelete}
+              confirmLabel={active ? '确认移出?' : '确认删?'}
               title="删除 API Key"
-              aria-label="删除 API Key"
-              onClick={onDelete}
-            >
-              <Trash2 size={13} />
-            </button>
+              ariaLabel="删除 API Key"
+            />
           )}
         </div>
       </div>

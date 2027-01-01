@@ -1,20 +1,19 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
-  Check,
   ChevronDown,
   ChevronRight,
   ChevronUp,
-  Copy,
   ExternalLink,
   KeyRound,
   ListFilter,
+  Loader2,
   Network,
   Plus,
   ShieldCheck,
   X,
 } from 'lucide-react';
-import { UiButton } from '@ai-design-system/react/core';
+import { UiButton, UiCopyButton } from '@ai-design-system/react/core';
 import { UiStepper, type StepperItem } from '@ai-design-system/react/domain';
 import { formatCompactTierLabel, resolveOfficialTierInfo } from '@/shared/ui/AccountCards';
 import { PlatformLogo } from '@/shared/ui/PlatformLogo';
@@ -67,7 +66,6 @@ export function AgentHomePage() {
   const [dismissed, setDismissed] = useState<boolean>(readQuickstartDismissed);
   const [pickedStep, setPickedStep] = useState<string>('');
   const [installMoreOpen, setInstallMoreOpen] = useState<boolean>(false);
-  const [copiedField, setCopiedField] = useState<string>('');
   const [proxyBrief, setProxyBrief] = useState<LocalProxyBrief | null>(null);
   const [extNewCount, setExtNewCount] = useState<number>(0);
   const [importingExt, setImportingExt] = useState<boolean>(false);
@@ -184,18 +182,6 @@ export function AgentHomePage() {
       window.localStorage.setItem(QUICKSTART_DISMISSED_KEY, next ? '1' : '0');
     } catch {
       // ignore
-    }
-  };
-
-  const copyText = async (field: string, value: string, label: string) => {
-    if (!value) return;
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopiedField(field);
-      window.setTimeout(() => setCopiedField(''), 1600);
-      pushToast({ text: `已复制${label}`, tone: 'ok', durationMs: 1800 });
-    } catch {
-      pushToast({ text: '复制失败', tone: 'warn' });
     }
   };
 
@@ -466,30 +452,26 @@ export function AgentHomePage() {
                       <span className="ah-ep-pair">
                         <span className="ah-ep-lbl">本地网关</span>
                         <code className="ah-ep-val">{gatewayEndpoint}</code>
-                        <button
-                          type="button"
-                          className="ah-copy-ico"
-                          title="复制地址"
-                          aria-label="复制 API 地址"
-                          onClick={() => void copyText('ep', gatewayEndpoint, 'API 地址')}
-                        >
-                          {copiedField === 'ep' ? <Check size={12} /> : <Copy size={12} />}
-                        </button>
+                        <UiCopyButton
+                          className="ohlao-copy-compact"
+                          text={gatewayEndpoint}
+                          label="复制"
+                          onCopied={() => pushToast({ text: '已复制 API 地址', tone: 'ok', durationMs: 1800 })}
+                          onError={() => pushToast({ text: '复制失败', tone: 'warn' })}
+                        />
                       </span>
                       <span className="ah-ep-divider" aria-hidden="true" />
                       <span className="ah-ep-pair">
                         <span className="ah-ep-lbl">密钥</span>
                         <code className="ah-ep-val">{maskedGatewayKey}</code>
                         {gatewayKey && (
-                          <button
-                            type="button"
-                            className="ah-copy-ico"
-                            title="复制密钥"
-                            aria-label="复制 API 密钥"
-                            onClick={() => void copyText('key', gatewayKey, 'API 密钥')}
-                          >
-                            {copiedField === 'key' ? <Check size={12} /> : <Copy size={12} />}
-                          </button>
+                          <UiCopyButton
+                            className="ohlao-copy-compact"
+                            text={gatewayKey}
+                            label="复制"
+                            onCopied={() => pushToast({ text: '已复制 API 密钥', tone: 'ok', durationMs: 1800 })}
+                            onError={() => pushToast({ text: '复制失败', tone: 'warn' })}
+                          />
                         )}
                       </span>
                       <button
@@ -505,15 +487,13 @@ export function AgentHomePage() {
                       <span className="ah-ep-pair">
                         <span className="ah-ep-lbl">当前中转站点</span>
                         <code className="ah-ep-val">{relayEndpoint}</code>
-                        <button
-                          type="button"
-                          className="ah-copy-ico"
-                          title="复制站点地址"
-                          aria-label="复制站点地址"
-                          onClick={() => void copyText('relay', relayEndpoint, '站点地址')}
-                        >
-                          {copiedField === 'relay' ? <Check size={12} /> : <Copy size={12} />}
-                        </button>
+                        <UiCopyButton
+                          className="ohlao-copy-compact"
+                          text={relayEndpoint}
+                          label="复制"
+                          onCopied={() => pushToast({ text: '已复制站点地址', tone: 'ok', durationMs: 1800 })}
+                          onError={() => pushToast({ text: '复制失败', tone: 'warn' })}
+                        />
                       </span>
                       <button
                         type="button"
@@ -762,7 +742,7 @@ export function AgentHomePage() {
                           title={`启动 ${p.name}`}
                           onClick={(e) => void handleLaunch(e, p)}
                         >
-                          <ExternalLink size={12.5} />
+                          {launchingId === p.id ? <Loader2 size={12.5} className="ah-spin" /> : <ExternalLink size={12.5} />}
                           <span>{launchingId === p.id ? '启动中…' : '启动'}</span>
                         </button>
                       )}

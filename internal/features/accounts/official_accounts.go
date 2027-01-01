@@ -901,6 +901,73 @@ func (s *Service) HandleOfficialAccountsList(w http.ResponseWriter, r *http.Requ
 	})
 }
 
+func (s *Service) clearDismissedOfficialRecord(rec officialAccountRecord) {
+	if s.host == nil || s.host.UpdateSettings == nil {
+		return
+	}
+	fps := coresettings.OfficialExternalFingerprints(rec.Platform, rec.AccountUID, rec.Email)
+	if len(fps) == 0 {
+		return
+	}
+	s.host.UpdateSettings(func(cfg *coresettings.Settings) {
+		cfg.DismissedExternalAccounts = coresettings.RemoveDismissedExternal(cfg.DismissedExternalAccounts, fps...)
+	})
+	if s.host.SaveSettings != nil {
+		s.host.SaveSettings()
+	}
+}
+
+// RefreshSingleOfficialAccountQuota refreshes quota for one official account ID silently (used by background poller).
+func (s *Service) RefreshSingleOfficialAccountQuota(ctx context.Context, accountID string) (*OfficialQuotaSnapshot, error) {
+	id := strings.TrimSpace(accountID)
+	if id == "" {
+		return nil, errors.New("empty account id")
+	}
+	s.officialAcctMu.Lock()
+	v := s.loadOfficialAccountsVaultLocked()
+	var target *officialAccountRecord
+	for i := range v.Accounts {
+		if v.Accounts[i].ID == id {
+			cp := v.Accounts[i]
+			target = &cp
+			break
+		}
+	}
+	s.officialAcctMu.Unlock()
+	if target == nil {
+		return nil, errors.New("account not found")
+	}
+	snap, updatedPlan := s.fetchOfficialQuotaForRecord(ctx, target)
+	if snap == nil {
+		return nil, errors.New("quota unavailable")
+	}
+	s.officialAcctMu.Lock()
+	v2 := s.loadOfficialAccountsVaultLocked()
+	for i := range v2.Accounts {
+		if v2.Accounts[i].ID == id {
+			v2.Accounts[i].Quota = snap
+			if strings.TrimSpace(updatedPlan) != "" {
+				v2.Accounts[i].Plan = strings.TrimSpace(updatedPlan)
+			}
+			if len(target.Files) > 0 {
+				if v2.Accounts[i].Files == nil {
+					v2.Accounts[i].Files = map[string][]byte{}
+				}
+				for fk, fv := range target.Files {
+					v2.Accounts[i].Files[fk] = fv
+				}
+			}
+			if len(target.WinCredBlob) > 0 {
+				v2.Accounts[i].WinCredBlob = target.WinCredBlob
+			}
+			break
+		}
+	}
+	_ = s.saveOfficialAccountsVaultLocked(v2)
+	s.officialAcctMu.Unlock()
+	return snap, nil
+}
+
 func (s *Service) HandleOfficialAccountsCapture(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("content-type", "application/json; charset=utf-8")
 	var req struct {
@@ -928,6 +995,7 @@ func (s *Service) HandleOfficialAccountsCapture(w http.ResponseWriter, r *http.R
 		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": saveErr.Error()})
 		return
 	}
+	s.clearDismissedOfficialRecord(saved)
 	views, liveMap := s.CollectOfficialAccountsPublicState()
 	s.emitLog("已加密保存 "+saved.Platform+" 官方账号: "+textutil.FirstNonEmpty(saved.Email, saved.Label), "ok")
 	_ = json.NewEncoder(w).Encode(map[string]any{
@@ -1237,6 +1305,7 @@ func (s *Service) handleImportClientAccounts(w http.ResponseWriter, r *http.Requ
 			_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": saveErr.Error()})
 			return
 		}
+		s.clearDismissedOfficialRecord(saved)
 		if savedCount == 0 {
 			firstSaved = saved
 		}
@@ -1303,6 +1372,7 @@ func (s *Service) HandleOfficialAccountsLogin(w http.ResponseWriter, r *http.Req
 					saved := upsertOfficialAccountLocked(v, newRec)
 					_ = s.saveOfficialAccountsVaultLocked(v)
 					s.officialAcctMu.Unlock()
+					s.clearDismissedOfficialRecord(saved)
 					s.emitLog("已自动捕获新登录的 Codex 官方账号: "+textutil.FirstNonEmpty(saved.Email, saved.Label), "ok")
 				}
 			}()
@@ -1333,6 +1403,7 @@ func (s *Service) HandleOfficialAccountsLogin(w http.ResponseWriter, r *http.Req
 					saved := upsertOfficialAccountLocked(v, newRec)
 					_ = s.saveOfficialAccountsVaultLocked(v)
 					s.officialAcctMu.Unlock()
+					s.clearDismissedOfficialRecord(saved)
 					s.emitLog("已自动捕获新登录的 Claude Code 官方账号: "+textutil.FirstNonEmpty(saved.Email, saved.Label), "ok")
 				}
 			}()
@@ -2847,6 +2918,7 @@ func (s *Service) handleImportAntigravityAccounts(w http.ResponseWriter, r *http
 			_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": saveErr.Error()})
 			return
 		}
+		s.clearDismissedOfficialRecord(saved)
 		if len(savedIDs) == 0 {
 			firstSaved = saved
 		}

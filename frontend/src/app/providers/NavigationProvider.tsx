@@ -1,4 +1,5 @@
-import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { readJsonPref, writeJsonPref } from '@/lib/uiPrefsSync';
 import type {
   AgentViewMode,
   AppearanceViewMode,
@@ -40,6 +41,40 @@ export interface NavigationContextValue {
 }
 
 const STORAGE_SIDE_COLLAPSED = 'ohlao_side_collapsed';
+const STORAGE_NAV_STATE = 'ohlao_nav_state_v1';
+
+interface SavedNavState {
+  activeTab?: TopTabId;
+  agentView?: AgentViewMode;
+  usageSubTab?: UsageSubTab;
+  memorySection?: MemorySectionId;
+  pluginSection?: PluginSectionId;
+  guardSubTab?: GuardSubTabId;
+  appearanceView?: AppearanceViewMode;
+  diyItem?: string;
+}
+
+const VALID_TOP_TABS = new Set<TopTabId>(['main', 'providers', 'usage', 'plugins', 'memory', 'enhance']);
+const VALID_AGENT_VIEWS = new Set<AgentViewMode>(['home', 'detail']);
+const VALID_USAGE_SUBS = new Set<UsageSubTab>(['insights', 'audit', 'relay']);
+const VALID_MEM_SECS = new Set<MemorySectionId>(['vault', 'rules', 'graph']);
+const VALID_PLG_SECS = new Set<PluginSectionId>(['mcp', 'skills']);
+const VALID_GUARD_SUBS = new Set<GuardSubTabId>(['guard', 'rules', 'rehydrate']);
+const VALID_APP_VIEWS = new Set<AppearanceViewMode>(['themes', 'diy']);
+
+function readSavedNavState(): SavedNavState {
+  const raw = readJsonPref<SavedNavState>(STORAGE_NAV_STATE, {});
+  return {
+    activeTab: raw.activeTab && VALID_TOP_TABS.has(raw.activeTab) ? raw.activeTab : 'main',
+    agentView: raw.agentView && VALID_AGENT_VIEWS.has(raw.agentView) ? raw.agentView : 'home',
+    usageSubTab: raw.usageSubTab && VALID_USAGE_SUBS.has(raw.usageSubTab) ? raw.usageSubTab : 'insights',
+    memorySection: raw.memorySection && VALID_MEM_SECS.has(raw.memorySection) ? raw.memorySection : 'vault',
+    pluginSection: raw.pluginSection && VALID_PLG_SECS.has(raw.pluginSection) ? raw.pluginSection : 'mcp',
+    guardSubTab: raw.guardSubTab && VALID_GUARD_SUBS.has(raw.guardSubTab) ? raw.guardSubTab : 'guard',
+    appearanceView: raw.appearanceView && VALID_APP_VIEWS.has(raw.appearanceView) ? raw.appearanceView : 'themes',
+    diyItem: typeof raw.diyItem === 'string' && raw.diyItem ? normalizeAppearanceModule(raw.diyItem) : 'themes',
+  };
+}
 
 function readSavedSidebarCollapsed(): boolean {
   try {
@@ -74,16 +109,30 @@ function normalizeAppearanceModule(raw: string): string {
 const NavigationContext = createContext<NavigationContextValue | null>(null);
 
 export function NavigationProvider({ children }: { children: React.ReactNode }) {
-  const [activeTab, setActiveTab] = useState<TopTabId>('main');
-  const [agentView, setAgentView] = useState<AgentViewMode>('home');
-  const [usageSubTab, setUsageSubTab] = useState<UsageSubTab>('insights');
+  const initialNav = useMemo(() => readSavedNavState(), []);
+  const [activeTab, setActiveTab] = useState<TopTabId>(initialNav.activeTab ?? 'main');
+  const [agentView, setAgentView] = useState<AgentViewMode>(initialNav.agentView ?? 'home');
+  const [usageSubTab, setUsageSubTab] = useState<UsageSubTab>(initialNav.usageSubTab ?? 'insights');
   const [clientZoneTab, setClientZoneTab] = useState<ClientZoneTabId>('keys');
-  const [appearanceView, setAppearanceViewState] = useState<AppearanceViewMode>('themes');
-  const [diyItem, setDiyItemState] = useState<string>('themes');
-  const [memorySection, setMemorySection] = useState<MemorySectionId>('vault');
-  const [pluginSection, setPluginSection] = useState<PluginSectionId>('mcp');
-  const [guardSubTab, setGuardSubTab] = useState<GuardSubTabId>('guard');
+  const [appearanceView, setAppearanceViewState] = useState<AppearanceViewMode>(initialNav.appearanceView ?? 'themes');
+  const [diyItem, setDiyItemState] = useState<string>(initialNav.diyItem ?? 'themes');
+  const [memorySection, setMemorySection] = useState<MemorySectionId>(initialNav.memorySection ?? 'vault');
+  const [pluginSection, setPluginSection] = useState<PluginSectionId>(initialNav.pluginSection ?? 'mcp');
+  const [guardSubTab, setGuardSubTab] = useState<GuardSubTabId>(initialNav.guardSubTab ?? 'guard');
   const [sidebarCollapsed, setSidebarCollapsedState] = useState<boolean>(readSavedSidebarCollapsed);
+
+  useEffect(() => {
+    writeJsonPref(STORAGE_NAV_STATE, {
+      activeTab,
+      agentView,
+      usageSubTab,
+      memorySection,
+      pluginSection,
+      guardSubTab,
+      appearanceView,
+      diyItem,
+    });
+  }, [activeTab, agentView, usageSubTab, memorySection, pluginSection, guardSubTab, appearanceView, diyItem]);
 
   const setSidebarCollapsed = useCallback((collapsed: boolean) => {
     setSidebarCollapsedState(collapsed);

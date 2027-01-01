@@ -15,10 +15,10 @@ import {
   Save,
   ShieldCheck,
   Sparkles,
-  Trash2,
 } from 'lucide-react';
 import { UiBadge, UiButton, UiEmptyState, UiSkeleton } from '@ai-design-system/react/core';
 import { UiTabs } from '@ai-design-system/react/primitives';
+import { ConfirmDeleteButton } from '@/shared/ui/ConfirmDeleteButton';
 import { PlatformLogo } from '@/shared/ui/PlatformLogo';
 import { KnowledgeGraphPage } from './KnowledgeGraphPage';
 import { MemoryVaultPanel } from './MemoryVaultPanel';
@@ -1089,10 +1089,15 @@ export function MemoryPage({ embeddedSection }: { embeddedSection?: 'rules' | 'r
                     ]}
                   />
                   {currentPreset && !currentPreset.builtIn && (
-                    <UiButton variant="ghost" size="sm" onClick={() => void handleDeletePreset(currentPreset)}>
-                      <Trash2 size={13} />
-                      <span>删除预设</span>
-                    </UiButton>
+                    <ConfirmDeleteButton
+                      variant="button"
+                      size="sm"
+                      label="删除预设"
+                      confirmLabel="确认删除?"
+                      title="删除自定义预设"
+                      ariaLabel="删除自定义预设"
+                      onConfirm={() => void handleDeletePreset(currentPreset)}
+                    />
                   )}
                 </div>
 
@@ -1381,7 +1386,7 @@ export function MemoryPage({ embeddedSection }: { embeddedSection?: 'rules' | 'r
     >
       <div
         className="hub-topbar"
-        style={isFullHeightView ? { padding: '10px 16px', marginBottom: 0 } : undefined}
+        style={isFullHeightView ? { padding: '8px 24px', marginBottom: 0, minHeight: 48 } : undefined}
       >
         <div className="hub-topbar-title">
           {activeSection === 'vault' ? (

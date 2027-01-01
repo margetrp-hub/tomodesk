@@ -1,4 +1,5 @@
-import React, { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { apiGet } from '@/lib/api';
 import type { LogLine, McpServerItem } from '@/shared/types';
 
 export interface ToastItem {
@@ -129,6 +130,37 @@ export function OverlayFeedbackProvider({ children }: { children: React.ReactNod
   const [logs, setLogs] = useState<LogLine[]>([]);
   const [logDrawerOpen, setLogDrawerOpen] = useState(false);
   const logSeqRef = useRef(1);
+
+  useEffect(() => {
+    let cancelled = false;
+    void apiGet<{
+      ok?: boolean;
+      lines?: Array<{ ts?: string; level?: LogLine['level']; text?: string }>;
+    }>('/api/logs/recent')
+      .then((res) => {
+        if (cancelled || !res?.ok || !Array.isArray(res.lines) || res.lines.length === 0) return;
+        const backfilled: LogLine[] = res.lines
+          .filter((l) => Boolean(l.text && l.text.trim()))
+          .map((l) => ({
+            id: logSeqRef.current++,
+            ts: l.ts || nowTimeStr(),
+            level: l.level || 'dim',
+            text: String(l.text ?? '').trim(),
+          }));
+        if (backfilled.length === 0) return;
+        setLogs((prev) => {
+          if (prev.length === 0) return backfilled.slice(-200);
+          const merged = [...backfilled, ...prev];
+          return merged.length > 200 ? merged.slice(merged.length - 200) : merged;
+        });
+      })
+      .catch(() => {
+        // non-blocking
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const toastSeqRef = useRef(1);

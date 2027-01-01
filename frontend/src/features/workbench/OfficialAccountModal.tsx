@@ -504,7 +504,7 @@ export function OfficialAccountModal() {
             <div className="cm-action-card">
               <div className="cm-oauth-btn-row">
                 <UiButton
-                  variant="primary"
+                  variant={oauthCodeInput.trim() ? 'outline' : 'primary'}
                   block
                   loading={busy === 'login'}
                   disabled={busy !== 'none'}

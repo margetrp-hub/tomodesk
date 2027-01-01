@@ -5,7 +5,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 34px;
+  min-height: 44px;
 }
 
 .wb-plat-title-group {
@@ -18,9 +18,9 @@
 
 .wb-plat-title {
   margin: 0;
-  font-size: 16.5px;
+  font-size: 16px;
   font-weight: 620;
-  letter-spacing: -0.018em;
+  letter-spacing: -0.015em;
   color: var(--ui-text);
   white-space: nowrap;
 }
@@ -119,7 +119,7 @@
 }
 
 .wb-relaunch-toggle {
-  height: 31px;
+  height: 32px;
   padding: 0 10px;
   border-radius: 8px;
   border: 1px solid var(--ui-border);
@@ -207,7 +207,7 @@
 
 .wb-search-inp {
   width: 100%;
-  height: 33px;
+  height: 32px;
   border-radius: 9px;
   border: 1px solid var(--ui-border);
   background: color-mix(in srgb, var(--ui-soft) 55%, var(--ui-surface));
@@ -841,7 +841,7 @@
   width: 100%;
   max-width: 1040px;
   margin: 0 auto;
-  padding: 20px 28px 40px;
+  padding: 16px 24px 40px;
   display: flex;
   flex-direction: column;
   gap: 14px;

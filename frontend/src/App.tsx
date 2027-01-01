@@ -2,7 +2,6 @@ import React, { Suspense, lazy, useEffect, useMemo, useRef } from 'react';
 import {
   UiBottomNav,
   UiTheme,
-  UiToastProvider,
   type BottomNavItem,
   type BottomNavKineticVariant,
 } from '@ai-design-system/react/core';
@@ -193,8 +192,7 @@ function ShellView() {
           <div className="ohlao-live-wp-scrim" />
         </div>
       )}
-      <UiToastProvider>
-        <div ref={mainStageRef} className="ohlao-main-stage">
+      <div ref={mainStageRef} className="ohlao-main-stage">
           <div className="ohlao-split ohlao-shell-split">
             <MainRailSidebar />
             <div className="ohlao-desk-right">
@@ -258,7 +256,6 @@ function ShellView() {
           {localProxyDrawerOpen && <LocalProxyDrawer />}
         </Suspense>
         <DeeplinkModal />
-      </UiToastProvider>
     </UiTheme>
   );
 }

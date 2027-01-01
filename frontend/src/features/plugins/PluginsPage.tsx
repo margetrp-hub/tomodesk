@@ -17,11 +17,11 @@ import {
   SlidersHorizontal,
   Store,
   Terminal,
-  Trash2,
   Zap,
 } from 'lucide-react';
 import { UiButton, UiEmptyState, UiSwitch } from '@ai-design-system/react/core';
 import { UiPopover, UiSelect, UiTabs } from '@ai-design-system/react/primitives';
+import { ConfirmDeleteButton } from '@/shared/ui/ConfirmDeleteButton';
 import { PlatformLogo } from '@/shared/ui/PlatformLogo';
 import { apiGet, apiPost, openExternalUrl } from '@/lib/api';
 import { describeMcpServer, loadSavedOrder, moveIdBefore, saveOrder } from '@/lib/mcpFriendly';
@@ -1382,15 +1382,13 @@ export function PluginsPage() {
                               >
                                 <Pencil size={13} />
                               </button>
-                              <button
-                                type="button"
-                                className="plg-ico-btn danger"
+                              <ConfirmDeleteButton
+                                size="xs"
+                                confirmLabel="确认删?"
                                 title="删除"
-                                aria-label={`删除 ${friendly.title}`}
-                                onClick={() => handleSoftDeleteMcp(srv)}
-                              >
-                                <Trash2 size={13} />
-                              </button>
+                                ariaLabel={`删除 ${friendly.title}`}
+                                onConfirm={() => handleSoftDeleteMcp(srv)}
+                              />
                             </div>
                           </div>
                         );
@@ -1886,16 +1884,14 @@ export function PluginsPage() {
                                     <RefreshCw size={12} />
                                     <span>重装同步</span>
                                   </button>
-                                  <button
-                                    type="button"
-                                    className="plg-ico-btn danger"
-                                    title="卸载该技能包"
-                                    aria-label={`卸载 ${addon.name}`}
+                                  <ConfirmDeleteButton
+                                    size="xs"
                                     disabled={isBusy}
-                                    onClick={() => void handleToggleAddon(addon, false)}
-                                  >
-                                    <Trash2 size={13} />
-                                  </button>
+                                    confirmLabel="确认卸载?"
+                                    title="卸载该技能包"
+                                    ariaLabel={`卸载 ${addon.name}`}
+                                    onConfirm={() => void handleToggleAddon(addon, false)}
+                                  />
                                 </div>
                               </div>
                               {addon.desc && <div className="plg-preset-desc">{addon.desc}</div>}
@@ -1976,16 +1972,14 @@ export function PluginsPage() {
                                       <ExternalLink size={13} />
                                     </button>
                                   )}
-                                  <button
-                                    type="button"
-                                    className="plg-ico-btn danger"
-                                    title="卸载技能"
-                                    aria-label={`卸载 ${skill.name}`}
+                                  <ConfirmDeleteButton
+                                    size="xs"
                                     disabled={isBusy}
-                                    onClick={() => void handleUninstallCustomSkill(skill)}
-                                  >
-                                    <Trash2 size={13} />
-                                  </button>
+                                    confirmLabel="确认卸载?"
+                                    title="卸载技能"
+                                    ariaLabel={`卸载 ${skill.name}`}
+                                    onConfirm={() => void handleUninstallCustomSkill(skill)}
+                                  />
                                 </div>
                               </div>
                               {desc && <div className="plg-preset-desc">{desc}</div>}

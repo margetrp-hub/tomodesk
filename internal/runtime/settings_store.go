@@ -518,6 +518,9 @@ func apiBilling(w http.ResponseWriter, r *http.Request) {
 	ep, k := billingTarget(r)
 	res := fetchKeyBilling(ep, k)
 	recordPassiveBillingSnapshot(r, ep, res)
+	if kid := strings.TrimSpace(r.URL.Query().Get("keyId")); kid != "" && res.OK {
+		saveCachedBillingEntry(kid, res)
+	}
 	w.Header().Set("content-type", "application/json")
 	json.NewEncoder(w).Encode(res)
 }

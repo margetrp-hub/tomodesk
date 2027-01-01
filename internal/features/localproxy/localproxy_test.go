@@ -221,3 +221,45 @@ func TestLocalProxyAuthQuotaRoutingFailoverRefreshAndStreaming(t *testing.T) {
 		t.Fatal("expected Running=false after Stop")
 	}
 }
+
+func TestLocalProxyAutoStartPersistence(t *testing.T) {
+	dir := t.TempDir()
+	newSvc := func() *Service {
+		return NewService(&appctx.Host{
+			AppDataDir: func() string { return dir },
+			AppName:    func() string { return "TomoDeskAutoStartTest" },
+			EmitLog:    func(string, string) {},
+		}, Deps{
+			Enabled: func() bool { return true },
+		})
+	}
+
+	svc1 := newSvc()
+	if err := svc1.StartOnAddr("127.0.0.1:0"); err != nil {
+		t.Fatalf("StartOnAddr failed: %v", err)
+	}
+	// Simulate process exit without explicit Stop(): AutoStart must stay true on disk.
+	_ = svc1.ln.Close()
+
+	svc2 := newSvc()
+	svc2.mu.Lock()
+	svc2.ensureConfigLocked()
+	autoStart := svc2.cfg.AutoStart
+	svc2.mu.Unlock()
+	if !autoStart {
+		t.Fatal("expected AutoStart=true persisted across restart")
+	}
+
+	// Explicit Stop clears AutoStart to false.
+	if err := svc2.Stop(); err != nil {
+		t.Fatalf("Stop failed: %v", err)
+	}
+	svc3 := newSvc()
+	svc3.mu.Lock()
+	svc3.ensureConfigLocked()
+	autoStartAfterStop := svc3.cfg.AutoStart
+	svc3.mu.Unlock()
+	if autoStartAfterStop {
+		t.Fatal("expected AutoStart=false after explicit Stop")
+	}
+}

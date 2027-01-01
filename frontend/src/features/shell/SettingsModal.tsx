@@ -25,7 +25,6 @@ import {
   ShieldCheck,
   Smile,
   Sparkles,
-  Trash2,
   Upload,
   Wrench,
   X,
@@ -40,9 +39,11 @@ import {
   UiSwitch,
   withThemeTransition,
 } from '@ai-design-system/react/core';
+import { UiSelect } from '@ai-design-system/react/primitives';
 import { AI_SQUAD_PERSONAS, useSkinsStudio } from '@/features/appearance';
+import { ConfirmDeleteButton } from '@/shared/ui/ConfirmDeleteButton';
 import { PlatformLogo } from '@/shared/ui/PlatformLogo';
-import { apiGet, apiPost, cleanHost, openExternalUrl, windowDrag, windowMaximize } from '@/lib/api';
+import { apiGet, apiPost, cleanHost, openExternalUrl } from '@/lib/api';
 import { useApp } from '@/store/AppContext';
 import type {
   AccountState,
@@ -375,10 +376,11 @@ export function SettingsModal() {
   const [snapNote, setSnapNote] = useState('');
   const [snapBusy, setSnapBusy] = useState(false);
   const [hotkey, setHotkey] = useState<{ enabled: boolean; combo: string; supported?: boolean }>({
-    enabled: false,
+    enabled: true,
     combo: 'Ctrl+Alt+O',
     supported: true,
   });
+  const [shellHotkeySupported, setShellHotkeySupported] = useState(false);
   const [hotkeyBusy, setHotkeyBusy] = useState(false);
   const [updateCheck, setUpdateCheck] = useState<AppUpdateResp | null>(null);
   const [updateBusy, setUpdateBusy] = useState(false);
@@ -427,7 +429,7 @@ export function SettingsModal() {
     ]);
     if (ov.status === 'fulfilled' && ov.value) {
       setSnapshots(ov.value.snapshots ?? []);
-      if (ov.value.hotkey) {
+      if (ov.value.hotkey && !invokeTauri('shell_hotkey_get')) {
         setHotkey({
           enabled: Boolean(ov.value.hotkey.enabled),
           combo: ov.value.hotkey.combo || 'Ctrl+Alt+O',
@@ -449,6 +451,18 @@ export function SettingsModal() {
     if (p) {
       setAutostartSupported(true);
       p.then((val) => setAutostartEnabled(Boolean(val))).catch(() => {});
+    }
+    const hk = invokeTauri<{ enabled?: boolean; combo?: string; registered?: boolean }>('shell_hotkey_get');
+    if (hk) {
+      setShellHotkeySupported(true);
+      hk.then((st) => {
+        if (!st) return;
+        setHotkey({
+          enabled: Boolean(st.enabled),
+          combo: st.combo || 'Ctrl+Alt+O',
+          supported: true,
+        });
+      }).catch(() => {});
     }
     const sp = invokeTauri<{
       lightweightMode?: boolean;
@@ -897,18 +911,59 @@ export function SettingsModal() {
 
   const handleToggleHotkey = async (next: boolean) => {
     setHotkeyBusy(true);
-    setHotkey((prev) => ({ ...prev, enabled: next }));
+    const prev = hotkey;
+    setHotkey((cur) => ({ ...cur, enabled: next }));
     try {
-      const res = await apiPost<{ enabled?: boolean; combo?: string }>('/api/hotkey', { enabled: next });
-      setHotkey((prev) => ({
-        ...prev,
-        enabled: res.enabled ?? next,
-        combo: res.combo || prev.combo,
-      }));
-      pushToast({ text: next ? '已启用全局唤起热键' : '已关闭全局唤起热键', tone: 'ok' });
+      const shellCall = invokeTauri<{ enabled?: boolean; combo?: string }>('shell_hotkey_set', {
+        enabled: next,
+        combo: prev.combo,
+      });
+      if (shellCall) {
+        const res = await shellCall;
+        setHotkey((cur) => ({
+          ...cur,
+          enabled: res?.enabled ?? next,
+          combo: res?.combo || cur.combo,
+        }));
+      } else {
+        const res = await apiPost<{ enabled?: boolean; combo?: string }>('/api/hotkey', { enabled: next });
+        setHotkey((cur) => ({
+          ...cur,
+          enabled: res.enabled ?? next,
+          combo: res.combo || cur.combo,
+        }));
+      }
+      pushToast({ text: next ? `已启用全局热键 ${prev.combo}` : '已关闭全局唤起热键', tone: 'ok' });
     } catch (err) {
-      setHotkey((prev) => ({ ...prev, enabled: !next }));
+      setHotkey(prev);
       pushToast({ text: `热键设置失败：${err instanceof Error ? err.message : String(err)}`, tone: 'err' });
+    } finally {
+      setHotkeyBusy(false);
+    }
+  };
+
+  const handleChangeHotkeyCombo = async (nextCombo: string) => {
+    if (!nextCombo || nextCombo === hotkey.combo) return;
+    setHotkeyBusy(true);
+    const prev = hotkey;
+    setHotkey((cur) => ({ ...cur, combo: nextCombo }));
+    try {
+      const shellCall = invokeTauri<{ enabled?: boolean; combo?: string }>('shell_hotkey_set', {
+        enabled: prev.enabled,
+        combo: nextCombo,
+      });
+      if (shellCall) {
+        const res = await shellCall;
+        setHotkey((cur) => ({
+          ...cur,
+          enabled: res?.enabled ?? prev.enabled,
+          combo: res?.combo || nextCombo,
+        }));
+        pushToast({ text: `全局热键已切换为 ${res?.combo || nextCombo}`, tone: 'ok' });
+      }
+    } catch (err) {
+      setHotkey(prev);
+      pushToast({ text: `切换热键失败：${err instanceof Error ? err.message : String(err)}`, tone: 'err' });
     } finally {
       setHotkeyBusy(false);
     }
@@ -1125,15 +1180,7 @@ export function SettingsModal() {
         <div className="cm-settings-shell">
           {/* Nisoo-style grouped sidebar with ← 返回应用 + live keyword search */}
           <aside className="cm-settings-sidebar" aria-label="设置分组">
-            <div
-              className="cm-settings-sidebar-top ui-window-drag"
-              onMouseDown={(e) => {
-                if (e.detail >= 2) return;
-                if ((e.target as HTMLElement | null)?.closest('button')) return;
-                windowDrag();
-              }}
-              onDoubleClick={() => void windowMaximize()}
-            >
+            <div className="cm-settings-sidebar-top">
               <button
                 type="button"
                 className="cm-settings-back-btn"
@@ -1219,26 +1266,18 @@ export function SettingsModal() {
             </div>
           </aside>
 
-          {/* Right Nisoo-style Centered Full-Width Canvas */}
+          {/* Right Nisoo-style Centered Full-Width Canvas (below 38px TitleBar) */}
           <div className="cm-settings-main">
-            <div
-              className="cm-settings-topbar ui-window-drag"
-              onMouseDown={(e) => {
-                if (e.detail >= 2) return;
-                if ((e.target as HTMLElement | null)?.closest('button')) return;
-                windowDrag();
-              }}
-              onDoubleClick={() => void windowMaximize()}
-            >
-              <button
-                type="button"
-                className="ohlao-winbtn"
-                aria-label="关闭设置"
+            <div className="cm-settings-topbar">
+              <UiButton
+                variant="ghost"
+                size="sm"
                 title="返回应用 (Esc)"
                 onClick={closeSettingsModal}
               >
-                <X size={15} strokeWidth={1.8} />
-              </button>
+                <X size={13.5} strokeWidth={1.85} />
+                <span>关闭设置</span>
+              </UiButton>
             </div>
 
             <div className="cm-settings-pane">
@@ -1326,16 +1365,35 @@ export function SettingsModal() {
                         <div className="cm-row-title">
                           <Keyboard size={14} />
                           <span>全局唤起热键</span>
-                          <span className="cm-kbd">{hotkey.combo}</span>
+                          {!shellHotkeySupported && <span className="cm-kbd">{hotkey.combo}</span>}
                         </div>
                       </div>
-                      <UiSwitch
-                        label="全局唤起热键"
-                        hideLabel
-                        checked={hotkey.enabled}
-                        disabled={hotkeyBusy}
-                        onCheckedChange={(v) => void handleToggleHotkey(v)}
-                      />
+                      <div className="cm-row-actions">
+                        {shellHotkeySupported && (
+                          <UiSelect
+                            label="全局唤起热键组合"
+                            hideLabel
+                            portal
+                            align="end"
+                            value={hotkey.combo}
+                            disabled={hotkeyBusy}
+                            options={[
+                              { value: 'Ctrl+Alt+O', label: 'Ctrl+Alt+O' },
+                              { value: 'Ctrl+Shift+O', label: 'Ctrl+Shift+O' },
+                              { value: 'Alt+Shift+O', label: 'Alt+Shift+O' },
+                              { value: 'Ctrl+Alt+K', label: 'Ctrl+Alt+K' },
+                            ]}
+                            onValueChange={(v) => void handleChangeHotkeyCombo(v)}
+                          />
+                        )}
+                        <UiSwitch
+                          label="全局唤起热键"
+                          hideLabel
+                          checked={hotkey.enabled}
+                          disabled={hotkeyBusy}
+                          onCheckedChange={(v) => void handleToggleHotkey(v)}
+                        />
+                      </div>
                     </div>
 
                     <div className="ohlao-hairline-row">
@@ -1887,15 +1945,14 @@ export function SettingsModal() {
                               >
                                 设为主目录
                               </UiButton>
-                              <UiButton
-                                variant="ghost"
-                                size="sm"
+                              <ConfirmDeleteButton
+                                size="xs"
                                 disabled={tidyBusy}
-                                onClick={() => void handleWorkspaceAction('remove', ws.path)}
-                                aria-label={`移除工作目录 ${ws.path}`}
-                              >
-                                <Trash2 size={13} />
-                              </UiButton>
+                                confirmLabel="确认移除?"
+                                title="移除工作目录"
+                                ariaLabel={`移除工作目录 ${ws.path}`}
+                                onConfirm={() => void handleWorkspaceAction('remove', ws.path)}
+                              />
                             </>
                           )}
                         </div>
@@ -2038,15 +2095,14 @@ export function SettingsModal() {
                                 切换
                               </UiButton>
                             )}
-                            <UiButton
-                              variant="ghost"
-                              size="sm"
+                            <ConfirmDeleteButton
+                              size="xs"
                               disabled={siteBusy}
-                              onClick={() => void handleRemoveCustomSite(site)}
-                              aria-label={`删除 ${cleanHost(site)}`}
-                            >
-                              <Trash2 size={13} />
-                            </UiButton>
+                              confirmLabel="确认删?"
+                              title={`删除 ${cleanHost(site)}`}
+                              ariaLabel={`删除 ${cleanHost(site)}`}
+                              onConfirm={() => void handleRemoveCustomSite(site)}
+                            />
                           </div>
                         </div>
                       );
@@ -2335,15 +2391,14 @@ export function SettingsModal() {
                             >
                               恢复
                             </UiButton>
-                            <UiButton
-                              variant="ghost"
-                              size="sm"
+                            <ConfirmDeleteButton
+                              size="xs"
                               disabled={snapBusy}
-                              onClick={() => void handleDeleteSnapshot(snap)}
-                              aria-label="删除快照"
-                            >
-                              <Trash2 size={13} />
-                            </UiButton>
+                              confirmLabel="确认删?"
+                              title="删除快照"
+                              ariaLabel="删除快照"
+                              onConfirm={() => void handleDeleteSnapshot(snap)}
+                            />
                           </div>
                         </div>
                       ))}

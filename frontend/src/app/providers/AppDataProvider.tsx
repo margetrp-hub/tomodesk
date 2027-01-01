@@ -23,6 +23,15 @@ export interface AppDataContextValue {
 }
 
 const STORAGE_PLATFORM_ORDER = 'ohlao_platform_order_v1';
+const STORAGE_SELECTED_PLATFORM = 'ohlao_selected_platform_v1';
+
+function readSavedSelectedPlatform(): string {
+  try {
+    return (localStorage.getItem(STORAGE_SELECTED_PLATFORM) || '').trim();
+  } catch {
+    return '';
+  }
+}
 
 function readSavedPlatformOrder(): string[] {
   try {
@@ -67,7 +76,7 @@ export function AppDataProvider({
   const [state, setState] = useState<AppStateResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [selectedPlatform, setSelectedPlatform] = useState<string>('');
+  const [selectedPlatform, setSelectedPlatform] = useState<string>(readSavedSelectedPlatform);
   const [platformOrder, setPlatformOrderState] = useState<string[]>(readSavedPlatformOrder);
   const [mcpVersion, setMcpVersion] = useState<number>(0);
   const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
@@ -99,6 +108,8 @@ export function AppDataProvider({
         const sorted = sortPlatformsByTier(plats, effectiveOrder);
         if (!initialPlatformPickedRef.current) {
           initialPlatformPickedRef.current = true;
+          const saved = prev || readSavedSelectedPlatform();
+          if (saved && plats.some((p) => p.id === saved)) return saved;
           return sorted.primary[0]?.id ?? sorted.all[0]?.id ?? prev;
         }
         if (prev && plats.some((p) => p.id === prev)) return prev;
@@ -125,6 +136,11 @@ export function AppDataProvider({
     initialPlatformPickedRef.current = true;
     setSelectedPlatform(id);
     try {
+      localStorage.setItem(STORAGE_SELECTED_PLATFORM, id);
+    } catch {
+      // ignore
+    }
+    try {
       await apiPost('/api/platform/active', { platform: id });
     } catch {
       // non-blocking
@@ -135,6 +151,11 @@ export function AppDataProvider({
     (platformId: string, zoneTab?: ClientZoneTabId) => {
       initialPlatformPickedRef.current = true;
       setSelectedPlatform(platformId);
+      try {
+        localStorage.setItem(STORAGE_SELECTED_PLATFORM, platformId);
+      } catch {
+        // ignore
+      }
       setClientZoneTab(zoneTab ?? 'keys');
       setAgentView('detail');
       setActiveTab('main');

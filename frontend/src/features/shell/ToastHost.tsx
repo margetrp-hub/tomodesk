@@ -58,11 +58,11 @@ function ToastCard({ item }: { item: ToastItem }) {
       <button
         type="button"
         className="ohlao-icon-btn"
-        style={{ width: 24, height: 24 }}
+        style={{ width: 28, height: 28 }}
         aria-label="关闭提示"
         onClick={() => dismissToast(item.id)}
       >
-        <X size={13} />
+        <X size={13.5} />
       </button>
       <div className="ohlao-toast-bar" style={{ width: `${pct}%` }} />
     </div>

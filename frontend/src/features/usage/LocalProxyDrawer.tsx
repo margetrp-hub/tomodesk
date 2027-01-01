@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Check, Copy, Eye, EyeOff, Network, Play, RefreshCw, RotateCcw, Square, X } from 'lucide-react';
-import { UiButton } from '@ai-design-system/react/core';
+import { Eye, EyeOff, Play, RefreshCw, RotateCcw, Square } from 'lucide-react';
+import { UiButton, UiCopyButton } from '@ai-design-system/react/core';
+import { UiDrawer } from '@ai-design-system/react/primitives';
 import { PlatformLogo } from '@/shared/ui/PlatformLogo';
 import { apiGet, apiPost } from '@/lib/api';
 import { useApp } from '@/store/AppContext';
@@ -61,7 +62,6 @@ export function LocalProxyDrawer() {
   const [portDraft, setPortDraft] = useState<string>(String(defaultPort));
   const [strategyDraft, setStrategyDraft] = useState<'smart-quota' | 'round-robin' | 'sticky'>('smart-quota');
   const [showKey, setShowKey] = useState(false);
-  const [copiedField, setCopiedField] = useState('');
 
   const loadStatus = useCallback(async () => {
     if (!enabled) return;
@@ -85,18 +85,6 @@ export function LocalProxyDrawer() {
   }, [localProxyDrawerOpen, enabled, loadStatus]);
 
   if (!enabled || !localProxyDrawerOpen) return null;
-
-  const copyText = async (field: string, text: string, label: string) => {
-    if (!text) return;
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopiedField(field);
-      setTimeout(() => setCopiedField(''), 1600);
-      pushToast({ text: `已复制${label}`, tone: 'ok', durationMs: 2000 });
-    } catch {
-      pushToast({ text: '复制失败', tone: 'warn' });
-    }
-  };
 
   const handleToggleRun = async () => {
     if (busy !== 'none') return;
@@ -163,46 +151,33 @@ export function LocalProxyDrawer() {
   const envSnippet = `OPENAI_BASE_URL=${endpoint}\nOPENAI_API_KEY=${rawKey}\nANTHROPIC_BASE_URL=${endpoint.replace(/\/v1$/, '')}\nANTHROPIC_AUTH_TOKEN=${rawKey}`;
 
   return (
-    <div
-      className="lp-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-label="本地网关"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) setLocalProxyDrawerOpen(false);
+    <UiDrawer
+      open={localProxyDrawerOpen}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) setLocalProxyDrawerOpen(false);
       }}
+      side="right"
+      title="本地网关"
+      description="仅监听 127.0.0.1 · 订阅聚合池 · OpenAI / Anthropic 双协议"
+      className="lp-ui-drawer"
+      headerActions={
+        <>
+          <span className={`lp-state-pill${status?.running ? ' on' : ''}`}>
+            <span className={`ohlao-dot${status?.running ? ' ok' : ''}`} />
+            <span>{status?.running ? '运行中' : '已停止'}</span>
+          </span>
+          <UiButton variant="ghost" size="sm" loading={loading} aria-label="刷新状态" onClick={() => void loadStatus()}>
+            {!loading && <RefreshCw size={13} />}
+          </UiButton>
+        </>
+      }
     >
-      <aside className="lp-drawer">
-        <div className="lp-head">
-          <div className="lp-title">
-            <Network size={15} strokeWidth={1.9} />
-            <span>本地网关</span>
-            <span className={`lp-state-pill${status?.running ? ' on' : ''}`}>
-              <span className={`ohlao-dot${status?.running ? ' ok' : ''}`} />
-              <span>{status?.running ? '运行中' : '已停止'}</span>
-            </span>
-          </div>
-          <div className="lp-head-acts">
-            <UiButton variant="ghost" size="sm" loading={loading} aria-label="刷新状态" onClick={() => void loadStatus()}>
-              {!loading && <RefreshCw size={13} />}
-            </UiButton>
-            <button
-              type="button"
-              className="ohlao-icon-btn"
-              aria-label="关闭"
-              onClick={() => setLocalProxyDrawerOpen(false)}
-            >
-              <X size={15} />
-            </button>
-          </div>
-        </div>
-
-        <div className="lp-body">
+      <div className="lp-body">
           {/* Primary Power Bar */}
           <div className="lp-power-card">
             <div className="lp-power-meta">
               <div className="lp-mono-val">{endpoint}</div>
-              <div className="lp-sub-meta">仅监听 127.0.0.1 · 订阅聚合池 · OpenAI / Anthropic 双协议</div>
+              <div className="lp-sub-meta">本地聚合路由 · 自动容灾切号</div>
             </div>
             <UiButton
               variant={status?.running ? 'outline' : 'primary'}
@@ -221,14 +196,13 @@ export function LocalProxyDrawer() {
             <div className="lp-kv-row">
               <span className="lp-kv-label">Base URL</span>
               <code className="lp-kv-code">{endpoint}</code>
-              <UiButton
-                variant="ghost"
-                size="sm"
-                onClick={() => void copyText('ep', endpoint, '网关地址')}
-              >
-                {copiedField === 'ep' ? <Check size={13} /> : <Copy size={13} />}
-                <span>复制</span>
-              </UiButton>
+              <UiCopyButton
+                className="ohlao-copy-compact"
+                text={endpoint}
+                label="复制"
+                onCopied={() => pushToast({ text: '已复制网关地址', tone: 'ok', durationMs: 2000 })}
+                onError={() => pushToast({ text: '复制失败', tone: 'warn' })}
+              />
             </div>
             <div className="lp-kv-row">
               <span className="lp-kv-label">本地密钥</span>
@@ -241,33 +215,31 @@ export function LocalProxyDrawer() {
               >
                 {showKey ? <EyeOff size={13} /> : <Eye size={13} />}
               </button>
-              <UiButton
-                variant="ghost"
-                size="sm"
-                onClick={() => void copyText('key', rawKey, '本地网关密钥')}
-              >
-                {copiedField === 'key' ? <Check size={13} /> : <Copy size={13} />}
-                <span>复制</span>
-              </UiButton>
+              <UiCopyButton
+                className="ohlao-copy-compact"
+                text={rawKey}
+                label="复制"
+                onCopied={() => pushToast({ text: '已复制本地网关密钥', tone: 'ok', durationMs: 2000 })}
+                onError={() => pushToast({ text: '复制失败', tone: 'warn' })}
+              />
               <UiButton
                 variant="ghost"
                 size="sm"
                 loading={busy === 'regen'}
                 title="重新生成随机密钥"
+                aria-label="重新生成随机密钥"
                 onClick={() => void handleRegenKey()}
               >
                 <RotateCcw size={12} />
               </UiButton>
             </div>
-            <UiButton
-              variant="outline"
-              size="sm"
-              block
-              onClick={() => void copyText('env', envSnippet, '环境变量配置')}
-            >
-              <Copy size={13} />
-              <span>复制客户端环境变量（OpenAI + Anthropic）</span>
-            </UiButton>
+            <UiCopyButton
+              className="ohlao-copy-block"
+              text={envSnippet}
+              label="复制客户端环境变量（OpenAI + Anthropic）"
+              onCopied={() => pushToast({ text: '已复制环境变量配置', tone: 'ok', durationMs: 2000 })}
+              onError={() => pushToast({ text: '复制失败', tone: 'warn' })}
+            />
           </section>
 
           {/* Routing Strategy & Port */}
@@ -346,8 +318,7 @@ export function LocalProxyDrawer() {
               </div>
             </div>
           </section>
-        </div>
-      </aside>
-    </div>
+      </div>
+    </UiDrawer>
   );
 }

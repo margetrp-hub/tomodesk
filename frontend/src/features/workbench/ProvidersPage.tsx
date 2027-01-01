@@ -20,6 +20,7 @@ import {
 } from '@/shared/ui/AccountCards';
 import { QuotaOverviewPanel } from '@/shared/ui/QuotaOverviewPanel';
 import { apiGet, apiPost, cleanHost } from '@/lib/api';
+import { readJsonPref, writeJsonPref } from '@/lib/uiPrefsSync';
 import { useApp } from '@/store/AppContext';
 import type {
   AccountState,
@@ -76,7 +77,10 @@ export function ProvidersPage() {
     pushToast,
   } = useApp();
 
-  const [filter, setFilter] = useState<'all' | 'official' | 'keys'>('all');
+  const [filter, setFilter] = useState<'all' | 'official' | 'keys'>(() => {
+    const saved = readJsonPref<{ filter?: string }>('ohlao_pv_view_prefs_v1', {});
+    return saved.filter === 'official' || saved.filter === 'keys' ? saved.filter : 'all';
+  });
   const [search, setSearch] = useState('');
   const [addMenuOpen, setAddMenuOpen] = useState(false);
   const [busyId, setBusyId] = useState('');
@@ -96,6 +100,40 @@ export function ProvidersPage() {
   const searchRef = useRef<HTMLInputElement | null>(null);
   const autoFetchedRef = useRef<Set<string>>(new Set());
   const pendingDeletesRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+
+  useEffect(() => {
+    writeJsonPref('ohlao_pv_view_prefs_v1', { filter });
+  }, [filter]);
+
+  // 0ms billing cache hydration before silent background refresh
+  useEffect(() => {
+    let cancelled = false;
+    void apiGet<{
+      ok?: boolean;
+      items?: Record<string, { cachedAt?: number; billing?: BillingResponse }>;
+    }>('/api/billing/cache')
+      .then((res) => {
+        if (cancelled || !res?.ok || !res.items) return;
+        setBillingMap((prev) => {
+          const next = { ...prev };
+          let changed = false;
+          for (const [kid, item] of Object.entries(res.items ?? {})) {
+            if (!item?.billing?.ok || next[kid]?.ok) continue;
+            const entry = billingRespToEntry(item.billing);
+            if (item.cachedAt) {
+              entry.checkedAt = formatTimeShort(new Date(item.cachedAt * 1000));
+            }
+            next[kid] = entry;
+            changed = true;
+          }
+          return changed ? next : prev;
+        });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (!addMenuOpen) return;
@@ -408,8 +446,11 @@ export function ProvidersPage() {
         });
     }, 5000);
     pendingDeletesRef.current.set(key, timer);
+    const wasActive = isOfficialActive(acc);
     pushToast({
-      text: `已删除 ${acc.email || acc.label || '官方账号'}`,
+      text: wasActive
+        ? `已移出 ${acc.email || acc.label || '官方账号'}（仅移出管理库，不破坏客户端当前会话）`
+        : `已移出 ${acc.email || acc.label || '官方账号'}`,
       tone: 'default',
       undoLabel: '撤销',
       onUndo: () => {
@@ -472,13 +513,8 @@ export function ProvidersPage() {
     });
   };
 
-  const handleCopyEndpoint = async (url: string) => {
-    try {
-      await navigator.clipboard.writeText(url);
-      pushToast({ text: '已复制接口地址', tone: 'ok', durationMs: 1800 });
-    } catch {
-      pushToast({ text: '复制失败', tone: 'warn' });
-    }
+  const handleCopyEndpoint = () => {
+    pushToast({ text: '已复制接口地址', tone: 'ok', durationMs: 1800 });
   };
 
   const installedClients = useMemo(
@@ -805,7 +841,7 @@ export function ProvidersPage() {
                   onOpenAudit={() => openCostAuditModal({ keyId: k.id })}
                   onEdit={() => openCcsKeyModal({ mode: 'edit', keyId: k.id })}
                   onDelete={() => handleDeleteKey(k)}
-                  onCopyEndpoint={(u) => void handleCopyEndpoint(u)}
+                  onCopyEndpoint={() => handleCopyEndpoint()}
                 />
               ))}
             </div>

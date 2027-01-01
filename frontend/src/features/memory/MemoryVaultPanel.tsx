@@ -15,9 +15,9 @@ import {
   Save,
   Search,
   Send,
-  Trash2,
 } from 'lucide-react';
 import { UiBadge, UiButton, UiEmptyState, UiSkeleton } from '@ai-design-system/react/core';
+import { ConfirmDeleteButton } from '@/shared/ui/ConfirmDeleteButton';
 import { apiGet, apiPost } from '@/lib/api';
 import { useApp } from '@/store/AppContext';
 
@@ -868,15 +868,15 @@ export function MemoryVaultPanel() {
                   </span>
                   <div className="mem-head-acts">
                     {!isCreating && currentItem && (
-                      <UiButton
-                        variant="ghost"
+                      <ConfirmDeleteButton
+                        variant="button"
                         size="sm"
-                        style={{ color: 'var(--ui-danger)' }}
-                        onClick={() => void handleDeleteCurrent()}
-                      >
-                        <Trash2 size={13} />
-                        <span>删除</span>
-                      </UiButton>
+                        label="删除"
+                        confirmLabel="确认删除?"
+                        title="删除记忆"
+                        ariaLabel="删除记忆"
+                        onConfirm={() => void handleDeleteCurrent()}
+                      />
                     )}
                     <UiButton variant="primary" size="sm" loading={saving} onClick={() => void handleSave()}>
                       {!saving && <Save size={13} />}

@@ -67,7 +67,21 @@ func (o serveCoreOptions) log(format string, args ...any) {
 	}
 }
 
-// runServeCore 监听随机端口、报协议行、服务至退出触发。
+func listenServeCore(mode string) (net.Listener, error) {
+	// 正式 sidecar 模式优先绑定稳定本地环回端口段（48765..48779），
+	// 确保 WebView2 Origin 跨重启稳定，避免 localStorage 与浏览器缓存漂移；
+	// 冲突时自动顺延，全部被占或 preview/测试模式回退 127.0.0.1:0。
+	if mode == "sidecar" && os.Getenv("OHLAO_EPHEMERAL_PORT") != "1" {
+		for port := 48765; port <= 48779; port++ {
+			if ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port)); err == nil {
+				return ln, nil
+			}
+		}
+	}
+	return net.Listen("tcp", "127.0.0.1:0")
+}
+
+// runServeCore 监听本地端口、报协议行、服务至退出触发。
 // 退出码：0 = stdin EOF / 信号触发的优雅退出；1 = 监听或服务异常。
 func runServeCore(opts serveCoreOptions) int {
 	// Sidecar memory budget: keep idle Go core lean (~18-28 MB) and promptly return freed pages to Windows
@@ -83,7 +97,7 @@ func runServeCore(opts serveCoreOptions) int {
 			debug.FreeOSMemory()
 		}()
 	}
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	ln, err := listenServeCore(opts.mode)
 	if err != nil {
 		opts.log("%s listen failed: %v", opts.mode, err)
 		fmt.Fprintf(os.Stderr, "listen failed: %v\n", err)
@@ -243,6 +257,9 @@ func cliSidecarServe(_ []string) int {
 	defer stopCostAuditScheduler()
 	startAlertsEvaluator() // 预警评估：首次延迟 60s，之后每 30min
 	defer stopAlertsEvaluator()
+	startOfficialQuotaBackgroundPoller() // 活跃官方号低频巡检：低水位/满血回笼主动通知桌宠
+	defer stopOfficialQuotaBackgroundPoller()
+	getLocalProxyService().ResumeIfAutoStart() // 若上次退出前本地网关处于运行态，重启后自动拉起
 
 	sigCh := make(chan os.Signal, 2)
 	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)

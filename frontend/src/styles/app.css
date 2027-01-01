@@ -106,6 +106,31 @@ body,
   backdrop-filter: blur(10px);
 }
 
+.ohlao-root.has-live-wallpaper[data-ui-material='liquid'] .ohlao-main-stage,
+.ohlao-root.has-live-wallpaper[data-ui-material='glass'] .ohlao-main-stage,
+.ohlao-root.has-live-wallpaper[data-ui-material='frosted'] .ohlao-main-stage {
+  background: transparent;
+}
+
+.ohlao-root.has-live-wallpaper[data-ui-material='liquid'] .ohlao-desk-island,
+.ohlao-root.has-live-wallpaper[data-ui-material='glass'] .ohlao-desk-island {
+  background: var(--ui-glass-fill, color-mix(in srgb, var(--ui-desk-island, var(--ui-surface)) 74%, transparent));
+  backdrop-filter: var(--ui-glass-filter, blur(14px) saturate(1.25));
+  border-color: color-mix(in srgb, var(--ui-glass-edge, var(--ui-border)) 58%, var(--ui-border));
+}
+
+.ohlao-root.has-live-wallpaper[data-ui-material='frosted'] .ohlao-desk-island {
+  background: color-mix(in srgb, var(--ui-desk-island, var(--ui-surface)) 86%, transparent);
+  backdrop-filter: blur(12px) saturate(1.1);
+}
+
+.ohlao-root.has-live-wallpaper[data-ui-material='liquid'] .ohlao-inset-pane,
+.ohlao-root.has-live-wallpaper[data-ui-material='glass'] .ohlao-inset-pane,
+.ohlao-root.has-live-wallpaper[data-ui-material='frosted'] .ohlao-inset-pane {
+  background: transparent;
+  backdrop-filter: none;
+}
+
 .ohlao-root input,
 .ohlao-root textarea,
 .ohlao-root code,
@@ -313,7 +338,7 @@ body,
 }
 
 .ohlao-toolbox-btn {
-  height: 30px;
+  height: 32px;
   padding: 0 10px;
   border-radius: 8px;
   border: 1px solid var(--ui-border);
@@ -795,7 +820,7 @@ body,
   background: transparent;
   border: 0;
   border-radius: 0;
-  padding: 20px 26px 24px;
+  padding: 16px 24px 24px;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -884,13 +909,28 @@ body,
 }
 
 .ohlao-log-sheet-head {
-  height: 34px;
+  height: 36px;
   padding: 0 8px 0 12px;
   border-bottom: 1px solid var(--ui-desk-hairline, var(--ui-border));
   display: flex;
   align-items: center;
   justify-content: space-between;
   background: var(--ui-desk-subtle, var(--ui-soft));
+}
+
+.ohlao-copy-compact .ui-button {
+  min-height: 28px;
+  height: 28px;
+  padding: 0 8px;
+  font-size: 12px;
+  gap: 4px;
+  border-radius: 7px;
+}
+
+.ohlao-copy-block,
+.ohlao-copy-block .ui-button {
+  width: 100%;
+  justify-content: center;
 }
 
 .ohlao-log-sheet-title {
@@ -928,12 +968,13 @@ body,
 .ohlao-log-line.warn { color: var(--ui-warning); }
 .ohlao-log-line.dim { color: var(--ui-muted); }
 
-/* Undoable Spring Toast Stack */
+/* Undoable Spring Toast Stack (top-right above UiDialog/UiDrawer 2200, clears 38px TitleBar) */
 .ohlao-toast-stack {
   position: fixed;
+  top: 46px;
   right: 16px;
-  bottom: 40px;
-  z-index: 950;
+  bottom: auto;
+  z-index: 2300;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1205,7 +1246,9 @@ body,
     backdrop-filter: blur(12px);
   }
   .ohlao-toast-stack {
-    bottom: 104px;
+    top: 46px;
+    right: 12px;
+    bottom: auto;
   }
   .ohlao-split {
     gap: 0;

@@ -320,6 +320,12 @@ func cockpitSnapshotTargets() []cockpitSnapshotTarget {
 			ResolvePath: func() string { return filepath.Join(host.HomeDir(), ".cursor", "mcp.json") },
 		},
 		{
+			Slot:        "ohlao_ui_prefs",
+			Client:      "OHLAO 助手",
+			DisplayFile: "AGHub/ui-prefs.json",
+			ResolvePath: func() string { return filepath.Join(host.AppDataDir(), host.AppName(), "ui-prefs.json") },
+		},
+		{
 			Slot:        "qwen_settings",
 			Client:      "Qwen Code",
 			DisplayFile: "~/.qwen/settings.json",

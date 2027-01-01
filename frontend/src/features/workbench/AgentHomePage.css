@@ -189,8 +189,8 @@
 }
 
 .ah-close-btn {
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   border: 0;
   border-radius: 7px;
   background: transparent;
@@ -458,10 +458,10 @@
 }
 
 .ah-copy-ico {
-  width: 22px;
-  height: 22px;
+  width: 28px;
+  height: 28px;
   border: 0;
-  border-radius: 5px;
+  border-radius: 6px;
   background: transparent;
   color: var(--ui-muted);
   display: inline-flex;
@@ -634,10 +634,11 @@
 }
 
 .ah-row-launch {
-  height: 26px;
-  padding: 0 8px;
+  height: 28px;
+  min-width: 76px;
+  padding: 0 9px;
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: 7px;
   background: transparent;
   color: var(--ui-muted);
   font-family: inherit;
@@ -645,9 +646,27 @@
   font-weight: 500;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 4px;
   cursor: pointer;
+  white-space: nowrap;
   transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.ah-row-launch:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.ah-spin {
+  animation: ah-spin 0.85s linear infinite;
+  flex-shrink: 0;
+}
+
+@keyframes ah-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .ah-row-launch:hover {

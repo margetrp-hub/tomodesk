@@ -134,10 +134,13 @@ var (
 		"/api/alerts":           true, "/api/usage/summary": true, "/api/usage/relay": true,
 		"/api/doctor/wizard": true, "/api/doctor/report": true,
 		"/api/local-proxy/status": true,
+		"/api/billing/cache":      true,
+		"/api/logs/recent":        true,
 	}
 	apiGetOrPostPaths = map[string]bool{
 		"/api/hotkey": true, "/api/skins/diy": true, "/api/profile/export": true,
 		"/api/skins/template/preview-svg": true, "/api/insights/sources": true, "/api/knowledge/vaults": true,
+		"/api/ui-prefs": true,
 	}
 	apiGetOrPutPaths = map[string]bool{
 		"/api/alerts/settings": true,
@@ -509,6 +512,9 @@ func buildMux() *http.ServeMux {
 	mux.HandleFunc("/api/local-proxy/regenerate-key", apiLocalProxyRegenerateKey)
 	mux.HandleFunc("/api/repair", apiSimple(runRepair))
 	mux.HandleFunc("/api/billing", apiBilling)
+	mux.HandleFunc("/api/billing/cache", apiBillingCache)
+	mux.HandleFunc("/api/ui-prefs", apiUIPrefs)
+	mux.HandleFunc("/api/logs/recent", apiLogsRecent)
 	mux.HandleFunc("/api/usage/relay", apiUsageRelay)
 	mux.HandleFunc("/api/cost-audit/state", apiCostAuditState)
 	mux.HandleFunc("/api/cost-audit/run", apiCostAuditRun)

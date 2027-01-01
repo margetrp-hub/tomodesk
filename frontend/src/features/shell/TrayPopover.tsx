@@ -20,6 +20,7 @@ import { UiSwitch } from '@ai-design-system/react/core';
 import { formatCompactTierLabel, resolveOfficialTierInfo } from '@/shared/ui/AccountCards';
 import { PlatformLogo } from '@/shared/ui/PlatformLogo';
 import { apiGet, apiPost, cleanHost } from '@/lib/api';
+import { readJsonPref, writeJsonPref } from '@/lib/uiPrefsSync';
 import { sortPlatformsByTier } from '@/lib/platformOrder';
 import { resolveSidebarApps, useSidebarAppsPrefs } from '@/lib/sidebarApps';
 import { useApp } from '@/store/AppContext';
@@ -136,7 +137,10 @@ export function TrayPopover() {
   const { state, platformOrder, refreshState } = useApp();
   const { prefs: sidebarAppPrefs } = useSidebarAppsPrefs();
 
-  const [tab, setTab] = useState<PopoverTab>('config');
+  const [tab, setTab] = useState<PopoverTab>(() => {
+    const saved = readJsonPref<{ tab?: string }>('ohlao_tray_prefs_v1', {});
+    return saved.tab === 'usage' ? 'usage' : 'config';
+  });
   const [flyoutPlatId, setFlyoutPlatId] = useState<string>('');
   const [busyKey, setBusyKey] = useState<string>('');
   const [statusNotice, setStatusNotice] = useState<string>('');
@@ -150,8 +154,20 @@ export function TrayPopover() {
   });
 
   // Usage tab state
-  const [range, setRange] = useState<RangeKey>('today');
-  const [metric, setMetric] = useState<TrendMetric>('tokens');
+  const [range, setRange] = useState<RangeKey>(() => {
+    const saved = readJsonPref<{ range?: string }>('ohlao_tray_prefs_v1', {});
+    return saved.range === 'today' || saved.range === '7d' || saved.range === '30d' || saved.range === 'all'
+      ? saved.range
+      : 'today';
+  });
+  const [metric, setMetric] = useState<TrendMetric>(() => {
+    const saved = readJsonPref<{ metric?: string }>('ohlao_tray_prefs_v1', {});
+    return saved.metric === 'calls' || saved.metric === 'cost' ? saved.metric : 'tokens';
+  });
+
+  useEffect(() => {
+    writeJsonPref('ohlao_tray_prefs_v1', { tab, range, metric });
+  }, [tab, range, metric]);
   const [usageData, setUsageData] = useState<InsightsPayload | null>(null);
   const [usageLoading, setUsageLoading] = useState<boolean>(false);
   const [hoveredIdx, setHoveredIdx] = useState<number>(-1);

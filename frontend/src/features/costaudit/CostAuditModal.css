@@ -1,19 +1,40 @@
 /* CostAuditModal & CostReconciliationPanel — Quiet Luxury tokens only */
 
-.ca-modal-card {
+.ui-dialog.ca-ui-drawer {
   width: min(680px, 94vw);
-  height: 100%;
-  max-height: 100vh;
+  padding: 0;
+  overflow: hidden;
+}
+
+.ca-ui-drawer .ui-dialog-heading {
+  padding: 14px 18px 12px;
+  margin-bottom: 0;
+  border-bottom: 1px solid var(--ui-border);
+  flex-shrink: 0;
+}
+
+.ca-ui-drawer .ui-dialog-footer {
+  padding: 10px 18px;
+  border-top: 1px solid var(--ui-border);
+  flex-shrink: 0;
+}
+
+.ca-drawer-footer {
+  width: 100%;
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
 }
 
 .ca-modal-body {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 12px;
   overflow-y: auto;
-  padding-right: 2px;
+  padding: 14px 18px 18px;
 }
 
 .ca-config-grid {
@@ -235,8 +256,8 @@
 }
 
 .ca-verdict-banner.fluctuating {
-  border-color: var(--ui-warn-border);
-  background: color-mix(in srgb, var(--ui-warn-soft) 60%, var(--ui-surface));
+  border-color: var(--ui-warning-border);
+  background: color-mix(in srgb, var(--ui-warning-soft) 60%, var(--ui-surface));
 }
 
 .ca-verdict-banner.abnormal {
@@ -335,9 +356,9 @@
 }
 
 .ca-pill.warn {
-  border-color: var(--ui-warn-border);
-  background: var(--ui-warn-soft);
-  color: var(--ui-warn);
+  border-color: var(--ui-warning-border);
+  background: var(--ui-warning-soft);
+  color: var(--ui-warning);
 }
 
 .ca-pill.err {
@@ -412,8 +433,8 @@
   gap: 5px;
   padding: 9px 11px;
   border-radius: 8px;
-  border: 1px solid var(--ui-warn-border);
-  background: color-mix(in srgb, var(--ui-warn-soft) 55%, var(--ui-surface));
+  border: 1px solid var(--ui-warning-border);
+  background: color-mix(in srgb, var(--ui-warning-soft) 55%, var(--ui-surface));
   font-size: 12px;
   color: var(--ui-text);
   line-height: 1.45;

@@ -24,6 +24,7 @@ import { UiBadge, UiButton, UiEmptyState, UiSkeleton } from '@ai-design-system/r
 import { UiPopover, UiSelect, UiTabs } from '@ai-design-system/react/primitives';
 import { PlatformLogo } from '@/shared/ui/PlatformLogo';
 import { apiGet, apiPost } from '@/lib/api';
+import { readJsonPref, writeJsonPref } from '@/lib/uiPrefsSync';
 import { useApp } from '@/store/AppContext';
 import type { BillingResponse, InsightsDailyPoint, InsightsPayload, InsightsSession } from '@/shared/types';
 import './InsightsPage.css';
@@ -710,13 +711,27 @@ export function InsightsPage({ headerSlot = null }: { headerSlot?: HTMLDivElemen
   const { openSessionReplayModal, openCloudAccountModal, pushToast } = useApp();
 
   const [client, setClient] = useState<string>('all');
-  const [range, setRange] = useState<RangeKey>('30d');
+  const [range, setRange] = useState<RangeKey>(() => {
+    const saved = readJsonPref<{ range?: string }>('ohlao_ins_prefs_v1', {});
+    return saved.range === 'today' || saved.range === '7d' || saved.range === '30d' || saved.range === 'all'
+      ? saved.range
+      : '30d';
+  });
   const [date, setDate] = useState<string>('');
   const [project, setProject] = useState<string>('');
   const [skill, setSkill] = useState<string>('');
   const [tool, setTool] = useState<string>('');
   const [search, setSearch] = useState<string>('');
-  const [sortBy, setSortBy] = useState<SortKey>('recent');
+  const [sortBy, setSortBy] = useState<SortKey>(() => {
+    const saved = readJsonPref<{ sortBy?: string }>('ohlao_ins_prefs_v1', {});
+    return saved.sortBy === 'recent' || saved.sortBy === 'tokens' || saved.sortBy === 'context'
+      ? saved.sortBy
+      : 'recent';
+  });
+
+  useEffect(() => {
+    writeJsonPref('ohlao_ins_prefs_v1', { range, sortBy });
+  }, [range, sortBy]);
   const [archMode, setArchMode] = useState<ArchMode>('all');
   const [hmMetric, setHmMetric] = useState<HeatmapMetric>('sessions');
   const [anomalyDismissed, setAnomalyDismissed] = useState<boolean>(false);
@@ -1040,19 +1055,19 @@ export function InsightsPage({ headerSlot = null }: { headerSlot?: HTMLDivElemen
     return { cols, monthLabels, maxVal };
   }, [data?.activityHeatmap, hmMetric, hmWeeks]);
 
-  // Token & Timing ring segments
+  // Token & Timing ring segments (CraftUI categorical palette tokens with clean fallbacks)
   const tokenSegments = useMemo<RingSegment[]>(() => {
     const tb = data?.tokenBreakdown ?? {};
     const defs = [
-      { key: 'systemPrompt', label: '系统提示词', color: 'var(--ui-accent)' },
-      { key: 'toolDefs', label: '工具定义', color: 'color-mix(in srgb, var(--ui-accent) 70%, var(--ui-warning))' },
-      { key: 'userMsg', label: '用户消息', color: 'var(--ui-success)' },
-      { key: 'injectedContext', label: '注入内容', color: 'var(--ui-info)' },
-      { key: 'skillInject', label: '技能注入', color: 'var(--ui-warning)' },
-      { key: 'toolCall', label: '工具调用', color: 'color-mix(in srgb, var(--ui-success) 62%, var(--ui-accent))' },
-      { key: 'thinking', label: '模型思考', color: 'color-mix(in srgb, var(--ui-info) 58%, var(--ui-accent))' },
-      { key: 'response', label: '模型回复', color: 'color-mix(in srgb, var(--ui-text) 62%, var(--ui-accent))' },
-      { key: 'unattributed', label: '未归属', color: 'color-mix(in srgb, var(--ui-muted) 68%, transparent)' },
+      { key: 'systemPrompt', label: '系统提示词', color: 'var(--ui-category-1, var(--ui-category-blue-solid, var(--ui-accent)))' },
+      { key: 'toolDefs', label: '工具定义', color: 'var(--ui-category-2, var(--ui-category-violet-solid, var(--ui-info)))' },
+      { key: 'userMsg', label: '用户消息', color: 'var(--ui-category-3, var(--ui-category-teal-solid, var(--ui-success)))' },
+      { key: 'injectedContext', label: '注入内容', color: 'var(--ui-category-4, var(--ui-category-amber-solid, var(--ui-warning)))' },
+      { key: 'skillInject', label: '技能注入', color: 'var(--ui-category-5, var(--ui-category-rose-solid, var(--ui-danger)))' },
+      { key: 'toolCall', label: '工具调用', color: 'var(--ui-category-6, var(--ui-category-lime-solid, var(--ui-success)))' },
+      { key: 'thinking', label: '模型思考', color: 'var(--ui-category-7, color-mix(in srgb, var(--ui-category-violet-solid, var(--ui-info)) 65%, var(--ui-category-blue-solid, var(--ui-accent))))' },
+      { key: 'response', label: '模型回复', color: 'var(--ui-category-8, color-mix(in srgb, var(--ui-category-teal-solid, var(--ui-success)) 62%, var(--ui-category-blue-solid, var(--ui-accent))))' },
+      { key: 'unattributed', label: '未归属', color: 'var(--ui-category-9, color-mix(in srgb, var(--ui-muted) 68%, transparent))' },
     ];
     const sum = Math.max(1, defs.reduce((a, d) => a + (Number(tb[d.key]) || 0), 0));
     return defs.map((d) => {
@@ -1072,12 +1087,12 @@ export function InsightsPage({ headerSlot = null }: { headerSlot?: HTMLDivElemen
   const timingSegments = useMemo<RingSegment[]>(() => {
     const tm = data?.timingBreakdown ?? {};
     const defs = [
-      { key: 'waitMs', label: '模型等待', color: 'var(--ui-accent)', extra: `${fmtCountK(kpi.totalModelCalls)} 次` },
-      { key: 'thinkMs', label: '模型思考', color: 'color-mix(in srgb, var(--ui-info) 58%, var(--ui-accent))', extra: '推理流' },
-      { key: 'replyMs', label: '模型回复', color: 'var(--ui-info)', extra: '输出流' },
-      { key: 'toolArgMs', label: '工具参数', color: 'var(--ui-warning)', extra: `${fmtCountK(kpi.totalToolCalls)} 块` },
-      { key: 'toolExecMs', label: '工具执行', color: 'var(--ui-success)', extra: `${fmtCountK(kpi.totalToolCalls)} 次` },
-      { key: 'overheadMs', label: '其他开销', color: 'color-mix(in srgb, var(--ui-muted) 68%, transparent)', extra: '调度' },
+      { key: 'waitMs', label: '模型等待', color: 'var(--ui-category-1, var(--ui-category-blue-solid, var(--ui-accent)))', extra: `${fmtCountK(kpi.totalModelCalls)} 次` },
+      { key: 'thinkMs', label: '模型思考', color: 'var(--ui-category-2, var(--ui-category-violet-solid, var(--ui-info)))', extra: '推理流' },
+      { key: 'replyMs', label: '模型回复', color: 'var(--ui-category-3, var(--ui-category-teal-solid, var(--ui-success)))', extra: '输出流' },
+      { key: 'toolArgMs', label: '工具参数', color: 'var(--ui-category-4, var(--ui-category-amber-solid, var(--ui-warning)))', extra: `${fmtCountK(kpi.totalToolCalls)} 块` },
+      { key: 'toolExecMs', label: '工具执行', color: 'var(--ui-category-6, var(--ui-category-lime-solid, var(--ui-success)))', extra: `${fmtCountK(kpi.totalToolCalls)} 次` },
+      { key: 'overheadMs', label: '其他开销', color: 'var(--ui-category-9, color-mix(in srgb, var(--ui-muted) 68%, transparent))', extra: '调度' },
     ];
     const sum = Math.max(1, defs.reduce((a, d) => a + (Number(tm[d.key]) || 0), 0));
     return defs.map((d) => {

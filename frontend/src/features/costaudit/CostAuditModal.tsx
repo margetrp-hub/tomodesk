@@ -9,10 +9,9 @@ import {
   Play,
   Radio,
   RefreshCw,
-  ShieldCheck,
-  X,
 } from 'lucide-react';
 import { UiButton } from '@ai-design-system/react/core';
+import { UiDrawer } from '@ai-design-system/react/primitives';
 import { apiGet, apiPost, cleanHost } from '@/lib/api';
 import { useApp } from '@/store/AppContext';
 import type {
@@ -301,30 +300,28 @@ export function CostAuditModal() {
   const cacheInfo = rep ? cacheBadge(rep.cacheStatus) : null;
   const streamInfo = rep?.stream ? fakeTypeBadge(rep.stream.fakeType, rep.stream.fakeFirstTokenDetected) : null;
 
-  return (
-    <div
-      className="ohlao-modal-backdrop is-drawer"
-      role="dialog"
-      aria-modal="true"
-      aria-label="API 实扣与防掺水体检"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) closeCostAuditModal();
-      }}
-    >
-      <aside className="ohlao-drawer-sheet md ca-modal-card">
-        <div className="ohlao-modal-head">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <ShieldCheck size={17} strokeWidth={1.9} />
-            <span className="ohlao-modal-title">API 实扣与防掺水体检</span>
-            <span className="ca-pill">{keyEntry.label || keyEntry.mask}</span>
-            {siteHost && <span className="ca-pill">{siteHost}</span>}
-          </div>
-          <button type="button" className="ohlao-icon-btn" onClick={closeCostAuditModal} aria-label="关闭">
-            <X size={15} />
-          </button>
-        </div>
+  const drawerDesc = [keyEntry.label || keyEntry.mask, siteHost].filter(Boolean).join(' · ') || undefined;
 
-        <div className="ohlao-modal-body ca-modal-body">
+  return (
+    <UiDrawer
+      open={costAuditModal.open}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) closeCostAuditModal();
+      }}
+      side="right"
+      title="API 实扣与防掺水体检"
+      description={drawerDesc}
+      className="ca-ui-drawer"
+      footer={
+        <div className="ca-drawer-footer">
+          <span className="cm-hint">≈2k tok / 次</span>
+          <UiButton variant="ghost" size="sm" onClick={closeCostAuditModal}>
+            关闭
+          </UiButton>
+        </div>
+      }
+    >
+      <div className="ca-modal-body">
           {/* Configuration Grid */}
           <div className="ca-config-grid">
             <div className="cm-field">
@@ -822,16 +819,6 @@ export function CostAuditModal() {
             </details>
           )}
         </div>
-
-        <div className="ohlao-modal-foot">
-          <span className="cm-hint" style={{ marginRight: 'auto' }}>
-            ≈2k tok / 次
-          </span>
-          <UiButton variant="ghost" size="sm" onClick={closeCostAuditModal}>
-            关闭
-          </UiButton>
-        </div>
-      </aside>
-    </div>
+    </UiDrawer>
   );
 }

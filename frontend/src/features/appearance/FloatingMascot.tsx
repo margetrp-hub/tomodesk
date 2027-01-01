@@ -233,12 +233,20 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
   const [overlayReady, setOverlayReady] = useState(!overlayMode);
   const [mood, setMood] = useState<'idle' | 'working' | 'cheer'>('idle');
   const [lineIdx, setLineIdx] = useState(0);
-  const [bubbleAwake, setBubbleAwake] = useState(true);
+  const [bubbleAwake, setBubbleAwake] = useState(false);
+  const [hasPendingAlert, setHasPendingAlert] = useState(false);
   const bubbleTimerRef = useRef<number | null>(null);
   const wakeBubble = useCallback((ms = 7000) => {
     setBubbleAwake(true);
     if (bubbleTimerRef.current) window.clearTimeout(bubbleTimerRef.current);
     bubbleTimerRef.current = window.setTimeout(() => setBubbleAwake(false), ms);
+  }, []);
+  const closeBubble = useCallback(() => {
+    if (bubbleTimerRef.current) {
+      window.clearTimeout(bubbleTimerRef.current);
+      bubbleTimerRef.current = null;
+    }
+    setBubbleAwake(false);
   }, []);
   const [customBubble, setCustomBubble] = useState<{
     status: string;
@@ -246,6 +254,26 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
     ctaLabel?: string;
     onCta?: () => void;
   } | null>(null);
+
+  const lowQuotaAlert = useMemo(() => {
+    const accs = state?.officialAccounts ?? [];
+    for (const acc of accs) {
+      const buckets = acc.quota?.buckets ?? [];
+      for (const b of buckets) {
+        if (typeof b.remainingPct === 'number' && b.remainingPct >= 0 && b.remainingPct < 20) {
+          const bLabel = b.label || b.key || '主模型';
+          return {
+            key: `${acc.id}:${bLabel}:${Math.floor(b.remainingPct / 5)}`,
+            platform: acc.platform || 'antigravity',
+            accountLabel: acc.label || acc.email || acc.platform,
+            bucketLabel: bLabel,
+            pct: Math.round(b.remainingPct),
+          };
+        }
+      }
+    }
+    return null;
+  }, [state?.officialAccounts]);
 
   const alertedLowQuotaRef = useRef<string>('');
   const alertedUpdateRef = useRef<string>('');
@@ -274,12 +302,20 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
     }
   }, [pickerOpen, loadCodexPets]);
 
-  // Picker dismiss: Esc or pointer down outside the dock.
+  // Picker & bubble dismiss: Esc or pointer down outside the dock.
   useEffect(() => {
-    if (!pickerOpen) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setPickerOpen(false); };
+    if (!pickerOpen && !bubbleAwake) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setPickerOpen(false);
+        closeBubble();
+      }
+    };
     const onDown = (e: PointerEvent) => {
-      if (dockRef.current && !dockRef.current.contains(e.target as Node)) setPickerOpen(false);
+      if (dockRef.current && !dockRef.current.contains(e.target as Node)) {
+        setPickerOpen(false);
+        closeBubble();
+      }
     };
     window.addEventListener('keydown', onKey);
     window.addEventListener('pointerdown', onDown, true);
@@ -287,7 +323,7 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('pointerdown', onDown, true);
     };
-  }, [pickerOpen]);
+  }, [pickerOpen, bubbleAwake, closeBubble]);
 
   const activeCodexPet = useMemo<CodexPetItem | null>(() => {
     if (diy.petType !== 'codex' || codexPets.length === 0) return null;
@@ -331,7 +367,7 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
         addEl('.ohlao-pet-avatar-orb', 'ellipse');
       }
       addEl('.ohlao-pet-hover-pill', 'roundrect');
-      if (diy.mascotBubble !== false) {
+      if (diy.mascotBubble !== false && bubbleAwake) {
         addEl('.ohlao-pet-cloud-body', 'roundrect', 22);
         addEl('.ohlao-pet-name-sticker', 'roundrect');
         addEl('.ohlao-pet-tail.tail-lg', 'ellipse');
@@ -349,7 +385,7 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
         shapes,
       });
     }
-  }, [overlayMode, collapsed, pickerOpen, diy.mascotBubble, isCodexSpriteMode]);
+  }, [overlayMode, collapsed, pickerOpen, bubbleAwake, diy.mascotBubble, isCodexSpriteMode]);
 
   useEffect(() => {
     if (!overlayMode) return;
@@ -377,7 +413,7 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
       ro?.disconnect();
       window.removeEventListener('resize', reportOverlayHitRects);
     };
-  }, [overlayMode, skinsState, reportOverlayHitRects, collapsed, pickerOpen, diy.mascotBubble, diy.mascotSize, customBubble, lineIdx, enabled]);
+  }, [overlayMode, skinsState, reportOverlayHitRects, collapsed, pickerOpen, bubbleAwake, diy.mascotBubble, diy.mascotSize, customBubble, lineIdx, enabled]);
 
   const moodTimerRef = useRef<number | null>(null);
   const dragRef = useRef<{
@@ -394,9 +430,14 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
     line?: string,
     ms = 4800,
     cta?: { label: string; onClick: () => void },
+    openBubble = false,
   ) => {
     setMood(nextMood);
-    wakeBubble(Math.max(ms, 4000));
+    if (openBubble) {
+      wakeBubble(Math.max(ms, 4000));
+    } else if (line) {
+      setHasPendingAlert(true);
+    }
     if (line) {
       setCustomBubble({
         status: status || `${activePetName} · 值班中`,
@@ -406,22 +447,20 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
       });
     }
     if (moodTimerRef.current) window.clearTimeout(moodTimerRef.current);
-    moodTimerRef.current = window.setTimeout(() => {
-      setMood('idle');
-      setCustomBubble(null);
-    }, ms);
+    if (openBubble) {
+      moodTimerRef.current = window.setTimeout(() => {
+        setMood('idle');
+        setCustomBubble(null);
+      }, ms);
+    }
   };
 
-  // Idle bubble is transient: greet briefly, then get out of the way.
-  // Poke / hover / events wake it again (see wakeBubble callers).
-  useEffect(() => { wakeBubble(7000); }, [wakeBubble]);
-
-  // Appearance <-> mascot linkage: theme/workshop actions dispatch
-  // 'ohlao:mascot-say' and the pet reacts instead of a second toast-only cue.
+  // Appearance <-> mascot linkage: theme/workshop actions update pet mood quietly
+  // without auto-popping the 296px bubble over bottom-right charts/calendars.
   useEffect(() => {
     const onSay = (e: Event) => {
       const d = (e as CustomEvent<{ line?: string; status?: string }>).detail;
-      if (d?.line) triggerMood('cheer', d.status || `${activePetName} · 换装完成`, d.line, 5200);
+      if (d?.line) triggerMood('cheer', d.status || `${activePetName} · 换装完成`, d.line, 5200, undefined, false);
     };
     window.addEventListener('ohlao:mascot-say', onSay);
     return () => window.removeEventListener('ohlao:mascot-say', onSay);
@@ -442,33 +481,23 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
     };
   }, []);
 
-  // Watch live official account quota — 1-time alert per low bucket (< 20%)
+  // Watch live official account quota — queue subtle dot alert without blocking charts/calendars
   useEffect(() => {
-    if (!enabled) return;
-    const accs = state?.officialAccounts ?? [];
-    for (const acc of accs) {
-      const buckets = acc.quota?.buckets ?? [];
-      for (const b of buckets) {
-        if (typeof b.remainingPct === 'number' && b.remainingPct >= 0 && b.remainingPct < 20) {
-          const bLabel = b.label || b.key || '主模型';
-          const alertKey = `${acc.id}:${bLabel}:${Math.floor(b.remainingPct / 5)}`;
-          if (alertedLowQuotaRef.current !== alertKey) {
-            alertedLowQuotaRef.current = alertKey;
-            triggerMood(
-              'working',
-              `${activePetName} · 额度预警`,
-              `${acc.label || acc.email || acc.platform} 的 ${bLabel} 剩余仅 ${Math.round(b.remainingPct)}%，注意切换账号或走中转~`,
-              9000,
-              { label: '去切号', onClick: () => openClientZone(acc.platform || 'antigravity') },
-            );
-          }
-          return;
-        }
-      }
+    if (!enabled || !lowQuotaAlert) return;
+    if (alertedLowQuotaRef.current !== lowQuotaAlert.key) {
+      alertedLowQuotaRef.current = lowQuotaAlert.key;
+      triggerMood(
+        'working',
+        `${activePetName} · 额度预警`,
+        `${lowQuotaAlert.accountLabel} 的 ${lowQuotaAlert.bucketLabel} 剩余仅 ${lowQuotaAlert.pct}%，注意切换账号或走中转~`,
+        9000,
+        { label: '去切号', onClick: () => openClientZone(lowQuotaAlert.platform) },
+        false,
+      );
     }
-  }, [enabled, state?.officialAccounts, activePersona.name, openClientZone]);
+  }, [enabled, lowQuotaAlert, activePetName, openClientZone]);
 
-  // Watch auto-update availability — 1-time gentle reminder per version
+  // Watch auto-update availability — queue gentle alert without auto-popping bubble
   useEffect(() => {
     if (!enabled) return;
     const latest = updateInfo?.latestVersion;
@@ -480,9 +509,11 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
         `${activePetName} · 发现新版`,
         `${appTitle} v${latest} 已发布，点右上角「升级」即可一键同步更新~`,
         8000,
+        undefined,
+        false,
       );
     }
-  }, [enabled, updateInfo?.updateAvailable, updateInfo?.hasUpdate, updateInfo?.latestVersion, activePersona.name]);
+  }, [enabled, updateInfo?.updateAvailable, updateInfo?.hasUpdate, updateInfo?.latestVersion, activePetName]);
 
   // Overlay process stays live-synced with main window DIY changes
   useEffect(() => {
@@ -517,6 +548,8 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
               `${activePetName} · ${ev.title || '事件播报'}`,
               ev.message || activePersona.cheer[0],
               5600,
+              undefined,
+              false,
             );
           }
         } catch {
@@ -806,10 +839,25 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
       setCodexAction((cur) => (cur === 'jump' ? 'idle' : cur));
     }, 850);
     window.setTimeout(() => setBouncing(false), 340);
+    setHasPendingAlert(false);
+    if (!bubbleAwake && customBubble) {
+      wakeBubble(customBubble.ctaLabel ? 9000 : 5600);
+      return;
+    }
     setLineIdx((n) => n + 1);
-    if (customBubble?.ctaLabel) { wakeBubble(9000); return; }
+    if (customBubble?.ctaLabel) {
+      wakeBubble(9000);
+      return;
+    }
     setCustomBubble(null);
-    triggerMood('cheer', `${activePetName} · 开心雀跃 ✦`, activePersona.idle[(lineIdx + 1) % activePersona.idle.length], 3600);
+    triggerMood(
+      'cheer',
+      `${activePetName} · 开心雀跃 ✦`,
+      activePersona.idle[(lineIdx + 1) % activePersona.idle.length],
+      4800,
+      undefined,
+      true,
+    );
   };
 
   const handleSelectPersona = async (memberId: string) => {
@@ -844,13 +892,20 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
   };
 
   const handleToggleBubble = async () => {
-    const nextVal = !(diy.mascotBubble !== false);
-    patchDiyDraft({ mascotBubble: nextVal });
-    try {
-      await saveDiyScopes({ diyPatch: { mascotBubble: nextVal }, applyNow: true });
-    } catch {
-      // ignore
+    if (bubbleAwake) {
+      closeBubble();
+      return;
     }
+    if (diy.mascotBubble === false) {
+      patchDiyDraft({ mascotBubble: true });
+      try {
+        await saveDiyScopes({ diyPatch: { mascotBubble: true }, applyNow: true });
+      } catch {
+        // ignore
+      }
+    }
+    setHasPendingAlert(false);
+    wakeBubble(7000);
   };
 
   const toggleCollapsed = (next: boolean) => {
@@ -903,15 +958,19 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
           }}
         >
           {imgSrc && <img className="ohlao-pet-collapsed-avatar" src={imgSrc} alt={activePersona.name} draggable={false} />}
-          <span className={`ohlao-pet-status-dot${mood === 'working' ? ' is-working' : ''}`} />
+          <span
+            className={`ohlao-pet-status-dot${lowQuotaAlert ? ' is-alert' : mood === 'working' ? ' is-working' : ''}`}
+          />
           <span>呼出 {activePersona.name}</span>
         </button>
       ) : (
         <div className="ohlao-pet-expanded">
-          {/* Cloud speech bubble */}
+          {/* Cloud speech bubble — strictly opens on explicit user click */}
           <div
             className={`ohlao-pet-cloud-wrap${diy.mascotBubble === false || !bubbleAwake ? ' is-hidden' : ''}`}
-            onPointerEnter={() => wakeBubble(7000)}
+            onPointerEnter={() => {
+              if (bubbleAwake) wakeBubble(7000);
+            }}
             onPointerDown={startDrag}
             onPointerMove={moveDrag}
             onPointerUp={(e) => endDrag(e, handlePoke)}
@@ -952,7 +1011,11 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
           {/* Real 60fps 3D video + anime portrait orb OR frameless Codex 16-dir sprite pet */}
           <div
             className={`ohlao-pet-stage${isCodexSpriteMode ? ' is-codex-sprite' : ''}`}
-            onPointerEnter={() => wakeBubble(7000)}
+            title={
+              lowQuotaAlert
+                ? `额度预警：${lowQuotaAlert.accountLabel} (${lowQuotaAlert.pct}%) · 点击查看`
+                : `点击展开 ${activePetName} 对话 · 按住拖动位置`
+            }
             onPointerDown={startDrag}
             onPointerMove={moveDrag}
             onPointerUp={(e) => endDrag(e, handlePoke)}
@@ -962,6 +1025,12 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
               if (overlayMode) window.ohlaoPetFocusMain?.();
             }}
           >
+            {!bubbleAwake && (Boolean(lowQuotaAlert) || hasPendingAlert) && (
+              <span
+                className={`ohlao-pet-alert-dot${lowQuotaAlert ? ' is-low-quota' : ''}`}
+                aria-label={lowQuotaAlert ? '存在低额度预警' : '有新消息'}
+              />
+            )}
             {burstTick > 0 && (
               <div key={burstTick} className="ohlao-pet-burst" aria-hidden="true">
                 <span className="ohlao-pet-burst-p p1">✦</span>
@@ -1052,7 +1121,7 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
                 <button
                   type="button"
                   className="ohlao-pet-pill-icon"
-                  title={diy.mascotBubble === false ? '显示对话气泡' : '隐藏对话气泡'}
+                  title={bubbleAwake ? '收起对话气泡' : '展开对话气泡'}
                   aria-label="切换对话气泡"
                   onClick={() => void handleToggleBubble()}
                 >

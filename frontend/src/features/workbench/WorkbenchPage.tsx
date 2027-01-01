@@ -12,6 +12,7 @@ import {
   KeyRound,
   LayoutGrid,
   List,
+  Loader2,
   MoreHorizontal,
   Play,
   Plus,
@@ -46,6 +47,7 @@ import {
 import { apiGet, apiPost, cleanHost, openExternalUrl } from '@/lib/api';
 import { loadSavedOrder, moveIdBefore, saveOrder } from '@/lib/mcpFriendly';
 import { getClientCapabilities, sortPlatformsByTier } from '@/lib/platformOrder';
+import { readJsonPref, writeJsonPref } from '@/lib/uiPrefsSync';
 import { useApp } from '@/store/AppContext';
 import type {
   AuditReport,
@@ -137,6 +139,7 @@ function billingRespToEntry(b: BillingResponse): ProviderBalanceEntry {
 }
 
 const KEY_ORDER_STORAGE = 'ohlao_key_custom_order';
+const WB_VIEW_PREFS_STORAGE = 'ohlao_wb_view_prefs_v1';
 type CredSortMode = 'active' | 'balance' | 'name' | 'custom';
 
 interface ExternalToolSourceSummary {
@@ -188,11 +191,18 @@ export function WorkbenchPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [zoneTab, setZoneTab] = useState<'keys' | 'mcp' | 'rules'>('keys');
   const [credTypeFilter, setCredTypeFilter] = useState<'all' | 'official' | 'keys' | 'all_groups'>('all');
-  const [providerLayout, setProviderLayout] = useState<'grid' | 'list'>('grid');
+  const [providerLayout, setProviderLayout] = useState<'grid' | 'list'>(() => {
+    const saved = readJsonPref<{ layout?: string }>(WB_VIEW_PREFS_STORAGE, {});
+    return saved.layout === 'list' ? 'list' : 'grid';
+  });
   const [protoFilter, setProtoFilter] = useState<string>('all');
-  const [credSort, setCredSort] = useState<CredSortMode>(() =>
-    loadSavedOrder(KEY_ORDER_STORAGE).length > 0 ? 'custom' : 'active',
-  );
+  const [credSort, setCredSort] = useState<CredSortMode>(() => {
+    const saved = readJsonPref<{ sort?: string }>(WB_VIEW_PREFS_STORAGE, {});
+    if (saved.sort === 'active' || saved.sort === 'balance' || saved.sort === 'name' || saved.sort === 'custom') {
+      return saved.sort;
+    }
+    return loadSavedOrder(KEY_ORDER_STORAGE).length > 0 ? 'custom' : 'active';
+  });
   const [keyOrder, setKeyOrder] = useState<string[]>(() => loadSavedOrder(KEY_ORDER_STORAGE));
   const [dragKeyId, setDragKeyId] = useState<string>('');
   const [dragOverKeyId, setDragOverKeyId] = useState<string>('');
@@ -212,6 +222,40 @@ export function WorkbenchPage() {
   const [importingExternal, setImportingExternal] = useState<'none' | 'all' | 'plat'>('none');
   const autoFetchedKeysRef = useRef<Set<string>>(new Set());
   const pendingOfficialDeletesRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+
+  useEffect(() => {
+    writeJsonPref(WB_VIEW_PREFS_STORAGE, { layout: providerLayout, sort: credSort });
+  }, [providerLayout, credSort]);
+
+  // 0ms billing cache hydration before silent background refresh
+  useEffect(() => {
+    let cancelled = false;
+    void apiGet<{
+      ok?: boolean;
+      items?: Record<string, { cachedAt?: number; billing?: BillingResponse }>;
+    }>('/api/billing/cache')
+      .then((res) => {
+        if (cancelled || !res?.ok || !res.items) return;
+        setBillingMap((prev) => {
+          const next = { ...prev };
+          let changed = false;
+          for (const [kid, item] of Object.entries(res.items ?? {})) {
+            if (!item?.billing?.ok || next[kid]?.ok) continue;
+            const entry = billingRespToEntry(item.billing);
+            if (item.cachedAt) {
+              entry.checkedAt = formatTimeShort(new Date(item.cachedAt * 1000));
+            }
+            next[kid] = entry;
+            changed = true;
+          }
+          return changed ? next : prev;
+        });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (costAuditModal.open) return;
@@ -798,8 +842,11 @@ export function WorkbenchPage() {
         });
     }, 5000);
     pendingOfficialDeletesRef.current.set(acc.id, timer);
+    const wasActive = isOfficialAccActive(acc);
     pushToast({
-      text: `已移出官方账号「${acc.label || acc.email}」`,
+      text: wasActive
+        ? `已移出「${acc.label || acc.email}」（仅移出管理库，不破坏客户端当前会话）`
+        : `已移出官方账号「${acc.label || acc.email}」`,
       durationMs: 5000,
       undoLabel: '撤销',
       onUndo: () => {
@@ -1144,7 +1191,7 @@ export function WorkbenchPage() {
               </div>
               <div className="wb-plat-actions">
                 {!activePlat.installed ? (
-                  <UiButton variant="primary" size="sm" onClick={() => setInstallAppsOpen(true)}>
+                  <UiButton variant="outline" size="sm" onClick={() => setInstallAppsOpen(true)}>
                     <Download size={13} />
                     <span>一键安装</span>
                   </UiButton>
@@ -1469,6 +1516,8 @@ export function WorkbenchPage() {
                         type="button"
                         className={`qt-filter-tab${providerLayout === 'grid' ? ' active' : ''}`}
                         title="3列卡片视图"
+                        aria-label="3列卡片视图"
+                        aria-pressed={providerLayout === 'grid'}
                         onClick={() => setProviderLayout('grid')}
                       >
                         <LayoutGrid size={13} />
@@ -1477,6 +1526,8 @@ export function WorkbenchPage() {
                         type="button"
                         className={`qt-filter-tab${providerLayout === 'list' ? ' active' : ''}`}
                         title="列表视图"
+                        aria-label="列表视图"
+                        aria-pressed={providerLayout === 'list'}
                         onClick={() => setProviderLayout('list')}
                       >
                         <List size={13} />
@@ -1528,7 +1579,10 @@ export function WorkbenchPage() {
                         }
                       }}
                       trigger={
-                        <UiButton variant="primary" size="sm">
+                        <UiButton
+                          variant={!activePlat.installed && !activePlat.configured ? 'outline' : 'primary'}
+                          size="sm"
+                        >
                           <Plus size={13} />
                           <span>添加</span>
                           <ChevronDown size={12} />
@@ -1697,7 +1751,7 @@ export function WorkbenchPage() {
                                 disabled={busyId === 'official'}
                                 onClick={() => void handleActivateOfficial(activePlat)}
                               >
-                                <Play size={12} />
+                                {busyId === 'official' ? <Loader2 size={12} className="ac-spin" /> : <Play size={12} />}
                                 <span>{busyId === 'official' ? '切换中…' : '切换'}</span>
                               </button>
                             )}
@@ -1769,7 +1823,9 @@ export function WorkbenchPage() {
                             onOpenAudit={() => openCostAuditModal({ keyId: k.id, platformId: activePlat.id })}
                             onEdit={() => openCcsKeyModal({ mode: 'edit', keyId: k.id, platformId: activePlat.id })}
                             onDelete={() => handleSoftDeleteKey(k)}
-                            onCopyEndpoint={(u) => void handleCopyPath(u)}
+                            onCopyEndpoint={() =>
+                              pushToast({ text: '已复制接口地址', tone: 'ok', durationMs: 1800 })
+                            }
                           />
                         </div>
                       );

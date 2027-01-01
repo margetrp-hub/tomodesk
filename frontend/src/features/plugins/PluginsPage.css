@@ -6,7 +6,7 @@
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
-  min-height: 34px;
+  min-height: 44px;
 }
 
 .plg-head-left {
@@ -19,9 +19,9 @@
 
 .plg-title {
   margin: 0;
-  font-size: 16.5px;
+  font-size: 16px;
   font-weight: 620;
-  letter-spacing: -0.018em;
+  letter-spacing: -0.015em;
   color: var(--ui-text);
   white-space: nowrap;
 }

@@ -68,6 +68,7 @@ type Config struct {
 	Strategy  string `json:"strategy"` // "smart-quota" | "round-robin" | "sticky"
 	PinnedID  string `json:"pinnedId,omitempty"`
 	ClientKey string `json:"clientKey"`
+	AutoStart bool   `json:"autoStart,omitempty"`
 }
 
 // PoolPlatformCount summarizes ready accounts per official platform.
@@ -236,6 +237,7 @@ func (s *Service) ensureConfigLocked() {
 			}
 			s.cfg.Strategy = normalizeStrategy(saved.Strategy)
 			s.cfg.PinnedID = strings.TrimSpace(saved.PinnedID)
+			s.cfg.AutoStart = saved.AutoStart
 			if strings.HasPrefix(strings.TrimSpace(saved.ClientKey), "sk-tomo-local-") {
 				s.cfg.ClientKey = strings.TrimSpace(saved.ClientKey)
 			}
@@ -275,6 +277,25 @@ func (s *Service) Start() error {
 	return s.startLocked(addr)
 }
 
+// ResumeIfAutoStart restores the local gateway automatically on app startup if it was running before last exit.
+func (s *Service) ResumeIfAutoStart() {
+	if !s.isEnabled() {
+		return
+	}
+	s.mu.Lock()
+	s.ensureConfigLocked()
+	shouldStart := s.cfg.AutoStart && !s.running
+	s.mu.Unlock()
+	if !shouldStart {
+		return
+	}
+	go func() {
+		if err := s.Start(); err != nil {
+			s.emitLog("本地网关自动恢复失败: "+err.Error(), "warn")
+		}
+	}()
+}
+
 // StartOnAddr binds a specific loopback address (intended for tests using 127.0.0.1:0).
 func (s *Service) StartOnAddr(addr string) error {
 	if !s.isEnabled() {
@@ -306,6 +327,10 @@ func (s *Service) startLocked(addr string) error {
 	s.server = srv
 	s.listen = ln.Addr().String()
 	s.running = true
+	if !s.cfg.AutoStart {
+		s.cfg.AutoStart = true
+		s.saveConfigLocked()
+	}
 
 	go func(server *http.Server, listener net.Listener) {
 		_ = server.Serve(listener)
@@ -318,6 +343,12 @@ func (s *Service) startLocked(addr string) error {
 // Stop shuts down the local loopback server cleanly and releases the TCP port.
 func (s *Service) Stop() error {
 	s.mu.Lock()
+	s.ensureConfigLocked()
+	wasAuto := s.cfg.AutoStart
+	s.cfg.AutoStart = false
+	if wasAuto {
+		s.saveConfigLocked()
+	}
 	if !s.running {
 		s.mu.Unlock()
 		return nil

@@ -704,6 +704,8 @@ func defaultPetMoodAndBubble(kind, title string) (mood, bubble string) {
 		return "turbo", textutil.FirstNonEmpty(title, "已切入极速推理档位，火力全开！")
 	case "hero_selected":
 		return "cheer", textutil.FirstNonEmpty(title, "新天团伙伴已就位！")
+	case "quota_reset":
+		return "cheer", textutil.FirstNonEmpty(title, "账号配额已满血重置，随时火力全开！")
 	default:
 		return "idle", textutil.FirstNonEmpty(title, "收到新动态")
 	}
