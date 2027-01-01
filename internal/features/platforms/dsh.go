@@ -42,15 +42,74 @@ func detectDSHExecutable() string {
 			return custom
 		}
 	}
-	if p := findManagedOrPathCLI("dsh", ".cmd", ".exe"); p != "" {
+	// DSH NEXT 桌面版安装时会同时在 PATH 中生成 dsh.cmd 包装脚本（默认 DSH_DESKTOP_DEFAULT_PROFILE=desktop），
+	// 无参运行该脚本会被 Electron 桌面端拒绝（profile "desktop" is managed exclusively by the Electron application）。
+	// 因此优先探测原生桌面客户端可执行文件，不存在时再回退到独立 CLI。
+	var desktopCands []string
+	if local := localAppDataRoot(); local != "" {
+		desktopCands = append(desktopCands, filepath.Join(local, "Programs", "DSH NEXT", "DSH NEXT.exe"))
+	}
+	desktopCands = append(desktopCands, "/Applications/DSH NEXT.app/Contents/MacOS/DSH NEXT")
+	if p := firstExistingFile(desktopCands...); p != "" {
 		return p
 	}
-	var cands []string
-	if local := localAppDataRoot(); local != "" {
-		cands = append(cands, filepath.Join(local, "Programs", "DSH NEXT", "DSH NEXT.exe"))
+	if p := findManagedOrPathCLI("dsh", ".cmd", ".exe"); p != "" {
+		if resolved := resolveDSHWrapperDesktopExe(p); resolved != "" {
+			return resolved
+		}
+		return p
 	}
-	cands = append(cands, "/Applications/DSH NEXT.app/Contents/MacOS/DSH NEXT")
-	return firstExistingFile(cands...)
+	return ""
+}
+
+// resolveDSHWrapperDesktopExe 解析 dsh.cmd / dsh.bat 中声明的 DSH_EXE 桌面客户端路径（兼容自定义安装目录）。
+func resolveDSHWrapperDesktopExe(cmdPath string) string {
+	low := strings.ToLower(strings.TrimSpace(cmdPath))
+	if !strings.HasSuffix(low, ".cmd") && !strings.HasSuffix(low, ".bat") {
+		return ""
+	}
+	raw, err := os.ReadFile(cmdPath)
+	if err != nil || len(raw) > 32*1024 {
+		return ""
+	}
+	for _, line := range strings.Split(strings.ReplaceAll(string(raw), "\r\n", "\n"), "\n") {
+		trimmed := strings.TrimSpace(line)
+		lowLine := strings.ToLower(trimmed)
+		idx := strings.Index(lowLine, "dsh_exe=")
+		if idx < 0 {
+			continue
+		}
+		val := strings.TrimSpace(trimmed[idx+len("dsh_exe="):])
+		val = strings.Trim(val, `"'`)
+		if val == "" {
+			continue
+		}
+		expanded := expandWinPercentEnv(val)
+		if st, err := os.Stat(expanded); err == nil && !st.IsDir() {
+			return expanded
+		}
+	}
+	return ""
+}
+
+func expandWinPercentEnv(s string) string {
+	out := s
+	for _, key := range []string{"LOCALAPPDATA", "ProgramFiles", "ProgramFiles(x86)", "USERPROFILE", "APPDATA"} {
+		val := strings.TrimSpace(os.Getenv(key))
+		if val == "" {
+			continue
+		}
+		token := "%" + key + "%"
+		// Case-insensitive replacement for Windows batch env vars
+		for {
+			idx := strings.Index(strings.ToLower(out), strings.ToLower(token))
+			if idx < 0 {
+				break
+			}
+			out = out[:idx] + val + out[idx+len(token):]
+		}
+	}
+	return out
 }
 
 func detectDSHInstalled() bool {

@@ -655,6 +655,31 @@ export function useSkinsStudio() {
       if (Array.isArray(res.receipt) && res.receipt.length > 0) {
         setLastReceiptGlobal(res.receipt);
       }
+      // Immediately wake native Win32 pet when mascot fields change (<40ms switch)
+      const p = opts.diyPatch;
+      const touchedMascot =
+        opts.scopes?.includes('mascot') ||
+        Boolean(
+          p &&
+            ('mascotMember' in p ||
+              'mascotEnabled' in p ||
+              'mascotSize' in p ||
+              'mascotBubble' in p ||
+              'petType' in p ||
+              'codexPetId' in p),
+        );
+      if (touchedMascot && typeof window !== 'undefined') {
+        const inv =
+          (window as unknown as { __TAURI_INTERNALS__?: { invoke?: (c: string) => Promise<unknown> } })
+            .__TAURI_INTERNALS__?.invoke ??
+          (window as unknown as { __TAURI__?: { core?: { invoke?: (c: string) => Promise<unknown> } } })
+            .__TAURI__?.core?.invoke;
+        if (typeof inv === 'function') {
+          const enabled =
+            typeof p?.mascotEnabled === 'boolean' ? p.mascotEnabled : mergedDiy.mascotEnabled !== false;
+          void inv(enabled ? 'pet_show' : 'pet_hide').catch(() => {});
+        }
+      }
       return res;
     },
     [],

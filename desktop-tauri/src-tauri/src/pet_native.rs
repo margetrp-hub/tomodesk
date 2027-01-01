@@ -28,10 +28,10 @@ use windows::Win32::Foundation::{
 };
 use windows::Win32::Graphics::Gdi::{
     CreateCompatibleDC, CreateDIBSection, CreateFontW, DeleteDC, DeleteObject, DrawTextW,
-    SelectObject, SetBkMode, SetTextColor, AC_SRC_ALPHA, AC_SRC_OVER, ANTIALIASED_QUALITY,
-    BITMAPINFO, BITMAPINFOHEADER, BI_RGB, BLENDFUNCTION, CLIP_DEFAULT_PRECIS, DEFAULT_CHARSET,
-    DEFAULT_PITCH, DIB_RGB_COLORS, DT_LEFT, DT_NOPREFIX, DT_WORDBREAK, FF_DONTCARE, FW_MEDIUM,
-    FW_SEMIBOLD, HBITMAP, HDC, HFONT, OUT_DEFAULT_PRECIS, TRANSPARENT,
+    SelectObject, SetBkColor, SetBkMode, SetTextColor, AC_SRC_ALPHA, AC_SRC_OVER, BITMAPINFO,
+    BITMAPINFOHEADER, BI_RGB, BLENDFUNCTION, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS,
+    DEFAULT_CHARSET, DEFAULT_PITCH, DIB_RGB_COLORS, DT_CALCRECT, DT_LEFT, DT_NOPREFIX,
+    DT_WORDBREAK, FF_DONTCARE, FW_BOLD, FW_NORMAL, HBITMAP, HDC, HFONT, OPAQUE, OUT_DEFAULT_PRECIS,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::{
@@ -63,12 +63,18 @@ const ORB_CENTER_X: f32 = 210.0;
 const ORB_CENTER_Y: f32 = 166.0;
 const TIMER_FRAME_ID: usize = 1;
 const FRAME_INTERVAL_MS: u32 = 40; // 25fps
-const CONFIG_CHECK_MS: u64 = 1200;
+const CONFIG_CHECK_MS: u64 = 160;
 const FOREGROUND_CHECK_MS: u64 = 1400;
 const TOOL_COOLDOWN_SECS: u64 = 45;
 
 static NATIVE_PET_HWND: AtomicIsize = AtomicIsize::new(0);
 static NATIVE_PET_RUNNING: AtomicBool = AtomicBool::new(false);
+static PET_CONFIG_DIRTY: AtomicBool = AtomicBool::new(false);
+
+static MASCOT_PACK_CACHE: std::sync::OnceLock<Mutex<Option<(Instant, Arc<MascotPackDoc>)>>> =
+    std::sync::OnceLock::new();
+static VIDEO_CLIPS_CACHE: std::sync::OnceLock<Mutex<HashMap<String, Arc<LoadedVideoClips>>>> =
+    std::sync::OnceLock::new();
 
 pub fn angle_to_sector_16(dx: f64, dy: f64) -> usize {
     let deg = (dy.atan2(dx).to_degrees() + 360.0) % 360.0;
@@ -421,7 +427,7 @@ struct SkinDiyMeta {
     mascot_bubble: Option<bool>,
 }
 
-#[derive(serde::Deserialize, Default)]
+#[derive(Clone, serde::Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 struct MascotMemberEntry {
     avatar: String,
@@ -429,7 +435,7 @@ struct MascotMemberEntry {
     working: String,
 }
 
-#[derive(serde::Deserialize, Default)]
+#[derive(Clone, serde::Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 struct CustomMascotInfo {
     id: String,
@@ -437,7 +443,7 @@ struct CustomMascotInfo {
     accent: String,
 }
 
-#[derive(serde::Deserialize, Default)]
+#[derive(Clone, serde::Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 struct MascotPackDoc {
     members: HashMap<String, MascotMemberEntry>,
@@ -559,36 +565,51 @@ fn try_fetch_codex_sprite(shared: &Shared, prefer_id: Option<&str>) -> Option<Lo
     })
 }
 
-fn load_mascot_pack_doc(shared: &Shared) -> Option<MascotPackDoc> {
+fn load_mascot_pack_doc(shared: &Shared) -> Option<Arc<MascotPackDoc>> {
+    let cache = MASCOT_PACK_CACHE.get_or_init(|| Mutex::new(None));
+    if let Some((at, ref doc)) = *lock_or_recover(cache) {
+        if at.elapsed() < Duration::from_secs(60) {
+            return Some(Arc::clone(doc));
+        }
+    }
     let core_info = {
         let s = lock_or_recover(shared);
         s.url
             .clone()
             .map(|u| (u, s.core_token.clone().unwrap_or_default()))
     };
-    if let Some((url, token)) = core_info {
+    let fetched = if let Some((url, token)) = core_info {
         let mut headers: Vec<(&str, &str)> = Vec::new();
         if !token.is_empty() {
             headers.push(("X-AG-Token", &token));
         }
-        if let Some((200, body)) = http_request(
+        http_request(
             &url,
             "GET",
             "/api/pet/mascot-pack",
             &headers,
             None,
             Duration::from_secs(2),
-        ) {
-            if let Ok(doc) = serde_json::from_str::<MascotPackDoc>(&body) {
-                if !doc.members.is_empty() {
-                    return Some(doc);
-                }
+        )
+        .and_then(|(status, body)| {
+            if status == 200 {
+                serde_json::from_str::<MascotPackDoc>(&body).ok()
+            } else {
+                None
             }
-        }
-    }
-    let pack_path = aghub_dir()?.join("theme").join("core").join("mascot-pack.json");
-    let raw = std::fs::read_to_string(pack_path).ok()?;
-    serde_json::from_str::<MascotPackDoc>(&raw).ok()
+        })
+        .filter(|doc| !doc.members.is_empty())
+    } else {
+        None
+    };
+    let resolved = fetched.or_else(|| {
+        let pack_path = aghub_dir()?.join("theme").join("core").join("mascot-pack.json");
+        let raw = std::fs::read_to_string(pack_path).ok()?;
+        serde_json::from_str::<MascotPackDoc>(&raw).ok()
+    })?;
+    let arc = Arc::new(resolved);
+    *lock_or_recover(cache) = Some((Instant::now(), Arc::clone(&arc)));
+    Some(arc)
 }
 
 fn resolve_active_pet_state(shared: &Shared) -> ActivePetState {
@@ -683,10 +704,29 @@ fn spawn_video_clips_attach(
     member_id: String,
     signature: String,
 ) {
+    let vcache = VIDEO_CLIPS_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Some(cached) = lock_or_recover(vcache).get(&member_id).cloned() {
+        let mut g = lock_or_recover(&pet_state);
+        if g.signature == signature {
+            if let PetVisual::Portrait(ref mut p) = g.visual {
+                p.video_clips = Some(cached);
+                return;
+            }
+        }
+    }
     std::thread::Builder::new()
         .name("ohlao-pet-video-dec".into())
         .spawn(move || {
             decode_member_clips_progressive(&shared, &member_id, |clips| {
+                {
+                    let mut m = lock_or_recover(vcache);
+                    if m.len() >= 4 && !m.contains_key(&member_id) {
+                        if let Some(evict) = m.keys().next().cloned() {
+                            m.remove(&evict);
+                        }
+                    }
+                    m.insert(member_id.clone(), Arc::clone(&clips));
+                }
                 let mut g = lock_or_recover(&pet_state);
                 if g.signature != signature {
                     return;
@@ -852,22 +892,24 @@ impl TextScratch {
             return None;
         }
         let _ = SelectObject(dc, dib.into());
-        let _ = SetBkMode(dc, TRANSPARENT);
+        let _ = SetBkMode(dc, OPAQUE);
 
+        // 使用真实 hinted 字重（FW_BOLD / FW_NORMAL）+ CLEARTYPE_QUALITY，彻底避免
+        // GDI 对微软雅黑 FW_MEDIUM/FW_SEMIBOLD 伪粗体涂抹与黑底灰度反锯齿糊字。
         let face: Vec<u16> = "Microsoft YaHei UI\0".encode_utf16().collect();
         let font_title = CreateFontW(
-            -13,
+            -14,
             0,
             0,
             0,
-            FW_SEMIBOLD.0 as i32,
+            FW_BOLD.0 as i32,
             0,
             0,
             0,
             DEFAULT_CHARSET,
             OUT_DEFAULT_PRECIS,
             CLIP_DEFAULT_PRECIS,
-            ANTIALIASED_QUALITY,
+            CLEARTYPE_QUALITY,
             (DEFAULT_PITCH.0 | FF_DONTCARE.0) as u32,
             PCWSTR(face.as_ptr()),
         );
@@ -876,14 +918,14 @@ impl TextScratch {
             0,
             0,
             0,
-            FW_MEDIUM.0 as i32,
+            FW_NORMAL.0 as i32,
             0,
             0,
             0,
             DEFAULT_CHARSET,
             OUT_DEFAULT_PRECIS,
             CLIP_DEFAULT_PRECIS,
-            ANTIALIASED_QUALITY,
+            CLEARTYPE_QUALITY,
             (DEFAULT_PITCH.0 | FF_DONTCARE.0) as u32,
             PCWSTR(face.as_ptr()),
         );
@@ -898,7 +940,27 @@ impl TextScratch {
         })
     }
 
-    /// 用 GDI 抗锯齿绘制单段文本到黑底 scratch，并按亮度覆盖率 Alpha 合成到透明分层主 DIB
+    unsafe fn measure_text_height(&self, text: &str, max_w: i32, bold: bool) -> i32 {
+        let font = if bold { self.font_title } else { self.font_body };
+        let _ = SelectObject(self.dc, font.into());
+        let mut wide: Vec<u16> = text.encode_utf16().collect();
+        let mut rect = RECT {
+            left: 0,
+            top: 0,
+            right: max_w.clamp(1, self.w),
+            bottom: 0,
+        };
+        let _ = DrawTextW(
+            self.dc,
+            &mut wide,
+            &mut rect,
+            DT_LEFT | DT_WORDBREAK | DT_NOPREFIX | DT_CALCRECT,
+        );
+        (rect.bottom - rect.top).max(16)
+    }
+
+    /// 用原生 Windows ClearType 直接绘制在瓷白气泡底色（#FCFDFF）上，再以预乘 Alpha 写回分层 DIB，
+    /// 彻底保留次像素锐度、无灰边与伪粗体糊字。
     unsafe fn draw_text_onto(
         &self,
         dst: &mut [u8],
@@ -913,14 +975,31 @@ impl TextScratch {
         rgb: (f32, f32, f32),
         opacity: f32,
     ) {
+        const BG_R: u8 = 252;
+        const BG_G: u8 = 253;
+        const BG_B: u8 = 255;
+
         let rw = max_w.clamp(1, self.w);
         let rh = max_h.clamp(1, self.h);
         let slice = std::slice::from_raw_parts_mut(self.bits, (self.w * self.h * 4) as usize);
-        slice.fill(0);
+        for sy in 0..rh {
+            let row_off = (sy * self.w * 4) as usize;
+            for sx in 0..rw {
+                let i = row_off + (sx * 4) as usize;
+                slice[i] = BG_B;
+                slice[i + 1] = BG_G;
+                slice[i + 2] = BG_R;
+                slice[i + 3] = 255;
+            }
+        }
 
         let font = if bold { self.font_title } else { self.font_body };
         let _ = SelectObject(self.dc, font.into());
-        let _ = SetTextColor(self.dc, COLORREF(0x00FF_FFFF));
+        let cr = (rgb.0.clamp(0.0, 1.0) * 255.0).round() as u32;
+        let cg = (rgb.1.clamp(0.0, 1.0) * 255.0).round() as u32;
+        let cb = (rgb.2.clamp(0.0, 1.0) * 255.0).round() as u32;
+        let _ = SetBkColor(self.dc, COLORREF((BG_B as u32) << 16 | (BG_G as u32) << 8 | BG_R as u32));
+        let _ = SetTextColor(self.dc, COLORREF((cb << 16) | (cg << 8) | cr));
 
         let mut wide: Vec<u16> = text.encode_utf16().collect();
         let mut rect = RECT {
@@ -936,7 +1015,8 @@ impl TextScratch {
             DT_LEFT | DT_WORDBREAK | DT_NOPREFIX,
         );
 
-        let (tr, tg, tb) = rgb;
+        let a = (opacity.clamp(0.0, 1.0) * 0.98).clamp(0.0, 1.0);
+        let a_u8 = (a * 255.0).round() as u8;
         for sy in 0..rh {
             let oy = dst_y + sy;
             if oy < 0 || oy >= dst_h as i32 {
@@ -948,10 +1028,17 @@ impl TextScratch {
                     continue;
                 }
                 let si = ((sy * self.w + sx) * 4) as usize;
-                let cov = slice[si + 1] as f32 / 255.0; // G channel grayscale coverage
-                if cov > 0.01 {
-                    premul_bgra_put(dst, dst_w, dst_h, ox, oy, tr, tg, tb, cov * opacity);
+                let sb = slice[si];
+                let sg = slice[si + 1];
+                let sr = slice[si + 2];
+                if sr == BG_R && sg == BG_G && sb == BG_B {
+                    continue;
                 }
+                let di = ((oy as u32 * dst_w + ox as u32) * 4) as usize;
+                dst[di] = ((sb as f32) * a).round() as u8;
+                dst[di + 1] = ((sg as f32) * a).round() as u8;
+                dst[di + 2] = ((sr as f32) * a).round() as u8;
+                dst[di + 3] = a_u8;
             }
         }
     }
@@ -1116,13 +1203,14 @@ impl NativePetCtx {
             }
         }
 
-        // 3. 定时检测 `skin-diy.json` mtime 变动
-        if self.last_cfg_check.elapsed() >= Duration::from_millis(CONFIG_CHECK_MS) {
+        // 3. 实时信号或轻量轮询检测 `skin-diy.json` mtime 变动（支持 <40ms 秒切角色）
+        let forced_dirty = PET_CONFIG_DIRTY.swap(false, Ordering::SeqCst);
+        if forced_dirty || self.last_cfg_check.elapsed() >= Duration::from_millis(CONFIG_CHECK_MS) {
             self.last_cfg_check = now;
             let (_, mtime) = read_skin_diy_meta();
             let needs_init =
                 matches!(lock_or_recover(&self.pet_state).visual, PetVisual::FallbackOrb);
-            if mtime != self.last_diy_mtime || needs_init {
+            if forced_dirty || mtime != self.last_diy_mtime || needs_init {
                 self.last_diy_mtime = mtime;
                 self.trigger_async_reload();
             }
@@ -1394,47 +1482,55 @@ fn render_speech_bubble(
     alpha: f32,
 ) {
     let bx = 10.0_f32;
-    let by = 8.0_f32 + (1.0 - alpha) * 6.0;
     let bw = 262.0_f32;
-    let bh = 86.0_f32;
-    let br = 15.0_f32;
+    let body_h = scratch
+        .map(|ts| unsafe { ts.measure_text_height(&bubble.text, (bw - 26.0) as i32, false) })
+        .unwrap_or(36)
+        .clamp(19, 44);
+    let bh = (29.0 + body_h as f32 + 10.0).clamp(58.0, 84.0);
+    let by = (86.0 - bh).max(4.0) + (1.0 - alpha) * 4.0;
+    let br = 14.0_f32;
     let cx = bx + bw * 0.5;
     let cy = by + bh * 0.5;
     let hw = bw * 0.5;
     let hh = bh * 0.5;
 
-    // 1. 气泡柔影 + 磨砂瓷白主体 + 1.3px 强调色微边
+    // 1. 贴边柔影（消除底边与阴影间的透明白缝）+ 单层瓷白主体 + 最外缘 1px 发丝边
     let y0 = (by - 4.0).max(0.0) as i32;
-    let y1 = (by + bh + 12.0).min(h as f32 - 1.0) as i32;
-    let x0 = (bx - 4.0).max(0.0) as i32;
-    let x1 = (bx + bw + 4.0).min(w as f32 - 1.0) as i32;
+    let y1 = (by + bh + 11.0).min(h as f32 - 1.0) as i32;
+    let x0 = (bx - 5.0).max(0.0) as i32;
+    let x1 = (bx + bw + 5.0).min(w as f32 - 1.0) as i32;
+
+    let border_r = 0.80 * 0.60 + accent.0 * 0.40;
+    let border_g = 0.84 * 0.60 + accent.1 * 0.40;
+    let border_b = 0.90 * 0.60 + accent.2 * 0.40;
 
     for y in y0..=y1 {
         for x in x0..=x1 {
             let px = x as f32 + 0.5;
             let py = y as f32 + 0.5;
 
-            // Soft drop shadow
-            let sd = sdf_round_rect(px, py - 3.0, cx, cy, hw, hh, br);
-            if sd > 0.0 && sd < 9.0 {
-                let sh_a = (1.0 - smoothstep(0.0, 9.0, sd)) * 0.14 * alpha;
-                premul_bgra_put(buf, w, h, x, y, 0.05, 0.09, 0.18, sh_a);
+            let d = sdf_round_rect(px, py, cx, cy, hw, hh, br);
+
+            // Soft drop shadow seamlessly abutting the outer border (clamp sd >= 0 so there is zero gap below bottom edge)
+            if d > 0.0 {
+                let sd = sdf_round_rect(px, py - 1.5, cx, cy, hw, hh, br);
+                if sd < 7.5 {
+                    let sh_a = (1.0 - smoothstep(0.0, 7.5, sd.max(0.0))) * 0.13 * alpha;
+                    premul_bgra_put(buf, w, h, x, y, 0.06, 0.10, 0.20, sh_a);
+                }
             }
 
-            let d = sdf_round_rect(px, py, cx, cy, hw, hh, br);
-            if d <= 1.2 {
-                let cov = (1.0 - smoothstep(-0.7, 0.9, d)) * alpha;
-                // Porcelain white translucent fill
-                premul_bgra_put(buf, w, h, x, y, 0.99, 0.992, 1.0, cov * 0.96);
-                // Crisp subtle accent-tinted border
-                if d >= -1.6 && d <= 0.9 {
-                    let b_in = smoothstep(-1.6, -0.5, d);
-                    let b_out = 1.0 - smoothstep(0.0, 0.9, d);
-                    let ba = (b_in * b_out).clamp(0.0, 1.0) * alpha * 0.65;
-                    let br_c = 0.82 * 0.55 + accent.0 * 0.45;
-                    let bg_c = 0.85 * 0.55 + accent.1 * 0.45;
-                    let bb_c = 0.90 * 0.55 + accent.2 * 0.45;
-                    premul_bgra_put(buf, w, h, x, y, br_c, bg_c, bb_c, ba);
+            if d <= 0.75 {
+                let outer_cov = (1.0 - smoothstep(-0.35, 0.65, d)) * alpha;
+                if outer_cov > 0.002 {
+                    // Single crisp 1px outer hairline seamlessly blended at the outermost perimeter
+                    let rim_t = smoothstep(-1.45, -0.35, d);
+                    let r = 0.988 * (1.0 - rim_t) + border_r * rim_t;
+                    let g = 0.992 * (1.0 - rim_t) + border_g * rim_t;
+                    let b = 1.000 * (1.0 - rim_t) + border_b * rim_t;
+                    let fill_a = 0.975 * (1.0 - rim_t) + 0.92 * rim_t;
+                    premul_bgra_put(buf, w, h, x, y, r, g, b, outer_cov * fill_a);
                 }
             }
         }
@@ -1447,13 +1543,18 @@ fn render_speech_bubble(
         PetMood::Alert => (0.94, 0.38, 0.24),
         PetMood::Idle => (0.16, 0.70, 0.44),
     };
-    draw_filled_circle(buf, w, h, bx + 17.0, by + 18.0, 3.6, dot_col, alpha);
+    draw_filled_circle(buf, w, h, bx + 16.5, by + 16.5, 3.4, dot_col, alpha);
 
-    // 3. 两个可爱云朵尾巴小圆点指向右下角桌宠本体
-    draw_filled_circle(buf, w, h, 210.0, by + bh + 5.0, 5.2, (0.99, 0.992, 1.0), alpha * 0.95);
-    draw_filled_circle(buf, w, h, 214.0, by + bh + 15.0, 3.2, (0.99, 0.992, 1.0), alpha * 0.92);
+    // 3. 两个干净脱离气泡底边的云朵尾巴小圆点（带匹配微边框，绝不咬破底边）
+    let draw_tail_dot = |buf: &mut [u8], tx: f32, ty: f32, tr: f32| {
+        draw_filled_circle(buf, w, h, tx, ty + 1.2, tr + 1.2, (0.06, 0.10, 0.20), alpha * 0.10);
+        draw_filled_circle(buf, w, h, tx, ty, tr + 0.7, (border_r, border_g, border_b), alpha * 0.85);
+        draw_filled_circle(buf, w, h, tx, ty, tr - 0.3, (0.988, 0.992, 1.0), alpha * 0.97);
+    };
+    draw_tail_dot(buf, 208.0, by + bh + 7.5, 3.6);
+    draw_tail_dot(buf, 212.5, by + bh + 16.0, 2.2);
 
-    // 4. 原生 GDI 微软雅黑抗锯齿中文排版（标题行 + 正文台词）
+    // 4. 原生 Windows ClearType 微软雅黑锐利排版（标题行 + 正文台词，按实测行高完整显示无截断）
     if let Some(ts) = scratch {
         unsafe {
             ts.draw_text_onto(
@@ -1461,10 +1562,10 @@ fn render_speech_bubble(
                 w,
                 h,
                 &bubble.status,
-                (bx + 26.0) as i32,
-                (by + 10.0) as i32,
-                (bw - 38.0) as i32,
-                18,
+                (bx + 25.0) as i32,
+                (by + 9.0) as i32,
+                (bw - 36.0) as i32,
+                20,
                 true,
                 (accent.0 * 0.72 + 0.10, accent.1 * 0.72 + 0.10, accent.2 * 0.72 + 0.10),
                 alpha,
@@ -1475,11 +1576,11 @@ fn render_speech_bubble(
                 h,
                 &bubble.text,
                 (bx + 14.0) as i32,
-                (by + 31.0) as i32,
+                (by + 29.0) as i32,
                 (bw - 26.0) as i32,
-                48,
+                body_h + 2,
                 false,
-                (0.10, 0.12, 0.16),
+                (0.09, 0.11, 0.16),
                 alpha,
             );
         }
@@ -2028,6 +2129,7 @@ fn resolve_initial_position(app: &AppHandle) -> (i32, i32) {
 
 pub fn start_native_pet(app: &AppHandle, shared: &Shared) {
     if NATIVE_PET_RUNNING.swap(true, Ordering::SeqCst) {
+        PET_CONFIG_DIRTY.store(true, Ordering::SeqCst);
         let h = NATIVE_PET_HWND.load(Ordering::SeqCst);
         if h != 0 {
             unsafe {
@@ -2138,7 +2240,7 @@ pub fn start_native_pet(app: &AppHandle, shared: &Shared) {
                     }
                 };
                 let _ = SelectObject(mem_dc, dib.into());
-                let text_scratch = TextScratch::new(260, 64);
+                let text_scratch = TextScratch::new(260, 80);
 
                 let pet_state_arc = Arc::new(Mutex::new(init_state));
                 {

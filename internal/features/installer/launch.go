@@ -127,12 +127,38 @@ func ResolveWindowsCLILaunchTarget(exePath string) (bin string, args []string) {
 	return exePath, nil
 }
 
+func isDedicatedDesktopGUIExecutable(appID, exePath string) bool {
+	trimmed := strings.TrimSpace(exePath)
+	if trimmed == "" {
+		return false
+	}
+	low := strings.ToLower(trimmed)
+	if strings.HasSuffix(low, ".app") || strings.Contains(low, ".app/") || strings.Contains(low, `.app\`) {
+		return true
+	}
+	names := relaunchGUIProcessNames[strings.ToLower(strings.TrimSpace(appID))]
+	if len(names) == 0 {
+		return false
+	}
+	base := strings.TrimSuffix(strings.ToLower(filepath.Base(trimmed)), ".exe")
+	for _, n := range names {
+		if strings.EqualFold(base, strings.TrimSpace(n)) {
+			return true
+		}
+	}
+	return false
+}
+
 func launchWhitelistedApp(item BootstrapAppCatalogItem, exePath, workDir string) (string, error) {
 	if BootstrapLaunchRunnerOverride != nil {
 		return BootstrapLaunchRunnerOverride(item, exePath, workDir)
 	}
+	isDesktopGUI := item.Group != "cli" ||
+		strings.HasSuffix(strings.ToLower(exePath), ".app") ||
+		strings.HasPrefix(exePath, "aumid:") ||
+		isDedicatedDesktopGUIExecutable(item.AppID, exePath)
 	if textutil.IsRunningUnderGoTest() {
-		if item.Group == "cli" {
+		if !isDesktopGUI {
 			return "terminal", nil
 		}
 		return "desktop", nil
@@ -140,7 +166,7 @@ func launchWhitelistedApp(item BootstrapAppCatalogItem, exePath, workDir string)
 
 	extraLaunchEnv := platforms.PlatformExtraLaunchEnv(item.AppID)
 
-	if item.Group != "cli" || strings.HasSuffix(strings.ToLower(exePath), ".app") || strings.HasPrefix(exePath, "aumid:") {
+	if isDesktopGUI {
 		if strings.HasPrefix(exePath, "aumid:") && BootstrapTargetOS == "windows" {
 			aumid := strings.TrimSpace(strings.TrimPrefix(exePath, "aumid:"))
 			if aumid == "" || strings.ContainsAny(aumid, ";&|`\r\n") {

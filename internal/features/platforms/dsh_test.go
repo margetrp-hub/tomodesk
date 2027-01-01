@@ -179,3 +179,49 @@ func TestApplyDetectRestoreDSH(t *testing.T) {
 		t.Fatalf(".credentials.yaml should be removed after restore from scratch, err=%v", err)
 	}
 }
+
+func TestDetectDSHExecutablePrefersDesktopOverWrapper(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("AG_DSH_BIN", "")
+	t.Setenv("LOCALAPPDATA", tmp)
+
+	// 1. Both dsh.cmd wrapper in PATH and DSH NEXT.exe in LOCALAPPDATA exist -> must prefer DSH NEXT.exe
+	binDir := filepath.Join(tmp, "bin")
+	desktopDir := filepath.Join(tmp, "Programs", "DSH NEXT")
+	if err := os.MkdirAll(binDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(desktopDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	desktopExe := filepath.Join(desktopDir, "DSH NEXT.exe")
+	if err := os.WriteFile(desktopExe, []byte("MZ"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	wrapperPath := filepath.Join(binDir, "dsh.cmd")
+	wrapperBody := "@echo off\r\nset \"DSH_EXE=%LOCALAPPDATA%\\Programs\\DSH NEXT\\DSH NEXT.exe\"\r\n"
+	if err := os.WriteFile(wrapperPath, []byte(wrapperBody), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", binDir)
+
+	if got := detectDSHExecutable(); !strings.EqualFold(filepath.Clean(got), filepath.Clean(desktopExe)) {
+		t.Fatalf("detectDSHExecutable() = %q, want desktop exe %q", got, desktopExe)
+	}
+
+	// 2. Wrapper pointing to a custom desktop directory resolves to desktop exe
+	customExe := filepath.Join(tmp, "CustomDSH", "DSH NEXT.exe")
+	if err := os.MkdirAll(filepath.Dir(customExe), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(customExe, []byte("MZ"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	customWrapper := filepath.Join(binDir, "dsh-custom.cmd")
+	if err := os.WriteFile(customWrapper, []byte("@echo off\r\nset \"DSH_EXE="+customExe+"\"\r\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := resolveDSHWrapperDesktopExe(customWrapper); !strings.EqualFold(filepath.Clean(got), filepath.Clean(customExe)) {
+		t.Fatalf("resolveDSHWrapperDesktopExe() = %q, want %q", got, customExe)
+	}
+}

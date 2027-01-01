@@ -869,7 +869,8 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
     try {
       await saveDiyScopes({
         diyPatch: { mascotMember: next.id, mascotEnabled: true, petType: '3d', composerPetDisabled: true },
-        applyNow: true,
+        scopes: ['mascot'],
+        applyNow: false,
       });
     } catch {
       // keep optimistic switch
@@ -884,7 +885,8 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
     try {
       await saveDiyScopes({
         diyPatch: { petType: 'codex', codexPetId: pet.id, mascotEnabled: true, composerPetDisabled: true },
-        applyNow: true,
+        scopes: ['mascot'],
+        applyNow: false,
       });
     } catch {
       // keep optimistic switch
@@ -899,7 +901,7 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
     if (diy.mascotBubble === false) {
       patchDiyDraft({ mascotBubble: true });
       try {
-        await saveDiyScopes({ diyPatch: { mascotBubble: true }, applyNow: true });
+        await saveDiyScopes({ diyPatch: { mascotBubble: true }, scopes: ['mascot'], applyNow: false });
       } catch {
         // ignore
       }
@@ -923,7 +925,8 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
     try {
       await saveDiyScopes({
         diyPatch: { desktopOverlay: true, petType: '3d', mascotEnabled: true, composerPetDisabled: true },
-        applyNow: true,
+        scopes: ['mascot'],
+        applyNow: false,
       });
     } catch {
       // ignore

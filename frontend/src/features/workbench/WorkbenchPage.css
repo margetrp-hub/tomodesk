@@ -171,6 +171,14 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--ui-desk-raised, var(--ui-surface));
+  border: 1px solid var(--ui-desk-hairline, var(--ui-border));
+  box-shadow:
+    0 1px 2px color-mix(in srgb, var(--ui-text) 3.5%, transparent),
+    0 4px 12px -6px color-mix(in srgb, var(--ui-text) 6%, transparent);
 }
 
 .wb-toolbar-left {
@@ -178,14 +186,52 @@
   align-items: center;
   gap: 8px;
   flex: 1;
-  min-width: 0;
+  min-width: 220px;
+  flex-wrap: wrap;
 }
 
 .wb-toolbar-right {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.wb-view-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--ui-desk-subtle, var(--ui-soft));
+  border: 1px solid var(--ui-desk-hairline, var(--ui-border));
+  flex-shrink: 0;
+}
+
+.wb-view-btn {
+  width: 30px;
+  height: 28px;
+  border-radius: 8px;
+  border: 0;
+  background: transparent;
+  color: var(--ui-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+
+.wb-view-btn:hover {
+  color: var(--ui-text);
+}
+
+.wb-view-btn.active {
+  background: var(--ui-desk-raised, var(--ui-surface));
+  color: var(--ui-accent);
+  box-shadow: var(--ui-shadow-sm);
 }
 
 .wb-search-wrap {
@@ -207,10 +253,10 @@
 
 .wb-search-inp {
   width: 100%;
-  height: 32px;
-  border-radius: 9px;
-  border: 1px solid var(--ui-border);
-  background: color-mix(in srgb, var(--ui-soft) 55%, var(--ui-surface));
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid var(--ui-desk-hairline-strong, var(--ui-border));
+  background: var(--ui-desk-subtle, var(--ui-soft));
   color: var(--ui-text);
   font-family: inherit;
   font-size: 13px;
@@ -220,7 +266,7 @@
 }
 
 .wb-search-inp:focus {
-  background: var(--ui-surface);
+  background: var(--ui-desk-raised, var(--ui-surface));
   border-color: var(--ui-accent);
   box-shadow: var(--ui-shadow-focus);
 }
@@ -473,13 +519,13 @@
 .wb-cat-select.ui-combobox-select-trigger {
   width: auto;
   min-width: 108px;
-  height: 32px;
-  min-height: 32px;
-  padding: 0 9px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0 10px;
   gap: 6px;
-  border-radius: 8px;
-  border: 1px solid var(--ui-border);
-  background: var(--ui-surface);
+  border-radius: 10px;
+  border: 1px solid var(--ui-desk-hairline-strong, var(--ui-border));
+  background: var(--ui-desk-raised, var(--ui-surface));
   color: var(--ui-text);
   font-family: inherit;
   font-size: 12.5px;
@@ -487,7 +533,7 @@
   cursor: pointer;
   outline: none;
   flex-shrink: 0;
-  transition: border-color 140ms ease;
+  transition: border-color 140ms ease, background-color 140ms ease;
 }
 
 .wb-cat-select.ui-combobox-select-trigger:focus-visible {
@@ -839,9 +885,9 @@
 
 .wb-container {
   width: 100%;
-  max-width: 1040px;
+  max-width: 1480px;
   margin: 0 auto;
-  padding: 16px 24px 40px;
+  padding: 16px 26px 40px;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -852,7 +898,7 @@
   align-items: center;
   gap: 10px;
   padding-bottom: 10px;
-  border-bottom: 1px solid color-mix(in srgb, var(--ui-border) 68%, transparent);
+  border-bottom: 1px solid var(--ui-desk-hairline, var(--ui-border));
   min-width: 0;
 }
 
@@ -893,34 +939,35 @@
 }
 
 .wb-switcher-pill {
-  height: 27px;
-  padding: 0 9px 0 7px;
-  border-radius: 999px;
+  height: 30px;
+  padding: 0 11px 0 8px;
+  border-radius: 9px;
   border: 1px solid transparent;
   background: transparent;
   color: var(--ui-muted);
   font-family: inherit;
-  font-size: 12px;
-  font-weight: 500;
+  font-size: 12.5px;
+  font-weight: 520;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   cursor: pointer;
   white-space: nowrap;
   flex-shrink: 0;
-  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
 }
 
 .wb-switcher-pill:hover {
-  background: var(--ui-soft);
+  background: color-mix(in srgb, var(--ui-desk-raised, var(--ui-surface)) 72%, transparent);
   color: var(--ui-text);
 }
 
 .wb-switcher-pill.active {
-  background: var(--ui-surface);
-  border-color: var(--ui-border);
+  background: var(--ui-desk-raised, var(--ui-surface));
+  border-color: var(--ui-desk-hairline-strong, var(--ui-border));
   color: var(--ui-text);
-  font-weight: 580;
+  font-weight: 600;
+  box-shadow: var(--ui-shadow-sm);
 }
 
 @media (max-width: 860px) {

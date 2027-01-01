@@ -2,22 +2,24 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronDown,
   Cloud,
-  Download,
-  KeyRound,
+  LayoutGrid,
+  List,
   Plus,
   RefreshCw,
+  Rows3,
   Search,
-  UserCheck,
 } from 'lucide-react';
 import { UiButton, UiEmptyState } from '@ai-design-system/react/core';
-import { UiTabs } from '@ai-design-system/react/primitives';
+import { UiDropdownMenu, UiTabs, type UiMenuItem } from '@ai-design-system/react/primitives';
 import {
   formatPlatformName,
   formatTimeShort,
   OfficialAccountCard,
   ProviderKeyCard,
+  type AccountCardLayout,
   type ProviderBalanceEntry,
 } from '@/shared/ui/AccountCards';
+import { LocalTokenStrip } from '@/shared/ui/LocalTokenStrip';
 import { QuotaOverviewPanel } from '@/shared/ui/QuotaOverviewPanel';
 import { apiGet, apiPost, cleanHost } from '@/lib/api';
 import { readJsonPref, writeJsonPref } from '@/lib/uiPrefsSync';
@@ -68,6 +70,7 @@ function billingRespToEntry(b: BillingResponse): ProviderBalanceEntry {
 export function ProvidersPage() {
   const {
     state,
+    setActiveTab,
     refreshState,
     openCcsKeyModal,
     openOfficialModal,
@@ -81,8 +84,12 @@ export function ProvidersPage() {
     const saved = readJsonPref<{ filter?: string }>('ohlao_pv_view_prefs_v1', {});
     return saved.filter === 'official' || saved.filter === 'keys' ? saved.filter : 'all';
   });
+  const [cardLayout, setCardLayout] = useState<AccountCardLayout>(() => {
+    const saved = readJsonPref<{ layout?: string }>('ohlao_pv_view_prefs_v1', {});
+    if (saved.layout === 'compact' || saved.layout === 'list') return saved.layout;
+    return 'grid';
+  });
   const [search, setSearch] = useState('');
-  const [addMenuOpen, setAddMenuOpen] = useState(false);
   const [busyId, setBusyId] = useState('');
   const [refreshingAll, setRefreshingAll] = useState(false);
   const [cloudAcct, setCloudAcct] = useState<AccountState | null>(null);
@@ -96,14 +103,13 @@ export function ProvidersPage() {
   const [editingOfficialId, setEditingOfficialId] = useState('');
   const [editingOfficialLabel, setEditingOfficialLabel] = useState('');
 
-  const addMenuRef = useRef<HTMLDivElement | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
   const autoFetchedRef = useRef<Set<string>>(new Set());
   const pendingDeletesRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
 
   useEffect(() => {
-    writeJsonPref('ohlao_pv_view_prefs_v1', { filter });
-  }, [filter]);
+    writeJsonPref('ohlao_pv_view_prefs_v1', { filter, layout: cardLayout });
+  }, [filter, cardLayout]);
 
   // 0ms billing cache hydration before silent background refresh
   useEffect(() => {
@@ -134,24 +140,6 @@ export function ProvidersPage() {
       cancelled = true;
     };
   }, []);
-
-  useEffect(() => {
-    if (!addMenuOpen) return;
-    const onDown = (e: MouseEvent) => {
-      if (addMenuRef.current && !addMenuRef.current.contains(e.target as Node)) {
-        setAddMenuOpen(false);
-      }
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setAddMenuOpen(false);
-    };
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [addMenuOpen]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -593,10 +581,19 @@ export function ProvidersPage() {
   const showKeys = filter === 'all' || filter === 'keys';
   const totalVisible = (showOfficial ? officialAccounts.length : 0) + (showKeys ? apiKeys.length : 0);
 
+  const cardContainerClass =
+    cardLayout === 'grid'
+      ? 'ac-card-grid'
+      : cardLayout === 'compact'
+        ? 'ac-card-compact-grid'
+        : 'ac-card-list';
+
   return (
     <main className="ohlao-inset-pane pv-pane" aria-label="供应商与账号">
       <div className="pv-container">
-        {/* Clean Single-Row Header */}
+        <LocalTokenStrip client="all" onOpenDetail={() => setActiveTab('usage')} />
+
+        {/* Porcelain Elevated Action Toolbar */}
         <header className="pv-header">
           <div className="pv-header-left">
             <h2 className="pv-title">供应商</h2>
@@ -617,7 +614,7 @@ export function ProvidersPage() {
 
           <div className="pv-header-right">
             <div className="pv-search-wrap">
-              <Search size={13} className="pv-search-ico" />
+              <Search size={13.5} className="pv-search-ico" />
               <input
                 ref={searchRef}
                 type="search"
@@ -628,6 +625,40 @@ export function ProvidersPage() {
                 onChange={(e) => setSearch(e.target.value)}
               />
             </div>
+
+            <div className="pv-view-switch" role="group" aria-label="视图切换">
+              <button
+                type="button"
+                className={`pv-view-btn${cardLayout === 'grid' ? ' active' : ''}`}
+                title="详细卡片视图"
+                aria-label="详细卡片视图"
+                aria-pressed={cardLayout === 'grid'}
+                onClick={() => setCardLayout('grid')}
+              >
+                <LayoutGrid size={14} />
+              </button>
+              <button
+                type="button"
+                className={`pv-view-btn${cardLayout === 'compact' ? ' active' : ''}`}
+                title="紧凑多列视图"
+                aria-label="紧凑多列视图"
+                aria-pressed={cardLayout === 'compact'}
+                onClick={() => setCardLayout('compact')}
+              >
+                <Rows3 size={14} />
+              </button>
+              <button
+                type="button"
+                className={`pv-view-btn${cardLayout === 'list' ? ' active' : ''}`}
+                title="宽行列表视图"
+                aria-label="宽行列表视图"
+                aria-pressed={cardLayout === 'list'}
+                onClick={() => setCardLayout('list')}
+              >
+                <List size={14} />
+              </button>
+            </div>
+
             <button
               type="button"
               className={`pv-cloud-pill${cloudAcct?.loggedIn ? ' is-on' : ''}`}
@@ -656,75 +687,35 @@ export function ProvidersPage() {
               {!refreshingAll && <RefreshCw size={13} />}
               <span>刷新</span>
             </UiButton>
-            <div className="pv-add-wrap" ref={addMenuRef}>
-              <UiButton
-                variant="primary"
-                size="sm"
-                aria-expanded={addMenuOpen}
-                aria-haspopup="menu"
-                onClick={() => setAddMenuOpen((v) => !v)}
-              >
-                <Plus size={13} />
-                <span>添加</span>
-                <ChevronDown size={12} />
-              </UiButton>
-              {addMenuOpen && (
-                <div className="pv-add-menu" role="menu">
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="pv-add-item"
-                    onClick={() => {
-                      setAddMenuOpen(false);
-                      openOfficialModal('antigravity');
-                    }}
-                  >
-                    <UserCheck size={13} />
-                    <span>添加官方订阅账号</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="pv-add-item"
-                    onClick={() => {
-                      setAddMenuOpen(false);
-                      openCcsKeyModal({ mode: 'add' });
-                    }}
-                  >
-                    <KeyRound size={13} />
-                    <span>添加 API Key</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="pv-add-item"
-                    onClick={() => {
-                      setAddMenuOpen(false);
-                      openCloudAccountModal('cloud');
-                    }}
-                  >
-                    <Cloud size={13} />
-                    <span>云端账号 / 建 Key</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="pv-add-item"
-                    disabled={importingExt}
-                    onClick={() => {
-                      setAddMenuOpen(false);
-                      void handleImportExternal();
-                    }}
-                  >
-                    <Download size={13} />
-                    <span>
-                      导入外部账号
-                      {(extScan?.totalNew ?? 0) > 0 ? ` (${extScan?.totalNew})` : ''}
-                    </span>
-                  </button>
-                </div>
-              )}
-            </div>
+            <UiDropdownMenu
+              label="添加供应商或账号"
+              items={
+                [
+                  { id: 'official', label: '添加官方订阅账号' },
+                  { id: 'key', label: '添加 API Key' },
+                  { id: 'cloud', label: '云端账号 / 建 Key' },
+                  {
+                    id: 'import',
+                    label: `导入外部账号${(extScan?.totalNew ?? 0) > 0 ? ` (${extScan?.totalNew})` : ''}`,
+                    disabled: importingExt,
+                    separator: true,
+                  },
+                ] satisfies UiMenuItem[]
+              }
+              onSelect={(id) => {
+                if (id === 'official') openOfficialModal('antigravity');
+                else if (id === 'key') openCcsKeyModal({ mode: 'add' });
+                else if (id === 'cloud') openCloudAccountModal('cloud');
+                else if (id === 'import') void handleImportExternal();
+              }}
+              trigger={
+                <UiButton variant="primary" size="sm">
+                  <Plus size={13.5} />
+                  <span>添加账号</span>
+                  <ChevronDown size={12} />
+                </UiButton>
+              }
+            />
           </div>
         </header>
 
@@ -781,13 +772,14 @@ export function ProvidersPage() {
               activeIds={new Set(officialAccounts.filter((acc) => isOfficialActive(acc)).map((acc) => acc.id))}
               onSelectAccount={handleFocusOfficialCard}
             />
-            <div className="pv-card-grid">
+            <div className={cardContainerClass}>
               {officialAccounts.map((acc) => (
                 <OfficialAccountCard
                   key={acc.id}
                   account={acc}
                   active={isOfficialActive(acc)}
                   recommended={recommendedOfficialIds.has(acc.id)}
+                  layout={cardLayout}
                   showPlatformBadge
                   isEditing={editingOfficialId === acc.id}
                   editingLabel={editingOfficialLabel}
@@ -822,12 +814,13 @@ export function ProvidersPage() {
               <span className="pv-sec-title">API Key</span>
               <span className="pv-sec-count">{apiKeys.length}</span>
             </div>
-            <div className="pv-card-grid">
+            <div className={cardContainerClass}>
               {apiKeys.map((k) => (
                 <ProviderKeyCard
                   key={k.id}
                   entry={k}
                   active={false}
+                  layout={cardLayout}
                   showActivate={false}
                   assignClients={installedClients.map((p) => ({ id: p.id, name: p.name }))}
                   applying={busyId === `assign:${k.id}`}

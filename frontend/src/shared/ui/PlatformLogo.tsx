@@ -8,6 +8,8 @@ import clineLogo from '@/assets/brand-logos/cline.svg';
 import codebuddyLogo from '@/assets/brand-logos/codebuddy.svg';
 import codexLogo from '@/assets/brand-logos/codex.svg';
 import cursorLogo from '@/assets/brand-logos/cursor.svg';
+import droidLogo from '@/assets/brand-logos/droid.svg';
+import dshLogo from '@/assets/brand-logos/dsh.svg';
 import geminiLogo from '@/assets/brand-logos/gemini.svg';
 import kimiLogo from '@/assets/brand-logos/kimi.svg';
 import magpieLogo from '@/assets/brand-logos/magpie.svg';
@@ -24,6 +26,7 @@ import zedLogo from '@/assets/brand-logos/zed.svg';
 export interface PlatformLogoProps {
   id: string;
   size?: number;
+  plain?: boolean;
   className?: string;
   title?: string;
 }
@@ -58,6 +61,8 @@ const OFFICIAL_LOGOS: Record<string, OfficialBrandAsset> = {
   chatbox: { src: chatboxLogo, fullBleed: true },
   kimi: { src: kimiLogo, lightPlate: true },
   aider: { src: aiderLogo, fullBleed: true },
+  dsh: { src: dshLogo, fullBleed: true },
+  droid: { src: droidLogo, fullBleed: true },
   'windows-terminal': { src: windowsTerminalLogo, lightPlate: true },
 };
 
@@ -71,11 +76,13 @@ function normalizeClientId(raw: string): string {
   if (s === 'roo' || s === 'roocode') return 'roo-code';
   if (s === 'qwen-code') return 'qwen';
   if (s === 'codebuddy-cli') return 'codebuddy';
+  if (s === 'dsh-next' || s === 'dsh_next') return 'dsh';
+  if (s === 'factory-droid' || s === 'factory') return 'droid';
   if (s === 'vs-code') return 'vscode';
   return s;
 }
 
-export function PlatformLogo({ id, size = 24, className, title }: PlatformLogoProps) {
+export function PlatformLogo({ id, size = 24, plain = false, className, title }: PlatformLogoProps) {
   const norm = normalizeClientId(id);
   const asset = OFFICIAL_LOGOS[norm];
   const radius = Math.max(5, Math.round(size * 0.27));
@@ -108,8 +115,14 @@ export function PlatformLogo({ id, size = 24, className, title }: PlatformLogoPr
     );
   }
 
-  const pad = asset.fullBleed ? 0 : Math.max(2, Math.round(size * 0.14));
-  const plateClass = asset.fullBleed ? 'pl-logo-bleed' : asset.lightPlate ? 'pl-logo-plate' : '';
+  const pad = asset.fullBleed || plain ? 0 : Math.max(2, Math.round(size * 0.14));
+  const plateClass = plain
+    ? 'pl-logo-plain'
+    : asset.fullBleed
+      ? 'pl-logo-bleed'
+      : asset.lightPlate
+        ? 'pl-logo-plate'
+        : '';
   const combinedClass = ['pl-logo', plateClass, className].filter(Boolean).join(' ');
 
   return (

@@ -58,7 +58,7 @@ const DEFAULT_PACK = resolveThemePack('base');
 const DEFAULT_APPEARANCE: AppearancePrefs = {
   pack: DEFAULT_PACK?.id ?? 'base',
   design: (DEFAULT_PACK?.design as AppearanceDesign) ?? 'base',
-  palette: 'google',
+  palette: 'cobalt',
   mode: 'light',
   modePreference: 'light',
   material: 'solid',

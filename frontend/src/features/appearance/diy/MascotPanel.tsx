@@ -145,9 +145,11 @@ export function MascotPanel() {
     patchDiyDraft(patch);
     setBusy(true);
     try {
+      const needsClientApply = 'pixelPetPluginId' in patch || 'composerPetDisabled' in patch;
       await saveDiyScopes({
         diyPatch: patch,
-        applyNow: true,
+        scopes: ['mascot'],
+        applyNow: needsClientApply,
       });
       if (toastText) {
         appendLog(toastText, 'ok');

@@ -17,6 +17,7 @@ import {
   Play,
   Plus,
   RefreshCw,
+  Rows3,
   Search,
   UserCheck,
   Wrench,
@@ -38,8 +39,10 @@ import {
   OfficialAccountCard,
   ProviderKeyCard,
   resolveProtocolLabel,
+  type AccountCardLayout,
   type ProviderBalanceEntry,
 } from '@/shared/ui/AccountCards';
+import { LocalTokenStrip } from '@/shared/ui/LocalTokenStrip';
 import {
   ClientZoneMcpPanel,
   ClientZoneRulesPanel,
@@ -177,6 +180,7 @@ export function WorkbenchPage() {
     platformOrder,
     openAgentHome,
     openClientZone,
+    setActiveTab,
     refreshState,
     openCcsKeyModal,
     openOfficialModal,
@@ -191,9 +195,10 @@ export function WorkbenchPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [zoneTab, setZoneTab] = useState<'keys' | 'mcp' | 'rules'>('keys');
   const [credTypeFilter, setCredTypeFilter] = useState<'all' | 'official' | 'keys' | 'all_groups'>('all');
-  const [providerLayout, setProviderLayout] = useState<'grid' | 'list'>(() => {
+  const [providerLayout, setProviderLayout] = useState<AccountCardLayout>(() => {
     const saved = readJsonPref<{ layout?: string }>(WB_VIEW_PREFS_STORAGE, {});
-    return saved.layout === 'list' ? 'list' : 'grid';
+    if (saved.layout === 'list' || saved.layout === 'compact') return saved.layout;
+    return 'grid';
   });
   const [protoFilter, setProtoFilter] = useState<string>('all');
   const [credSort, setCredSort] = useState<CredSortMode>(() => {
@@ -1131,24 +1136,31 @@ export function WorkbenchPage() {
   return (
     <main className="ohlao-inset-pane wb-pane" aria-label={activePlat ? `${activePlat.name} 专区` : '工具专区'}>
       <div className="wb-container">
-        {/* Clean Back-to-Agent Breadcrumb + 1-Click Installed Tool Switcher */}
+        {/* Clean Back-to-Agent Breadcrumb + Logo-Backed 1-Click Installed Tool Switcher */}
         <div className="wb-breadcrumb-bar" aria-label="返回与快速切端">
           <button type="button" className="wb-back-btn" onClick={openAgentHome}>
             <ArrowLeft size={13.5} strokeWidth={1.9} />
             <span>全部应用</span>
           </button>
           {installedPlats.length > 1 && (
-            <UiTabs
-              className="wb-switcher-tabs"
-              variant="segment"
-              size="sm"
-              hidePanels
-              edgeFade
-              label="切换已安装工具"
-              value={activePlat?.id ?? ''}
-              onValueChange={(id) => openClientZone(id)}
-              items={installedPlats.map((p) => ({ value: p.id, label: p.name }))}
-            />
+            <div className="wb-switcher-pills" role="tablist" aria-label="切换已安装工具">
+              {installedPlats.map((p) => {
+                const isCur = p.id === activePlat?.id;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isCur}
+                    className={`wb-switcher-pill${isCur ? ' active' : ''}`}
+                    onClick={() => openClientZone(p.id)}
+                  >
+                    <PlatformLogo id={p.id} size={15} plain title={p.name} />
+                    <span>{p.name}</span>
+                  </button>
+                );
+              })}
+            </div>
           )}
         </div>
         {!activePlat ? (
@@ -1422,9 +1434,14 @@ export function WorkbenchPage() {
             {zoneTab === 'mcp' && <ClientZoneMcpPanel platform={activePlat} />}
             {zoneTab === 'rules' && <ClientZoneRulesPanel platform={activePlat} />}
 
-            {/* Unified Credentials View: Official Accounts + API KEYs in ONE 3-column grid with Dropdown Filters */}
+            {/* Unified Credentials View: Local Token Strip + Floating Toolbar + 3-Mode Cards */}
             {zoneTab === 'keys' && (
               <>
+                <LocalTokenStrip
+                  client={activePlat.id}
+                  onOpenDetail={() => setActiveTab('usage')}
+                />
+
                 <div className="wb-toolbar">
                   <div className="wb-toolbar-left">
                     <div className="wb-search-wrap">
@@ -1511,26 +1528,36 @@ export function WorkbenchPage() {
                       </div>
                     )}
 
-                    <div className="qt-filter-tabs" role="group" aria-label="视图切换">
+                    <div className="wb-view-switch" role="group" aria-label="视图切换">
                       <button
                         type="button"
-                        className={`qt-filter-tab${providerLayout === 'grid' ? ' active' : ''}`}
-                        title="3列卡片视图"
-                        aria-label="3列卡片视图"
+                        className={`wb-view-btn${providerLayout === 'grid' ? ' active' : ''}`}
+                        title="详细卡片视图"
+                        aria-label="详细卡片视图"
                         aria-pressed={providerLayout === 'grid'}
                         onClick={() => setProviderLayout('grid')}
                       >
-                        <LayoutGrid size={13} />
+                        <LayoutGrid size={14} />
                       </button>
                       <button
                         type="button"
-                        className={`qt-filter-tab${providerLayout === 'list' ? ' active' : ''}`}
-                        title="列表视图"
-                        aria-label="列表视图"
+                        className={`wb-view-btn${providerLayout === 'compact' ? ' active' : ''}`}
+                        title="紧凑多列视图"
+                        aria-label="紧凑多列视图"
+                        aria-pressed={providerLayout === 'compact'}
+                        onClick={() => setProviderLayout('compact')}
+                      >
+                        <Rows3 size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        className={`wb-view-btn${providerLayout === 'list' ? ' active' : ''}`}
+                        title="宽行列表视图"
+                        aria-label="宽行列表视图"
                         aria-pressed={providerLayout === 'list'}
                         onClick={() => setProviderLayout('list')}
                       >
-                        <List size={13} />
+                        <List size={14} />
                       </button>
                     </div>
                   </div>
@@ -1669,8 +1696,16 @@ export function WorkbenchPage() {
                   </div>
                 )}
 
-                {/* Unified 3-Column Card Grid: Official Accounts + API KEYs seamlessly together */}
-                <div className={providerLayout === 'grid' ? 'ac-card-grid' : 'ac-card-list'}>
+                {/* Unified 3-Mode Card Grid / Compact Grid / Wide 3-Column List */}
+                <div
+                  className={
+                    providerLayout === 'grid'
+                      ? 'ac-card-grid'
+                      : providerLayout === 'compact'
+                        ? 'ac-card-compact-grid'
+                        : 'ac-card-list'
+                  }
+                >
                   {/* 1. Official Accounts (or single clean Official Native card if 0 captured) */}
                   {credTypeFilter !== 'keys' &&
                     (officialAccountsForPlat.length > 0 ? (

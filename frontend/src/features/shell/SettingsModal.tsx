@@ -386,7 +386,6 @@ export function SettingsModal() {
   const [updateBusy, setUpdateBusy] = useState(false);
   const [upgrading, setUpgrading] = useState(false);
   const [resetBusy, setResetBusy] = useState(false);
-  const [petBusy, setPetBusy] = useState(false);
   const [extImportBusy, setExtImportBusy] = useState(false);
 
   // Self-heal, zero-secret profile share, protocol & shortcut
@@ -557,18 +556,24 @@ export function SettingsModal() {
   };
 
   const handlePetPatch = async (patch: Partial<typeof diy>, toastText?: string) => {
-    setPetBusy(true);
+    const prevDiy = { ...diy };
     patchDiyDraft(patch);
     try {
-      await saveDiyScopes({ diyPatch: patch, applyNow: true });
+      // Desktop pet switches only persist skin-diy.json (mascot scope, applyNow: false) —
+      // never rewrite 12 client theme configs on every character click!
+      await saveDiyScopes({ diyPatch: patch, scopes: ['mascot'], applyNow: false });
+      const nextEnabled =
+        typeof patch.mascotEnabled === 'boolean' ? patch.mascotEnabled : diy.mascotEnabled !== false;
       if (typeof patch.mascotEnabled === 'boolean') {
         void invokeTauri(patch.mascotEnabled ? 'pet_show' : 'pet_hide');
+      } else if (nextEnabled) {
+        // Immediately nudge the native Win32 pet loop to reload without waiting for poll interval
+        void invokeTauri('pet_show');
       }
-      if (toastText) pushToast({ text: toastText, tone: 'ok', durationMs: 2200 });
+      if (toastText) pushToast({ text: toastText, tone: 'ok', durationMs: 2000 });
     } catch (err) {
+      patchDiyDraft(prevDiy);
       pushToast({ text: `保存桌宠设置失败：${err instanceof Error ? err.message : String(err)}`, tone: 'err' });
-    } finally {
-      setPetBusy(false);
     }
   };
 
@@ -1589,7 +1594,6 @@ export function SettingsModal() {
                         label="启用桌宠"
                         hideLabel
                         checked={activePet3D}
-                        disabled={petBusy}
                         onCheckedChange={(on) =>
                           void handlePetPatch(
                             on
@@ -1627,7 +1631,7 @@ export function SettingsModal() {
                           label="全屏悬浮"
                           hideLabel
                           checked={Boolean(diy.desktopOverlay)}
-                          disabled={petBusy || !activePet3D}
+                          disabled={!activePet3D}
                           onCheckedChange={(on) =>
                             void handlePetPatch(
                               { desktopOverlay: on },
@@ -1646,7 +1650,7 @@ export function SettingsModal() {
                         label="显示对话气泡"
                         hideLabel
                         checked={diy.mascotBubble !== false}
-                        disabled={petBusy || !activePet3D}
+                        disabled={!activePet3D}
                         onCheckedChange={(on) => void handlePetPatch({ mascotBubble: on })}
                       />
                     </div>
@@ -1665,7 +1669,7 @@ export function SettingsModal() {
                             key={sz.id}
                             type="button"
                             className={`cm-seg-btn${(diy.mascotSize || 'standard') === sz.id ? ' active' : ''}`}
-                            disabled={petBusy || !activePet3D}
+                            disabled={!activePet3D}
                             onClick={() => void handlePetPatch({ mascotSize: sz.id })}
                           >
                             {sz.label}
@@ -1688,7 +1692,6 @@ export function SettingsModal() {
                           key={p.id}
                           type="button"
                           className={`cm-pet-card${active ? ' active' : ''}`}
-                          disabled={petBusy}
                           onClick={() =>
                             void handlePetPatch(
                               { mascotMember: p.id, mascotEnabled: true, petType: '3d', composerPetDisabled: true },
