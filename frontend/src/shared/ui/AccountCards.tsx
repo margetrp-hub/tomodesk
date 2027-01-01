@@ -12,6 +12,7 @@ import {
   MoreHorizontal,
   Pencil,
   Play,
+  Plus,
   RefreshCw,
   Send,
   X,
@@ -483,18 +484,52 @@ export function OfficialAccountCard({
     }
   };
 
-  // Compact 3-Column Overview Card (Screenshot 2 & 3 style)
-  if (layout === 'compact') {
+  const handlePointerMove = (e: React.PointerEvent<HTMLElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    e.currentTarget.style.setProperty('--ti-mx', `${e.clientX - rect.left}px`);
+    e.currentTarget.style.setProperty('--ti-my', `${e.clientY - rect.top}px`);
+  };
+
+  // Compute lowest remaining % & nearest reset label for List view telemetry
+  let lowestPct: number | null = null;
+  let lowestLevel: 'ok' | 'warn' | 'err' | 'muted' = 'ok';
+  let nearestReset = '';
+  const flatWindows: Array<{ famName: string; dotTone: string; label: string; pct: number | null; level: 'ok' | 'warn' | 'err' | 'muted' }> = [];
+  for (const fam of families) {
+    for (const win of fam.windows) {
+      flatWindows.push({
+        famName: fam.name,
+        dotTone: fam.dotTone,
+        label: win.label,
+        pct: win.pct,
+        level: win.level,
+      });
+      if (win.pct !== null && (lowestPct === null || win.pct < lowestPct)) {
+        lowestPct = win.pct;
+        lowestLevel = win.level;
+        if (win.subLabel) nearestReset = win.subLabel;
+      }
+    }
+  }
+
+  // ── 1. Pixel-Locked Horizontal List Row (Unified Brushed Titanium 5-Column Grid) ──
+  if (layout === 'list') {
     return (
       <article
-        className={`ac-card is-compact${active ? ' is-active' : ''}${recommended ? ' is-recommended' : ''}`}
+        className={`ac-ti-row ac-ti-official-row${active ? ' is-active' : ''}${recommended ? ' is-recommended' : ''}`}
         data-official-card={account.id}
+        onPointerMove={handlePointerMove}
       >
-        <div className="ac-card-head">
-          <div className="ac-card-id">
-            {showPlatformBadge && (
-              <PlatformLogo id={account.platform} size={17} plain title={formatPlatformName(account.platform)} />
-            )}
+        {/* Col 1: Pinhole LED + Identity + Note/Platform */}
+        <div className="ac-ti-row-id">
+          <span
+            className={`ac-ti-led${active ? ' is-active' : q?.status === 'expired' ? ' is-err' : ''}`}
+            aria-hidden="true"
+          />
+          {showPlatformBadge && (
+            <PlatformLogo id={account.platform} size={18} plain title={formatPlatformName(account.platform)} />
+          )}
+          <div className="ac-ti-row-id-txt">
             {isEditing ? (
               <div className="ac-rename-row">
                 <input
@@ -509,32 +544,217 @@ export function OfficialAccountCard({
                     if (e.key === 'Escape') onCancelEdit();
                   }}
                 />
-                <button type="button" className="ac-ico-btn sm" aria-label="保存备注" onClick={onSaveEdit}>
+                <button type="button" className="ac-ti-ico-btn" aria-label="保存备注" onClick={onSaveEdit}>
                   <Check size={12} />
                 </button>
-                <button type="button" className="ac-ico-btn sm" aria-label="取消" onClick={onCancelEdit}>
+                <button type="button" className="ac-ti-ico-btn" aria-label="取消" onClick={onCancelEdit}>
                   <X size={12} />
                 </button>
               </div>
             ) : (
-              <span className={`ac-card-title${active ? ' is-accent-ink' : ''}`} title={title}>
-                {title}
-              </span>
+              <div className="ac-ti-row-title-line">
+                <span className="ac-ti-row-title" title={title}>
+                  {title}
+                </span>
+              </div>
             )}
+            <div className="ac-ti-row-sub">
+              {noteLabel && <span className="ac-ti-sub-mono">{noteLabel}</span>}
+              {!noteLabel && showPlatformBadge && (
+                <span className="ac-ti-sub-mono">{formatPlatformName(account.platform)}</span>
+              )}
+              {!noteLabel && !showPlatformBadge && (
+                <span className="ac-ti-sub-mono">{timeStamp ? `切换于 ${timeStamp}` : '官方 OAuth 账号'}</span>
+              )}
+            </div>
           </div>
-          <div className="ac-head-badges">
-            {active && <span className="ac-badge-cur">当前</span>}
-            {!active && recommended && <span className="ac-badge-rec">推荐</span>}
-            {tierCompact && (
+        </div>
+
+        {/* Col 2: Tier Jewel + Status / Credits */}
+        <div className="ac-ti-row-spec">
+          <div className="ac-ti-row-spec-top">
+            {tierCompact ? (
               <span className={`ac-badge-tier is-${tierTone}`} title={tierTxt}>
                 {tierCompact}
               </span>
+            ) : (
+              <span className="ac-ti-etched">OFFICIAL</span>
             )}
+            {!active && recommended && (
+              <span className="ac-badge-rec" title="当前同端账号余量偏低，此备用号额度最充裕">
+                推荐接力
+              </span>
+            )}
+          </div>
+          <div className="ac-ti-row-spec-sub">
+            {q?.extraText || (timeStamp ? `同步 ${timeStamp}` : '点击刷新同步配额')}
+          </div>
+        </div>
+
+        {/* Col 3: Inline Quota Window Pills */}
+        <div className="ac-ti-row-key ac-ti-off-list-quota">
+          {flatWindows.length > 0 ? (
+            <div className="ac-ti-off-chips">
+              {flatWindows.slice(0, 2).map((w, idx) => (
+                <span key={idx} className="ac-ti-off-chip" title={`${w.famName} · ${w.label}`}>
+                  <span className={`ac-fam-dot is-${w.dotTone}`} aria-hidden="true" />
+                  <span className="ac-ti-off-chip-lbl">{w.label}</span>
+                  <span className={`ac-ti-off-chip-pct is-${w.level}`}>
+                    {w.pct === null ? '—' : `${w.pct}%`}
+                  </span>
+                </span>
+              ))}
+            </div>
+          ) : q?.status === 'expired' ? (
+            <button type="button" className="ac-ti-retry-link" onClick={onReauth}>
+              令牌已过期 · 重授
+            </button>
+          ) : (
+            <span className="ac-ti-key-mono">待同步配额</span>
+          )}
+        </div>
+
+        {/* Col 4: Lowest Remaining % + Reset Countdown */}
+        <div className="ac-ti-row-bal">
+          {lowestPct !== null ? (
+            <>
+              <div className={`ac-ti-row-money is-pct-${lowestLevel}`}>
+                <span className="ac-ti-whole">{lowestPct}%</span>
+              </div>
+              <div className="ac-ti-row-bal-sub">{nearestReset || '最低窗口余量'}</div>
+            </>
+          ) : q?.status === 'expired' ? (
+            <span className="ac-ti-row-err">需重新授权</span>
+          ) : (
+            <>
+              <span className="ac-ti-row-muted">未同步</span>
+              <span className="ac-ti-row-bal-sub">官方配额</span>
+            </>
+          )}
+        </div>
+
+        {/* Col 5: Controls + Fixed-Width 78px CTA */}
+        <div className="ac-ti-row-acts">
+          <div className="ac-ti-tool-strip ac-ti-hover-fade">
+            {active && onRelaunch && (
+              <button
+                type="button"
+                className="ac-ti-ico-btn"
+                disabled={relaunching}
+                title="启动客户端"
+                aria-label="启动客户端"
+                onClick={onRelaunch}
+              >
+                {relaunching ? <Loader2 size={13.5} className="ac-spin" /> : <Play size={13.5} />}
+              </button>
+            )}
+            <button
+              type="button"
+              className={`ac-ti-ico-btn${refreshing ? ' is-spin' : ''}`}
+              disabled={refreshing}
+              title="刷新实时额度"
+              aria-label="刷新实时额度"
+              onClick={onRefresh}
+            >
+              <RefreshCw size={13.5} />
+            </button>
+            <UiDropdownMenu
+              label="账号更多操作"
+              items={moreMenuItems}
+              onSelect={handleMoreSelect}
+              trigger={
+                <button type="button" className="ac-ti-ico-btn" title="更多操作" aria-label="更多操作">
+                  <MoreHorizontal size={14} />
+                </button>
+              }
+            />
+          </div>
+
+          {active ? (
+            <span className="ac-ti-active-pill is-row">
+              <Check size={12} strokeWidth={2.4} />
+              <span>使用中</span>
+            </span>
+          ) : (
+            <button
+              type="button"
+              className="ac-ti-switch-btn is-row"
+              disabled={switching}
+              onClick={onSwitch}
+            >
+              {switching ? <Loader2 size={12} className="ac-spin" /> : null}
+              <span>{switching ? '切换中…' : '切换'}</span>
+            </button>
+          )}
+        </div>
+      </article>
+    );
+  }
+
+  // ── 2. Compact Overview Card (Unified Brushed Titanium) ──
+  if (layout === 'compact') {
+    return (
+      <article
+        className={`ac-ti-card is-compact ac-ti-official${active ? ' is-active' : ''}${recommended ? ' is-recommended' : ''}`}
+        data-official-card={account.id}
+        onPointerMove={handlePointerMove}
+      >
+        <div className="ac-ti-head">
+          <div className="ac-ti-ident">
+            <div className="ac-ti-name-row">
+              <span
+                className={`ac-ti-led${active ? ' is-active' : q?.status === 'expired' ? ' is-err' : ''}`}
+                aria-hidden="true"
+              />
+              {showPlatformBadge && (
+                <PlatformLogo id={account.platform} size={17} plain title={formatPlatformName(account.platform)} />
+              )}
+              {isEditing ? (
+                <div className="ac-rename-row">
+                  <input
+                    type="text"
+                    className="ac-rename-inp"
+                    value={editingLabel}
+                    autoFocus
+                    placeholder="输入账号备注…"
+                    onChange={(e) => onEditingLabelChange(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') onSaveEdit();
+                      if (e.key === 'Escape') onCancelEdit();
+                    }}
+                  />
+                  <button type="button" className="ac-ti-ico-btn" aria-label="保存备注" onClick={onSaveEdit}>
+                    <Check size={12} />
+                  </button>
+                  <button type="button" className="ac-ti-ico-btn" aria-label="取消" onClick={onCancelEdit}>
+                    <X size={12} />
+                  </button>
+                </div>
+              ) : (
+                <span className="ac-ti-title" title={title}>
+                  {title}
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="ac-ti-head-right">
+            {!active && recommended && <span className="ac-badge-rec">推荐</span>}
+            {tierCompact ? (
+              <span className={`ac-badge-tier is-${tierTone}`} title={tierTxt}>
+                {tierCompact}
+              </span>
+            ) : active ? (
+              <span className="ac-ti-etched">
+                <span className="ac-ti-etched-dot" aria-hidden="true" />
+                <span>ACTIVE</span>
+              </span>
+            ) : null}
           </div>
         </div>
 
         {/* Inline Dot Quota Summary Lines */}
-        <div className="ac-compact-lines">
+        <div className="ac-ti-compact-lines">
           {families.length > 0 ? (
             families.map((fam) => (
               <div key={fam.id} className="ac-compact-line">
@@ -554,125 +774,130 @@ export function OfficialAccountCard({
           ) : q?.status === 'expired' ? (
             <div className="ac-compact-status">
               <span className="ac-warn-pill sm">令牌已过期</span>
-              <button type="button" className="ac-text-link" onClick={onReauth}>
+              <button type="button" className="ac-ti-retry-link" onClick={onReauth}>
                 重新授权
               </button>
             </div>
           ) : (
-            <div className="ac-compact-hint">点右侧刷新同步配额</div>
+            <div className="ac-ti-meta-line">点右侧刷新同步配额</div>
           )}
+          {q?.extraText && <div className="ac-ti-credits-line">{q.extraText}</div>}
         </div>
 
-        {/* Inline Quick Controls */}
-        <div className="ac-compact-acts">
-          <button type="button" className="ac-meta-pill" onClick={onStartEdit} title="设置或修改备注">
-            <FileText size={11.5} />
-            <span>{noteLabel || '加备注'}</span>
-          </button>
-          {active ? (
-            onRelaunch && (
+        {/* Bottom Machined Groove */}
+        <div className="ac-ti-foot">
+          <div className="ac-ti-spec" onClick={onStartEdit} title="设置或修改备注">
+            <span className="ac-ti-key-sub ac-ti-note-trigger">
+              <FileText size={11} />
+              <span>{noteLabel || (timeStamp ? timeStamp : '加备注')}</span>
+            </span>
+          </div>
+          <div className="ac-ti-foot-right">
+            <div className="ac-ti-tool-strip ac-ti-hover-fade">
               <button
                 type="button"
-                className="ac-compact-ico"
-                disabled={relaunching}
-                title="启动客户端"
-                aria-label="启动客户端"
-                onClick={onRelaunch}
+                className={`ac-ti-ico-btn${refreshing ? ' is-spin' : ''}`}
+                disabled={refreshing}
+                title="刷新实时额度"
+                aria-label="刷新实时额度"
+                onClick={onRefresh}
               >
-                {relaunching ? <Loader2 size={12.5} className="ac-spin" /> : <Play size={12.5} />}
+                <RefreshCw size={13} />
               </button>
-            )
-          ) : (
-            <button
-              type="button"
-              className="ac-compact-ico is-primary"
-              disabled={switching}
-              title="切换到此账号"
-              aria-label="切换到此账号"
-              onClick={onSwitch}
-            >
-              {switching ? <Loader2 size={12.5} className="ac-spin" /> : <Play size={12.5} />}
-            </button>
-          )}
-          <button
-            type="button"
-            className={`ac-compact-ico${refreshing ? ' is-spin' : ''}`}
-            disabled={refreshing}
-            title="刷新实时额度"
-            aria-label="刷新实时额度"
-            onClick={onRefresh}
-          >
-            <RefreshCw size={12.5} />
-          </button>
-          <UiDropdownMenu
-            label="账号更多操作"
-            items={moreMenuItems}
-            onSelect={handleMoreSelect}
-            trigger={
+              <UiDropdownMenu
+                label="账号更多操作"
+                items={moreMenuItems}
+                onSelect={handleMoreSelect}
+                trigger={
+                  <button type="button" className="ac-ti-ico-btn" title="更多操作" aria-label="更多操作">
+                    <MoreHorizontal size={13.5} />
+                  </button>
+                }
+              />
+            </div>
+            {active ? (
+              <span className="ac-ti-active-pill">
+                <Check size={12} strokeWidth={2.4} />
+                <span>使用中</span>
+              </span>
+            ) : (
               <button
                 type="button"
-                className="ac-compact-ico"
-                title="更多操作"
-                aria-label="更多操作"
+                className="ac-ti-switch-btn"
+                disabled={switching}
+                onClick={onSwitch}
               >
-                <MoreHorizontal size={13} />
+                {switching ? <Loader2 size={12} className="ac-spin" /> : null}
+                <span>{switching ? '切换中…' : '切换'}</span>
               </button>
-            }
-          />
-        </div>
-
-        {q?.extraText && <div className="ac-credits-line">{q.extraText}</div>}
-
-        <div className="ac-compact-foot">
-          <Clock size={12} />
-          <span>{timeStamp ? `切换时间: ${timeStamp}` : '尚未同步'}</span>
+            )}
+          </div>
         </div>
       </article>
     );
   }
 
-  // Detailed Card (`grid`) & Wide Horizontal Row (`list`)
+  // ── 3. Detailed Card (`grid`) — Apple Space Black Brushed Titanium (Active) & Bead-Blasted Silver (Standby) ──
   return (
     <article
-      className={`ac-card${layout === 'list' ? ' is-list' : ''}${active ? ' is-active' : ''}${recommended ? ' is-recommended' : ''}`}
+      className={`ac-ti-card ac-ti-official${active ? ' is-active' : ''}${recommended ? ' is-recommended' : ''}`}
       data-official-card={account.id}
+      onPointerMove={handlePointerMove}
     >
-      {/* Header Row: Email + Soft Active Pill + Jewel Tier Pill */}
-      <div className="ac-card-head">
-        <div className="ac-card-id">
-          {showPlatformBadge && (
-            <PlatformLogo id={account.platform} size={20} plain title={formatPlatformName(account.platform)} />
-          )}
-          {isEditing ? (
-            <div className="ac-rename-row">
-              <input
-                type="text"
-                className="ac-rename-inp"
-                value={editingLabel}
-                autoFocus
-                placeholder="输入账号备注…"
-                onChange={(e) => onEditingLabelChange(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') onSaveEdit();
-                  if (e.key === 'Escape') onCancelEdit();
-                }}
-              />
-              <button type="button" className="ac-ico-btn sm" aria-label="保存备注" onClick={onSaveEdit}>
-                <Check size={12} />
-              </button>
-              <button type="button" className="ac-ico-btn sm" aria-label="取消" onClick={onCancelEdit}>
-                <X size={12} />
-              </button>
-            </div>
-          ) : (
-            <span className="ac-card-title" title={title}>
-              {title}
+      {/* Top Bar: Pinhole LED + Email + Jewel Tier / Etched Status */}
+      <div className="ac-ti-head">
+        <div className="ac-ti-ident">
+          <div className="ac-ti-name-row">
+            <span
+              className={`ac-ti-led${active ? ' is-active' : q?.status === 'expired' ? ' is-err' : ''}`}
+              aria-hidden="true"
+            />
+            {showPlatformBadge && (
+              <PlatformLogo id={account.platform} size={18} plain title={formatPlatformName(account.platform)} />
+            )}
+            {isEditing ? (
+              <div className="ac-rename-row">
+                <input
+                  type="text"
+                  className="ac-rename-inp"
+                  value={editingLabel}
+                  autoFocus
+                  placeholder="输入账号备注…"
+                  onChange={(e) => onEditingLabelChange(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') onSaveEdit();
+                    if (e.key === 'Escape') onCancelEdit();
+                  }}
+                />
+                <button type="button" className="ac-ti-ico-btn" aria-label="保存备注" onClick={onSaveEdit}>
+                  <Check size={12} />
+                </button>
+                <button type="button" className="ac-ti-ico-btn" aria-label="取消" onClick={onCancelEdit}>
+                  <X size={12} />
+                </button>
+              </div>
+            ) : (
+              <span className="ac-ti-title" title={title}>
+                {title}
+              </span>
+            )}
+          </div>
+          <div className="ac-ti-host-row ac-ti-off-meta">
+            <span className="ac-ti-meta-clock">
+              <Clock size={11.5} />
+              <span>{timeStamp ? timeStamp : '尚未同步'}</span>
             </span>
-          )}
+            <button type="button" className="ac-ti-note-btn" onClick={onStartEdit} title="设置或修改备注">
+              <FileText size={11} />
+              <span>{noteLabel || '加备注'}</span>
+            </button>
+            {showPlatformBadge && (
+              <span className="ac-ti-plat-chip">{formatPlatformName(account.platform)}</span>
+            )}
+          </div>
         </div>
 
-        <div className="ac-head-badges">
-          {active && <span className="ac-badge-cur">当前</span>}
+        <div className="ac-ti-head-right">
           {!active && recommended && (
             <span className="ac-badge-rec" title="当前同端账号余量偏低，此备用号额度最充裕">
               推荐接力
@@ -683,34 +908,22 @@ export function OfficialAccountCard({
               {tierCompact}
             </span>
           ) : (
-            <span className="ac-badge-tier is-unknown">待识别</span>
+            <span className="ac-ti-etched">
+              {active && <span className="ac-ti-etched-dot" aria-hidden="true" />}
+              <span>{active ? 'ACTIVE' : 'OFFICIAL'}</span>
+            </span>
           )}
         </div>
       </div>
 
-      {/* Meta Strip: Timestamp + Hairline Pills */}
-      <div className="ac-meta-row">
-        <span className="ac-meta-item">
-          <Clock size={12.5} />
-          <span>{timeStamp ? `切换时间: ${timeStamp}` : '尚未同步'}</span>
-        </span>
-        <button type="button" className="ac-meta-pill" onClick={onStartEdit} title="设置或修改备注">
-          <FileText size={11.5} />
-          <span>{noteLabel || '加备注'}</span>
-        </button>
-        {showPlatformBadge && (
-          <span className="ac-meta-pill muted">{formatPlatformName(account.platform)}</span>
-        )}
-      </div>
-
-      {/* Structured 2-Column Family Quota Matrix */}
-      <div className="ac-quota-body">
+      {/* Center Multi-Family Quota Matrix (High-Contrast Machined Meters) */}
+      <div className="ac-ti-quota-body">
         {families.length > 0 ? (
           <div className="ac-quota-matrix">
             {families.map((fam) => (
               <div key={fam.id} className="ac-qfam-row">
                 <div className="ac-qfam-brand">
-                  <PlatformLogo id={fam.logoId} size={28} plain title={fam.name} />
+                  <PlatformLogo id={fam.logoId} size={24} plain title={fam.name} />
                   <span className="ac-qfam-name">{fam.name}</span>
                 </div>
                 <div className={`ac-qfam-bars${fam.windows.length === 1 ? ' is-single' : ''}`}>
@@ -738,91 +951,302 @@ export function OfficialAccountCard({
             ))}
           </div>
         ) : q?.status === 'expired' ? (
-          <div className="ac-status-box">
+          <div className="ac-ti-status-box">
             <span className="ac-warn-pill" title={q.error || '令牌已过期'}>
               令牌已过期
             </span>
-            <UiButton variant="outline" size="sm" onClick={onReauth}>
-              重新授权
-            </UiButton>
+            <button type="button" className="ac-ti-retry-link" onClick={onReauth}>
+              重新登录授权
+            </button>
           </div>
         ) : q?.status === 'rate_limited' || q?.status === 'error' ? (
-          <div className="ac-status-box">
+          <div className="ac-ti-status-box">
             <span className="ac-warn-pill" title={q.error || ''}>
               同步受限
             </span>
-            <span className="ac-status-hint">{q.error || '请稍后点右下角刷新'}</span>
+            <span className="ac-ti-meta-line">{q.error || '请稍后点右下角刷新'}</span>
           </div>
         ) : (
-          <div className="ac-status-box">
-            <span className="ac-status-hint">点击右下角刷新按钮同步 5h 与周限配额</span>
+          <div className="ac-ti-status-box">
+            <span className="ac-ti-meta-line">点击右下角刷新同步 5h 与周限配额</span>
           </div>
         )}
 
-        {q?.extraText && <div className="ac-credits-line">{q.extraText}</div>}
+        {q?.extraText && <div className="ac-ti-credits-line">{q.extraText}</div>}
       </div>
 
-      {/* Footer Action Bar: Soft Primary Pill + 36px Square Icon Controls + Floating UiDropdownMenu */}
-      <div className="ac-card-foot">
-        <div className="ac-foot-primary">
-          {active ? (
-            <>
-              <span className="ac-active-btn">
-                <Check size={14} />
-                <span>使用中</span>
-              </span>
-              {onRelaunch && (
-                <button
-                  type="button"
-                  className="ac-relaunch-btn"
-                  disabled={relaunching}
-                  title="启动并刷新客户端窗口"
-                  onClick={onRelaunch}
-                >
-                  {relaunching ? <Loader2 size={13} className="ac-spin" /> : <Play size={13} />}
-                  <span>{relaunching ? '启动中…' : '启动'}</span>
+      {/* Bottom Machined Groove: Official Channel Tag + Hover Controls + Fixed CTA */}
+      <div className="ac-ti-foot">
+        <div className="ac-ti-spec" onClick={onRefresh} title="点击刷新实时额度">
+          <span className="ac-ti-key-primary">
+            {active ? 'OFFICIAL · ACTIVE' : 'OFFICIAL OAUTH'}
+          </span>
+          <span className="ac-ti-key-sub">
+            {lowestPct !== null ? `最低窗口余量 ${lowestPct}%` : '官方多窗口额度'}
+          </span>
+        </div>
+
+        <div className="ac-ti-foot-right">
+          <div className="ac-ti-tool-strip ac-ti-hover-fade">
+            {active && onRelaunch && (
+              <button
+                type="button"
+                className="ac-ti-ico-btn"
+                disabled={relaunching}
+                title="启动并刷新客户端窗口"
+                aria-label="启动并刷新客户端窗口"
+                onClick={onRelaunch}
+              >
+                {relaunching ? <Loader2 size={13.5} className="ac-spin" /> : <Play size={13.5} />}
+              </button>
+            )}
+            <button
+              type="button"
+              className={`ac-ti-ico-btn${refreshing ? ' is-spin' : ''}`}
+              disabled={refreshing}
+              title="刷新实时额度"
+              aria-label="刷新实时额度"
+              onClick={onRefresh}
+            >
+              <RefreshCw size={13.5} />
+            </button>
+            <UiDropdownMenu
+              label="账号更多操作"
+              items={moreMenuItems}
+              onSelect={handleMoreSelect}
+              trigger={
+                <button type="button" className="ac-ti-ico-btn" title="更多操作" aria-label="更多操作">
+                  <MoreHorizontal size={14} />
                 </button>
-              )}
-            </>
+              }
+            />
+          </div>
+
+          {active ? (
+            <span className="ac-ti-active-pill">
+              <Check size={12} strokeWidth={2.4} />
+              <span>使用中</span>
+            </span>
           ) : (
             <button
               type="button"
-              className="ac-switch-btn"
+              className="ac-ti-switch-btn"
               disabled={switching}
               onClick={onSwitch}
             >
-              {switching ? <Loader2 size={13} className="ac-spin" /> : <Play size={13} />}
+              {switching ? <Loader2 size={12} className="ac-spin" /> : null}
               <span>{switching ? '切换中…' : '切换'}</span>
             </button>
           )}
         </div>
+      </div>
+    </article>
+  );
+}
 
-        <div className="ac-foot-icons">
-          <button
-            type="button"
-            className={`ac-ico-btn${refreshing ? ' is-spin' : ''}`}
-            disabled={refreshing}
-            title="刷新实时额度"
-            aria-label="刷新实时额度"
-            onClick={onRefresh}
-          >
-            <RefreshCw size={14.5} />
-          </button>
-          <UiDropdownMenu
-            label="账号更多操作"
-            items={moreMenuItems}
-            onSelect={handleMoreSelect}
-            trigger={
+/* ============================================================================
+ * OfficialNativeCard — Unified Brushed Titanium Native Official Account Card
+ * Matches ProviderKeyCard & OfficialAccountCard seamlessly across Grid/Compact/List
+ * ============================================================================ */
+
+export interface OfficialNativeCardProps {
+  platformId: string;
+  platformName: string;
+  active: boolean;
+  layout?: AccountCardLayout;
+  summary?: string;
+  supportsMulti?: boolean;
+  switching?: boolean;
+  onActivate: () => void;
+  onAddOfficial?: () => void;
+}
+
+export function OfficialNativeCard({
+  platformId,
+  platformName,
+  active,
+  layout = 'grid',
+  summary = '',
+  supportsMulti = false,
+  switching = false,
+  onActivate,
+  onAddOfficial,
+}: OfficialNativeCardProps) {
+  const handlePointerMove = (e: React.PointerEvent<HTMLElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    e.currentTarget.style.setProperty('--ti-mx', `${e.clientX - rect.left}px`);
+    e.currentTarget.style.setProperty('--ti-my', `${e.clientY - rect.top}px`);
+  };
+
+  const subtitle = summary
+    ? `当前：${summary}`
+    : `无损还原 ${platformName} 官方配置 · 保留本地 Key`;
+
+  if (layout === 'list') {
+    return (
+      <article
+        className={`ac-ti-row ac-ti-native-row${active ? ' is-active' : ''}`}
+        data-row-kind="official"
+        onPointerMove={handlePointerMove}
+      >
+        {/* Col 1: Pinhole LED + Logo + Title + Subtitle */}
+        <div className="ac-ti-row-id">
+          <span className={`ac-ti-led${active ? ' is-active' : ''}`} aria-hidden="true" />
+          <PlatformLogo id={platformId} size={18} title={platformName} />
+          <div className="ac-ti-row-id-txt">
+            <div className="ac-ti-row-title-line">
+              <span className="ac-ti-row-title">官方原生账号</span>
+            </div>
+            <div className="ac-ti-row-sub">
+              <span className="ac-ti-sub-mono" title={subtitle}>
+                {subtitle}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Col 2: Etched Official Tag + Capability */}
+        <div className="ac-ti-row-spec">
+          <div className="ac-ti-row-spec-top">
+            <span className="ac-ti-etched">
+              {active && <span className="ac-ti-etched-dot" aria-hidden="true" />}
+              <span>OFFICIAL</span>
+            </span>
+          </div>
+          <div className="ac-ti-row-spec-sub">
+            {supportsMulti ? '支持多号入库与 5h / 周限额度' : '官方原生默认配置'}
+          </div>
+        </div>
+
+        {/* Col 3: Channel Label */}
+        <div className="ac-ti-row-key">
+          <span className="ac-ti-key-mono">原生直连通道</span>
+        </div>
+
+        {/* Col 4: Status Readout */}
+        <div className="ac-ti-row-bal">
+          <span className="ac-ti-row-native-tag">{active ? '官方运行中' : '原生直连'}</span>
+          <span className="ac-ti-row-bal-sub">{supportsMulti ? '点 + 入库多号' : '无损切换'}</span>
+        </div>
+
+        {/* Col 5: Controls + Fixed-Width 78px CTA */}
+        <div className="ac-ti-row-acts">
+          {supportsMulti && onAddOfficial && (
+            <div className="ac-ti-tool-strip ac-ti-hover-fade">
               <button
                 type="button"
-                className="ac-ico-btn"
-                title="更多操作"
-                aria-label="更多操作"
+                className="ac-ti-ico-btn"
+                title="添加官方账号"
+                aria-label="添加官方账号"
+                onClick={onAddOfficial}
               >
-                <MoreHorizontal size={15} />
+                <Plus size={14} />
               </button>
-            }
-          />
+            </div>
+          )}
+          {active ? (
+            <span className="ac-ti-active-pill is-row">
+              <Check size={12} strokeWidth={2.4} />
+              <span>使用中</span>
+            </span>
+          ) : (
+            <button
+              type="button"
+              className="ac-ti-switch-btn is-row"
+              disabled={switching}
+              onClick={onActivate}
+            >
+              {switching ? <Loader2 size={12} className="ac-spin" /> : null}
+              <span>{switching ? '切换中…' : '切换'}</span>
+            </button>
+          )}
+        </div>
+      </article>
+    );
+  }
+
+  return (
+    <article
+      className={`ac-ti-card ac-ti-native${layout === 'compact' ? ' is-compact' : ''}${active ? ' is-active' : ''}`}
+      data-row-kind="official"
+      onPointerMove={handlePointerMove}
+    >
+      {/* Top Bar */}
+      <div className="ac-ti-head">
+        <div className="ac-ti-ident">
+          <div className="ac-ti-name-row">
+            <span className={`ac-ti-led${active ? ' is-active' : ''}`} aria-hidden="true" />
+            <PlatformLogo id={platformId} size={18} title={platformName} />
+            <span className="ac-ti-title">官方原生账号</span>
+          </div>
+          <div className="ac-ti-host-row">
+            <span className="ac-ti-host" title={subtitle}>
+              {subtitle}
+            </span>
+          </div>
+        </div>
+
+        <div className="ac-ti-head-right">
+          <span className="ac-ti-etched">
+            {active && <span className="ac-ti-etched-dot" aria-hidden="true" />}
+            <span>{active ? 'ACTIVE' : 'OFFICIAL'}</span>
+          </span>
+        </div>
+      </div>
+
+      {/* Center Display Block (Aligned in Rhythm with Titanium Balance Block) */}
+      <div className="ac-ti-metric">
+        <div className="ac-ti-balance ac-ti-native-headline">
+          <span className="ac-ti-whole ac-ti-native-word">{active ? '官方运行中' : '原生直连'}</span>
+        </div>
+        <div className="ac-ti-meta-line">
+          <span>{supportsMulti ? '支持多号入库与 5h / 周限额度追踪' : '保留全部本地 API Key，随时无损还原'}</span>
+        </div>
+      </div>
+
+      {/* Bottom Machined Groove */}
+      <div className="ac-ti-foot">
+        <div
+          className="ac-ti-spec"
+          onClick={supportsMulti && onAddOfficial ? onAddOfficial : undefined}
+          title={supportsMulti ? '入库官方账号查看多窗口额度' : undefined}
+        >
+          <span className="ac-ti-key-primary">NATIVE CHANNEL</span>
+          <span className="ac-ti-key-sub">
+            {supportsMulti ? '点击右侧「+」入库官方账号' : '官方默认通道'}
+          </span>
+        </div>
+
+        <div className="ac-ti-foot-right">
+          {supportsMulti && onAddOfficial && (
+            <div className="ac-ti-tool-strip ac-ti-hover-fade">
+              <button
+                type="button"
+                className="ac-ti-ico-btn"
+                title="添加官方账号"
+                aria-label="添加官方账号"
+                onClick={onAddOfficial}
+              >
+                <Plus size={14} />
+              </button>
+            </div>
+          )}
+          {active ? (
+            <span className="ac-ti-active-pill">
+              <Check size={12} strokeWidth={2.4} />
+              <span>使用中</span>
+            </span>
+          ) : (
+            <button
+              type="button"
+              className="ac-ti-switch-btn"
+              disabled={switching}
+              onClick={onActivate}
+            >
+              {switching ? <Loader2 size={12} className="ac-spin" /> : null}
+              <span>{switching ? '切换中…' : '切换'}</span>
+            </button>
+          )}
         </div>
       </div>
     </article>
@@ -848,7 +1272,6 @@ export interface ProviderKeyCardProps {
   mismatch?: boolean;
   layout?: AccountCardLayout;
   fallbackEndpoint?: string;
-  defaultModel?: string;
   balance?: ProviderBalanceEntry;
   audit?: AuditReport;
   iqMonitor?: IQMonitorEntry;
@@ -891,7 +1314,6 @@ export function ProviderKeyCard({
   mismatch = false,
   layout = 'grid',
   fallbackEndpoint,
-  defaultModel,
   balance,
   audit,
   iqMonitor,

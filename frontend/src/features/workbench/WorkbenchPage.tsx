@@ -37,6 +37,7 @@ import {
   formatPlatformName,
   formatTimeShort,
   OfficialAccountCard,
+  OfficialNativeCard,
   ProviderKeyCard,
   resolveProtocolLabel,
   type AccountCardLayout,
@@ -1214,11 +1215,6 @@ export function WorkbenchPage() {
                   <span className={`ohlao-dot${platStatus.tone ? ` ${platStatus.tone}` : ''}`} />
                   <span>{!activePlat.installed && !activePlat.configured ? '未安装' : platStatus.text}</span>
                 </span>
-                {activePlat.defaultModel && activePlat.mode !== 'official' && (
-                  <span className="wb-head-chip mono" title={`当前默认模型：${activePlat.defaultModel}`}>
-                    {activePlat.defaultModel}
-                  </span>
-                )}
                 {testResult && testResult.platId === activePlat.id && (
                   <span
                     className={`wb-latency-pill ${
@@ -1488,7 +1484,7 @@ export function WorkbenchPage() {
                         className="wb-search-inp"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
-                        placeholder="搜索账号、供应商、地址或模型…"
+                        placeholder="搜索账号、供应商或地址…"
                         aria-label="搜索凭证"
                       />
                       {!searchQuery && (
@@ -1775,71 +1771,17 @@ export function WorkbenchPage() {
                         />
                       ))
                     ) : !searchQuery ? (
-                      <article className={`ac-card${isOfficialActive ? ' is-active' : ''}`} data-row-kind="official">
-                        <div className="ac-card-head">
-                          <div className="ac-card-id">
-                            <PlatformLogo id={activePlat.id} size={22} />
-                            <span className="ac-card-title">官方原生账号</span>
-                          </div>
-                          <div className="ac-head-badges">
-                            {isOfficialActive && <span className="ac-badge-cur">当前</span>}
-                            <span className="ac-proto-pill">官方</span>
-                          </div>
-                        </div>
-                        <div className="ac-url-row">
-                          <span className="ac-url-text">
-                            {activeOfficialSummary
-                              ? `当前：${activeOfficialSummary}`
-                              : `无损还原 ${activePlat.name} 官方原生配置，保留全部本地 Key`}
-                          </span>
-                        </div>
-                        <div className="ac-usage-box">
-                          <div className="ac-usage-hd">
-                            <span className="ac-usage-title">多号与额度</span>
-                            <span className="ac-usage-time">
-                              {OFFICIAL_MULTI_PLATFORMS.has(activePlat.id) ? '支持多号切号' : '原生直连'}
-                            </span>
-                          </div>
-                          <div className="ac-usage-empty">
-                            {OFFICIAL_MULTI_PLATFORMS.has(activePlat.id)
-                              ? '可点击右下角「+」入库多个官方账号查看 5h / 周限额度'
-                              : '切换后自动恢复官方默认配置'}
-                          </div>
-                        </div>
-                        <div className="ac-card-foot">
-                          <div className="ac-foot-primary">
-                            {isOfficialActive ? (
-                              <span className="ac-active-btn">
-                                <Check size={13} />
-                                <span>使用中</span>
-                              </span>
-                            ) : (
-                              <button
-                                type="button"
-                                className="ac-switch-btn"
-                                disabled={busyId === 'official'}
-                                onClick={() => void handleActivateOfficial(activePlat)}
-                              >
-                                {busyId === 'official' ? <Loader2 size={12} className="ac-spin" /> : <Play size={12} />}
-                                <span>{busyId === 'official' ? '切换中…' : '切换'}</span>
-                              </button>
-                            )}
-                          </div>
-                          {OFFICIAL_MULTI_PLATFORMS.has(activePlat.id) && (
-                            <div className="ac-foot-icons">
-                              <button
-                                type="button"
-                                className="ac-ico-btn"
-                                title="添加官方账号"
-                                aria-label="添加官方账号"
-                                onClick={() => openOfficialModal(activePlat.id)}
-                              >
-                                <Plus size={13} />
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      </article>
+                      <OfficialNativeCard
+                        platformId={activePlat.id}
+                        platformName={activePlat.name}
+                        active={isOfficialActive}
+                        layout={providerLayout}
+                        summary={activeOfficialSummary}
+                        supportsMulti={OFFICIAL_MULTI_PLATFORMS.has(activePlat.id)}
+                        switching={busyId === 'official'}
+                        onActivate={() => void handleActivateOfficial(activePlat)}
+                        onAddOfficial={() => openOfficialModal(activePlat.id)}
+                      />
                     ) : null)}
 
                   {/* 2. API KEY / Model Provider Cards right beside Official Accounts (drag-to-reorder supported) */}
@@ -1878,7 +1820,6 @@ export function WorkbenchPage() {
                             mismatch={mismatch}
                             layout={providerLayout}
                             fallbackEndpoint={state?.endpoint}
-                            defaultModel={active ? activePlat.defaultModel : undefined}
                             balance={billingMap[k.id]}
                             audit={auditMap[k.id]}
                             iqMonitor={monitorMap[k.id]}

@@ -2,7 +2,7 @@
 
 .ac-card-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr));
   gap: 16px;
   width: 100%;
   min-width: 0;
@@ -10,10 +10,35 @@
 
 .ac-card-compact-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 296px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
   gap: 14px;
   width: 100%;
   min-width: 0;
+}
+
+@media (min-width: 1680px) {
+  .ac-card-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 18px;
+  }
+}
+
+@media (min-width: 1920px) {
+  .ac-card-compact-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 16px;
+  }
+}
+
+@media (min-width: 2680px) {
+  .ac-card-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 18px;
+  }
+  .ac-card-compact-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 16px;
+  }
 }
 
 .ac-card-list {
@@ -1302,8 +1327,25 @@
 /* Active Flagship Material: Theme-Harmonized Anodized Brushed Titanium
  * Under neutral-black -> Pure Space Black Titanium; under cobalt/blue -> Deep Apple Blue Titanium;
  * under black-gold -> Champagne Obsidian Titanium; under warm-paper -> Warm Bronze Charcoal Titanium */
+@property --ti-sweep-angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@keyframes ti-edge-cruise {
+  from {
+    --ti-sweep-angle: 0deg;
+  }
+  to {
+    --ti-sweep-angle: 360deg;
+  }
+}
+
 .ac-ti-card.is-active,
 .ac-ti-row.is-active {
+  --ti-sweep-peak: rgba(255, 255, 255, 0.78);
+  --ti-sweep-tail: rgba(255, 255, 255, 0.16);
   background:
     radial-gradient(320px circle at var(--ti-mx, 28%) var(--ti-my, 12%), rgba(255, 255, 255, 0.08), transparent 62%),
     radial-gradient(115% 75% at 14% -12%, rgba(255, 255, 255, 0.14), transparent 54%),
@@ -1323,6 +1365,44 @@
     inset 0 -1px 0 rgba(0, 0, 0, 0.65),
     0 1px 2px rgba(0, 0, 0, 0.28),
     0 18px 36px -18px rgba(8, 12, 22, 0.56);
+}
+
+/* Precision 1px CNC Chamfer Cruising Edge Light Sweep */
+.ac-ti-card.is-active::before,
+.ac-ti-row.is-active::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.25px;
+  pointer-events: none;
+  z-index: 2;
+  background: conic-gradient(
+    from var(--ti-sweep-angle, 0deg) at 50% 50%,
+    transparent 0deg,
+    transparent 246deg,
+    var(--ti-sweep-tail) 288deg,
+    var(--ti-sweep-peak) 318deg,
+    var(--ti-sweep-tail) 344deg,
+    transparent 360deg
+  );
+  -webkit-mask:
+    linear-gradient(rgba(0, 0, 0, 1) 0 0) content-box,
+    linear-gradient(rgba(0, 0, 0, 1) 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(rgba(0, 0, 0, 1) 0 0) content-box,
+    linear-gradient(rgba(0, 0, 0, 1) 0 0);
+  mask-composite: exclude;
+  animation: ti-edge-cruise 7.5s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ac-ti-card.is-active::before,
+  .ac-ti-row.is-active::before {
+    animation: none;
+    --ti-sweep-angle: 318deg;
+  }
 }
 
 .ac-ti-card.is-active::after,
@@ -1348,6 +1428,13 @@
   justify-content: space-between;
   gap: 12px;
   min-width: 0;
+}
+
+.ac-ti-head-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
 }
 
 .ac-ti-head-left {
@@ -1987,22 +2074,12 @@
   font-size: 11.5px;
 }
 
-.ac-ti-sub-mono,
-.ac-ti-sub-model {
+.ac-ti-sub-mono {
   font-family: var(--ui-font-mono, ui-monospace, 'Cascadia Mono', Consolas, monospace);
   color: var(--ui-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.ac-ti-sub-model {
-  font-weight: 540;
-  color: var(--ui-text);
-}
-
-.ac-ti-row.is-active .ac-ti-sub-model {
-  color: rgba(241, 245, 249, 0.88);
 }
 
 .ac-ti-row-key {
@@ -2071,6 +2148,13 @@
   gap: 10px;
 }
 
+@media (min-width: 1920px) {
+  .ac-ti-row {
+    grid-template-columns: minmax(240px, 1.25fr) minmax(220px, 1fr) minmax(170px, 0.72fr) 156px 194px;
+    gap: 20px;
+  }
+}
+
 @media (max-width: 1060px) {
   .ac-ti-row {
     grid-template-columns: minmax(180px, 1.2fr) 140px 132px 184px;
@@ -2078,6 +2162,242 @@
   .ac-ti-row-spec {
     display: none;
   }
+}
+
+/* ============================================================================
+ * Unified Titanium Official Account & Native Account Extensions
+ * ============================================================================ */
+
+.ac-ti-off-meta {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ac-ti-meta-clock {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  color: var(--ui-muted);
+}
+
+.ac-ti-card.is-active .ac-ti-meta-clock {
+  color: rgba(203, 213, 225, 0.56);
+}
+
+.ac-ti-note-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 6px;
+  border: 1px solid var(--ui-desk-hairline, var(--ui-border));
+  background: color-mix(in srgb, var(--ui-text) 3%, transparent);
+  color: var(--ui-muted);
+  font-family: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.ac-ti-note-btn:hover {
+  color: var(--ui-text);
+  border-color: color-mix(in srgb, var(--ui-text) 24%, var(--ui-border));
+}
+
+.ac-ti-card.is-active .ac-ti-note-btn {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.14);
+  color: rgba(226, 232, 240, 0.72);
+}
+
+.ac-ti-card.is-active .ac-ti-note-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.96);
+}
+
+.ac-ti-plat-chip {
+  font-size: 10.5px;
+  color: var(--ui-muted);
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--ui-text) 4%, transparent);
+}
+
+.ac-ti-card.is-active .ac-ti-plat-chip {
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(226, 232, 240, 0.78);
+}
+
+.ac-ti-quota-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 2px 0;
+}
+
+.ac-ti-compact-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ac-ti-status-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 0;
+}
+
+.ac-ti-credits-line {
+  font-size: 11.5px;
+  color: var(--ui-muted);
+}
+
+.ac-ti-card.is-active .ac-ti-credits-line {
+  color: rgba(203, 213, 225, 0.66);
+}
+
+.ac-ti-note-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* Active Space Black Titanium high-contrast quota matrix & badges */
+.ac-ti-card.is-active .ac-qfam-name,
+.ac-ti-card.is-active .ac-compact-name {
+  color: rgba(248, 250, 252, 0.94);
+}
+
+.ac-ti-card.is-active .ac-qwin-lbl,
+.ac-ti-card.is-active .ac-qwin-sub {
+  color: rgba(203, 213, 225, 0.62);
+}
+
+.ac-ti-card.is-active .ac-qwin-track {
+  background: rgba(255, 255, 255, 0.11);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+
+.ac-ti-card.is-active .ac-qwin-pct.is-ok,
+.ac-ti-card.is-active .ac-compact-pct.is-ok,
+.ac-ti-row.is-active .ac-ti-off-chip-pct.is-ok,
+.ac-ti-row.is-active .ac-ti-row-money.is-pct-ok .ac-ti-whole {
+  color: hsl(152 68% 66%);
+}
+
+.ac-ti-card.is-active .ac-qwin-pct.is-warn,
+.ac-ti-card.is-active .ac-compact-pct.is-warn,
+.ac-ti-row.is-active .ac-ti-off-chip-pct.is-warn,
+.ac-ti-row.is-active .ac-ti-row-money.is-pct-warn .ac-ti-whole {
+  color: hsl(38 92% 68%);
+}
+
+.ac-ti-card.is-active .ac-qwin-pct.is-err,
+.ac-ti-card.is-active .ac-compact-pct.is-err,
+.ac-ti-row.is-active .ac-ti-off-chip-pct.is-err,
+.ac-ti-row.is-active .ac-ti-row-money.is-pct-err .ac-ti-whole {
+  color: hsl(0 86% 72%);
+}
+
+.ac-ti-card.is-active .ac-qwin-fill.is-ok {
+  background: linear-gradient(90deg, hsl(152 64% 46%) 0%, hsl(156 70% 62%) 100%);
+}
+
+.ac-ti-card.is-active .ac-qwin-fill.is-warn {
+  background: linear-gradient(90deg, hsl(36 86% 52%) 0%, hsl(42 92% 66%) 100%);
+}
+
+.ac-ti-card.is-active .ac-qwin-fill.is-err {
+  background: linear-gradient(90deg, hsl(0 78% 54%) 0%, hsl(6 86% 66%) 100%);
+}
+
+.ac-ti-card.is-active .ac-rename-inp,
+.ac-ti-row.is-active .ac-rename-inp {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.24);
+  color: rgba(255, 255, 255, 0.96);
+}
+
+.ac-ti-card.is-recommended:not(.is-active),
+.ac-ti-row.is-recommended:not(.is-active) {
+  border-color: color-mix(in srgb, var(--ui-accent) 44%, var(--ui-desk-hairline, var(--ui-border)));
+}
+
+/* Official List Row Inline Quota Chips */
+.ac-ti-off-chips {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.ac-ti-off-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.ac-ti-off-chip-lbl {
+  color: var(--ui-muted);
+}
+
+.ac-ti-row.is-active .ac-ti-off-chip-lbl {
+  color: rgba(203, 213, 225, 0.62);
+}
+
+.ac-ti-off-chip-pct {
+  font-family: var(--ui-font-mono, ui-monospace, 'Cascadia Mono', Consolas, monospace);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.ac-ti-off-chip-pct.is-ok,
+.ac-ti-row-money.is-pct-ok .ac-ti-whole {
+  color: var(--ui-success);
+}
+
+.ac-ti-off-chip-pct.is-warn,
+.ac-ti-row-money.is-pct-warn .ac-ti-whole {
+  color: var(--ui-warning);
+}
+
+.ac-ti-off-chip-pct.is-err,
+.ac-ti-row-money.is-pct-err .ac-ti-whole {
+  color: var(--ui-danger);
+}
+
+/* Native Official Card Engraved Display Typography */
+.ac-ti-native-word {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.ac-ti-card.is-compact .ac-ti-native-word {
+  font-size: 18px;
+}
+
+.ac-ti-row-native-tag {
+  font-size: 12.5px;
+  font-weight: 580;
+  color: var(--ui-text);
+}
+
+.ac-ti-row.is-active .ac-ti-row-native-tag {
+  color: rgba(248, 250, 252, 0.94);
 }
 
 @media (max-width: 820px) {
@@ -2098,38 +2418,40 @@
  * Multi-Theme & Material Adaptations (Dark / Frost-Gold / Paper / Liquid / Ink)
  * ============================================================================ */
 
-/* 1. Dark Mode: Lifted Gunmetal-Platinum Active Card vs Recessed Bead-Blasted Carbon Standby */
-[data-ui-mode='dark'] .ac-ti-card,
-[data-ui-mode='dark'] .ac-ti-row {
+/* 1. Dark Mode: Lifted Brushed Gunmetal-Platinum Active Card vs Deep Recessed Carbon Standby */
+[data-ui-mode='dark'] .ac-ti-card:not(.is-active),
+[data-ui-mode='dark'] .ac-ti-row:not(.is-active) {
   background:
-    radial-gradient(280px circle at var(--ti-mx, 50%) var(--ti-my, 0%), rgba(255, 255, 255, 0.04), transparent 64%),
-    repeating-linear-gradient(104deg, rgba(255, 255, 255, 0.014) 0px, rgba(255, 255, 255, 0.014) 1px, transparent 1px, transparent 3px),
-    linear-gradient(146deg, color-mix(in srgb, var(--ui-surface) 96%, var(--ui-text) 4%) 0%, var(--ui-desk-raised, var(--ui-surface)) 100%);
-  border-color: var(--ui-desk-hairline, var(--ui-border));
+    radial-gradient(280px circle at var(--ti-mx, 50%) var(--ti-my, 0%), rgba(255, 255, 255, 0.035), transparent 64%),
+    repeating-linear-gradient(104deg, rgba(255, 255, 255, 0.012) 0px, rgba(255, 255, 255, 0.012) 1px, transparent 1px, transparent 3px),
+    linear-gradient(150deg, color-mix(in srgb, var(--ui-surface) 92%, rgba(0, 0, 0, 0.35)) 0%, color-mix(in srgb, var(--ui-canvas, var(--ui-surface)) 96%, rgba(0, 0, 0, 0.45)) 100%);
+  border-color: rgba(255, 255, 255, 0.085);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.06),
-    0 2px 10px -6px rgba(0, 0, 0, 0.48);
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    0 2px 10px -6px rgba(0, 0, 0, 0.55);
 }
 
 [data-ui-mode='dark'] .ac-ti-card.is-active,
 [data-ui-mode='dark'] .ac-ti-row.is-active {
+  --ti-sweep-peak: rgba(255, 255, 255, 0.94);
+  --ti-sweep-tail: rgba(216, 226, 240, 0.3);
   background:
-    radial-gradient(320px circle at var(--ti-mx, 28%) var(--ti-my, 12%), rgba(255, 255, 255, 0.095), transparent 62%),
-    radial-gradient(115% 75% at 14% -12%, rgba(255, 255, 255, 0.16), transparent 54%),
-    repeating-linear-gradient(104deg, rgba(255, 255, 255, 0.028) 0px, rgba(255, 255, 255, 0.028) 1px, transparent 1px, transparent 3px),
-    linear-gradient(140deg, hsl(222 14% 25%) 0%, hsl(224 14% 15%) 46%, hsl(226 16% 10%) 78%, hsl(222 13% 15%) 100%);
-  border-color: color-mix(in srgb, var(--ui-accent) 38%, rgba(255, 255, 255, 0.24));
+    radial-gradient(340px circle at var(--ti-mx, 28%) var(--ti-my, 12%), rgba(255, 255, 255, 0.13), transparent 60%),
+    radial-gradient(120% 80% at 14% -12%, rgba(255, 255, 255, 0.22), transparent 54%),
+    repeating-linear-gradient(104deg, rgba(255, 255, 255, 0.036) 0px, rgba(255, 255, 255, 0.036) 1px, transparent 1px, transparent 3px),
+    linear-gradient(140deg, hsl(220 10% 30%) 0%, hsl(222 10% 21%) 46%, hsl(224 11% 16%) 78%, hsl(220 9% 22%) 100%);
+  border-color: rgba(255, 255, 255, 0.24);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.32),
-    inset 1px 0 0 rgba(255, 255, 255, 0.11),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.72),
-    0 0 0 1px color-mix(in srgb, var(--ui-accent) 22%, transparent),
-    0 20px 42px -18px rgba(0, 0, 0, 0.85);
+    inset 0 1px 0 rgba(255, 255, 255, 0.38),
+    inset 1px 0 0 rgba(255, 255, 255, 0.14),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.65),
+    0 0 0 1px rgba(255, 255, 255, 0.08),
+    0 22px 46px -16px rgba(0, 0, 0, 0.9);
 }
 
 [data-ui-mode='dark'] .ac-ti-switch-btn {
-  background: color-mix(in srgb, var(--ui-text) 7%, var(--ui-desk-raised, var(--ui-surface)));
-  border-color: rgba(255, 255, 255, 0.14);
+  background: color-mix(in srgb, var(--ui-text) 8%, var(--ui-desk-raised, var(--ui-surface)));
+  border-color: rgba(255, 255, 255, 0.16);
 }
 
 [data-ui-mode='dark'] .ac-ti-switch-btn:hover:not(:disabled) {
@@ -2143,12 +2465,14 @@
 [data-ui-desktop-surface='warm-paper'] .ac-ti-row.is-active,
 [data-ui-design='astryx'] .ac-ti-card.is-active,
 [data-ui-design='astryx'] .ac-ti-row.is-active {
+  --ti-sweep-peak: rgba(255, 244, 224, 0.84);
+  --ti-sweep-tail: rgba(255, 232, 196, 0.22);
   background:
-    radial-gradient(320px circle at var(--ti-mx, 28%) var(--ti-my, 12%), rgba(255, 246, 232, 0.08), transparent 62%),
-    radial-gradient(115% 75% at 14% -12%, rgba(255, 245, 230, 0.13), transparent 54%),
-    repeating-linear-gradient(104deg, rgba(255, 246, 232, 0.024) 0px, rgba(255, 246, 232, 0.024) 1px, transparent 1px, transparent 3px),
-    linear-gradient(140deg, hsl(30 13% 21%) 0%, hsl(28 12% 13%) 46%, hsl(26 14% 9%) 78%, hsl(30 12% 14%) 100%);
-  border-color: rgba(255, 243, 224, 0.16);
+    radial-gradient(320px circle at var(--ti-mx, 28%) var(--ti-my, 12%), rgba(255, 246, 232, 0.09), transparent 62%),
+    radial-gradient(115% 75% at 14% -12%, rgba(255, 245, 230, 0.15), transparent 54%),
+    repeating-linear-gradient(104deg, rgba(255, 246, 232, 0.026) 0px, rgba(255, 246, 232, 0.026) 1px, transparent 1px, transparent 3px),
+    linear-gradient(140deg, hsl(30 13% 22%) 0%, hsl(28 12% 14%) 46%, hsl(26 14% 10%) 78%, hsl(30 12% 15%) 100%);
+  border-color: rgba(255, 243, 224, 0.18);
   color: rgba(252, 249, 243, 0.96);
 }
 
@@ -2160,16 +2484,19 @@
   color: transparent;
 }
 
-/* 3. Ink / Geist: Pure Zero-Chroma Monochrome Carbon Titanium */
-[data-ui-design='geist'] .ac-ti-card.is-active,
-[data-ui-design='geist'] .ac-ti-row.is-active,
-[data-ui-palette='neutral-black'] .ac-ti-card.is-active,
-[data-ui-palette='neutral-black'] .ac-ti-row.is-active {
+/* 3. Ink / Geist (Light Mode ONLY): Pure Zero-Chroma Space Black Obsidian Titanium
+ * Note: Scoped to :not([data-ui-mode='dark']) so Dark Mode keeps its lifted Gunmetal-Platinum contrast! */
+:root:not([data-ui-mode='dark'])[data-ui-design='geist'] .ac-ti-card.is-active,
+:root:not([data-ui-mode='dark'])[data-ui-design='geist'] .ac-ti-row.is-active,
+:root:not([data-ui-mode='dark'])[data-ui-palette='neutral-black'] .ac-ti-card.is-active,
+:root:not([data-ui-mode='dark'])[data-ui-palette='neutral-black'] .ac-ti-row.is-active {
+  --ti-sweep-peak: rgba(255, 255, 255, 0.82);
+  --ti-sweep-tail: rgba(255, 255, 255, 0.18);
   background:
-    radial-gradient(320px circle at var(--ti-mx, 28%) var(--ti-my, 12%), rgba(255, 255, 255, 0.075), transparent 62%),
-    radial-gradient(115% 75% at 14% -12%, rgba(255, 255, 255, 0.12), transparent 54%),
-    repeating-linear-gradient(104deg, rgba(255, 255, 255, 0.022) 0px, rgba(255, 255, 255, 0.022) 1px, transparent 1px, transparent 3px),
-    linear-gradient(140deg, hsl(0 0% 19%) 0%, hsl(0 0% 11%) 48%, hsl(0 0% 7%) 80%, hsl(0 0% 12%) 100%);
+    radial-gradient(320px circle at var(--ti-mx, 28%) var(--ti-my, 12%), rgba(255, 255, 255, 0.085), transparent 62%),
+    radial-gradient(115% 75% at 14% -12%, rgba(255, 255, 255, 0.14), transparent 54%),
+    repeating-linear-gradient(104deg, rgba(255, 255, 255, 0.024) 0px, rgba(255, 255, 255, 0.024) 1px, transparent 1px, transparent 3px),
+    linear-gradient(140deg, hsl(0 0% 20%) 0%, hsl(0 0% 11%) 48%, hsl(0 0% 7%) 80%, hsl(0 0% 13%) 100%);
 }
 
 /* 4. Liquid / Glass / Frosted Materials: Translucent Smoked Glass-Titanium */
@@ -2194,32 +2521,36 @@
 [data-ui-material='glass'] .ac-ti-row.is-active,
 [data-ui-design='ios'] .ac-ti-card.is-active,
 [data-ui-design='ios'] .ac-ti-row.is-active {
+  --ti-sweep-peak: color-mix(in srgb, var(--ui-accent) 52%, rgba(255, 255, 255, 0.94));
+  --ti-sweep-tail: color-mix(in srgb, var(--ui-accent) 32%, rgba(255, 255, 255, 0.22));
   background:
-    radial-gradient(320px circle at var(--ti-mx, 28%) var(--ti-my, 12%), rgba(255, 255, 255, 0.1), transparent 62%),
-    radial-gradient(115% 75% at 14% -12%, rgba(255, 255, 255, 0.18), transparent 54%),
-    repeating-linear-gradient(104deg, rgba(255, 255, 255, 0.024) 0px, rgba(255, 255, 255, 0.024) 1px, transparent 1px, transparent 3px),
-    linear-gradient(140deg, rgba(30, 35, 48, 0.86) 0%, rgba(16, 19, 28, 0.9) 55%, rgba(12, 15, 22, 0.92) 100%);
+    radial-gradient(320px circle at var(--ti-mx, 28%) var(--ti-my, 12%), rgba(255, 255, 255, 0.11), transparent 62%),
+    radial-gradient(115% 75% at 14% -12%, rgba(255, 255, 255, 0.2), transparent 54%),
+    repeating-linear-gradient(104deg, rgba(255, 255, 255, 0.028) 0px, rgba(255, 255, 255, 0.028) 1px, transparent 1px, transparent 3px),
+    linear-gradient(140deg, rgba(36, 44, 62, 0.88) 0%, rgba(20, 25, 38, 0.91) 55%, rgba(15, 19, 30, 0.93) 100%);
   backdrop-filter: blur(16px) saturate(1.25);
   -webkit-backdrop-filter: blur(16px) saturate(1.25);
-  border-color: rgba(255, 255, 255, 0.22);
+  border-color: rgba(255, 255, 255, 0.24);
 }
 
 /* 5. Frost-Gold (Black-Gold): Champagne-Gold Brushed Chamfer & Warm Obsidian Metal (Overrides generic glass tint) */
 [data-ui-palette='black-gold'] .ac-ti-card.is-active,
 [data-ui-palette='black-gold'] .ac-ti-row.is-active {
+  --ti-sweep-peak: color-mix(in srgb, var(--ui-accent) 95%, rgba(255, 252, 240, 0.98));
+  --ti-sweep-tail: color-mix(in srgb, var(--ui-accent) 44%, rgba(255, 244, 210, 0.24));
   background:
-    radial-gradient(320px circle at var(--ti-mx, 28%) var(--ti-my, 12%), color-mix(in srgb, var(--ui-accent) 18%, transparent), transparent 62%),
-    radial-gradient(115% 75% at 14% -12%, color-mix(in srgb, var(--ui-accent) 22%, rgba(255, 255, 255, 0.12)), transparent 54%),
-    repeating-linear-gradient(104deg, color-mix(in srgb, var(--ui-accent) 7%, rgba(255, 255, 255, 0.022)) 0px, color-mix(in srgb, var(--ui-accent) 7%, rgba(255, 255, 255, 0.022)) 1px, transparent 1px, transparent 3px),
-    linear-gradient(140deg, hsl(38 20% 21% / 0.92) 0%, hsl(36 16% 12% / 0.94) 46%, hsl(34 17% 8% / 0.95) 78%, hsl(38 16% 14% / 0.93) 100%);
+    radial-gradient(320px circle at var(--ti-mx, 28%) var(--ti-my, 12%), color-mix(in srgb, var(--ui-accent) 20%, transparent), transparent 62%),
+    radial-gradient(115% 75% at 14% -12%, color-mix(in srgb, var(--ui-accent) 25%, rgba(255, 255, 255, 0.14)), transparent 54%),
+    repeating-linear-gradient(104deg, color-mix(in srgb, var(--ui-accent) 8%, rgba(255, 255, 255, 0.024)) 0px, color-mix(in srgb, var(--ui-accent) 8%, rgba(255, 255, 255, 0.024)) 1px, transparent 1px, transparent 3px),
+    linear-gradient(140deg, hsl(38 22% 24% / 0.92) 0%, hsl(36 18% 15% / 0.94) 46%, hsl(34 18% 10% / 0.95) 78%, hsl(38 18% 16% / 0.93) 100%);
   backdrop-filter: blur(14px) saturate(1.22);
   -webkit-backdrop-filter: blur(14px) saturate(1.22);
-  border-color: color-mix(in srgb, var(--ui-accent) 48%, rgba(255, 255, 255, 0.18));
+  border-color: color-mix(in srgb, var(--ui-accent) 52%, rgba(255, 255, 255, 0.2));
   box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--ui-accent) 58%, rgba(255, 255, 255, 0.25)),
-    inset 1px 0 0 color-mix(in srgb, var(--ui-accent) 24%, rgba(255, 255, 255, 0.08)),
+    inset 0 1px 0 color-mix(in srgb, var(--ui-accent) 62%, rgba(255, 255, 255, 0.28)),
+    inset 1px 0 0 color-mix(in srgb, var(--ui-accent) 26%, rgba(255, 255, 255, 0.1)),
     inset 0 -1px 0 rgba(0, 0, 0, 0.72),
-    0 20px 42px -18px rgba(0, 0, 0, 0.85);
+    0 20px 44px -16px rgba(0, 0, 0, 0.88);
 }
 
 [data-ui-palette='black-gold'] .ac-ti-card.is-active .ac-ti-balance:not(.is-err) .ac-ti-whole:not(.is-muted) {

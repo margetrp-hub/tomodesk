@@ -6,9 +6,9 @@
 
 .ah-container {
   width: 100%;
-  max-width: 1220px;
-  margin: 0 auto;
-  padding: 22px 28px 48px;
+  max-width: none;
+  margin: 0;
+  padding: 20px clamp(20px, 2vw, 36px) 48px;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -128,19 +128,6 @@
 .ah-mini-pct.ok { color: var(--ui-success); }
 .ah-mini-pct.warn { color: var(--ui-warning); }
 .ah-mini-pct.err { color: var(--ui-danger); }
-
-.ah-mini-model {
-  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
-  font-size: 10.5px;
-  color: var(--ui-muted);
-  background: var(--ui-soft);
-  padding: 1px 5px;
-  border-radius: 5px;
-  max-width: 110px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 
 .ah-tool-row-sub-txt {
   overflow: hidden;
@@ -639,11 +626,31 @@
   color: var(--ui-text);
 }
 
-/* Calm 2-Column Installed Tools Grid */
+/* Responsive Installed Tools Grid (scales cleanly from laptop to 21:9 ultrawide) */
 .ah-tool-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  gap: 10px;
+}
+
+@media (min-width: 1400px) {
+  .ah-tool-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 2040px) {
+  .ah-tool-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+  }
+}
+
+@media (min-width: 2800px) {
+  .ah-tool-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 12px;
+  }
 }
 
 .ah-tool-row {

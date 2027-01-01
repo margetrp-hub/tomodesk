@@ -340,7 +340,7 @@ export function MainRailSidebar() {
                     plat.mode === 'official'
                       ? `官方模式${activeOff ? ` · ${activeOff.label || activeOff.email || ''}` : ''}${minPct !== null ? ` · 最低 ${Math.round(minPct)}%` : ''}`
                       : plat.configured
-                        ? `中转${boundKey?.label ? ` · ${boundKey.label}` : ''}${plat.defaultModel ? ` · ${plat.defaultModel}` : ''}`
+                        ? `中转${boundKey?.label ? ` · ${boundKey.label}` : ''}`
                         : '未配置';
                   const fullTip = `${plat.name}${isPinned ? '（已固定）' : ''} · ${statusTip}`;
                   return (

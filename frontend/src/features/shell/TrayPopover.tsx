@@ -685,7 +685,7 @@ export function TrayPopover() {
                 const isOff = p.mode === 'official';
                 const isConn = Boolean(p.configured && !isOff);
                 const hasAnyChoice = choices.length > 0;
-                const summaryName = activeChoice?.title || (isConn ? p.defaultModel || '已配置' : '');
+                const summaryName = activeChoice?.title || (isConn ? '已配置' : '');
                 const modeTag = isOff ? '官方' : isConn ? '中转' : '';
 
                 return (

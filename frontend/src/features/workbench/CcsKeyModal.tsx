@@ -457,45 +457,6 @@ export function CcsKeyModal() {
             </div>
           </div>
 
-          {/* Default Model + Pre-Save Live Fetch */}
-          {showModelField && (
-            <div className="cm-field">
-              <div className="cm-field-head">
-                <label className="cm-label" htmlFor="ccs-model">
-                  默认模型
-                </label>
-                <span className="cm-hint">支持保存前实时拉取</span>
-              </div>
-              <div className="cm-inline-row">
-                <input
-                  id="ccs-model"
-                  type="text"
-                  list="ccs-react-model-list"
-                  className="cm-input mono"
-                  style={{ flex: 1 }}
-                  value={model}
-                  onChange={(e) => setModel(e.target.value)}
-                  placeholder="留空沿用客户端默认，或点右侧拉取"
-                  autoComplete="off"
-                  spellCheck={false}
-                />
-                <datalist id="ccs-react-model-list">
-                  {modelsList.map((m) => (
-                    <option key={m} value={m} />
-                  ))}
-                </datalist>
-                <UiButton
-                  variant="outline"
-                  size="sm"
-                  loading={fetchingModels}
-                  onClick={() => void handleFetchModels()}
-                >
-                  拉取模型
-                </UiButton>
-              </div>
-            </div>
-          )}
-
           {/* Conditional Multi-Protocol Pills */}
           {showProtoField && (
             <div className="cm-field">
@@ -548,13 +509,49 @@ export function CcsKeyModal() {
             </details>
           )}
 
-          {/* Discreet Group, Cost Baseline & Note Disclosure */}
+          {/* Discreet Group, Optional Model Override, Cost Baseline & Note Disclosure */}
           <details className="cm-details" open={!platform && !isEdit}>
             <summary>
-              <span>分组、核验基准与备注</span>
-              <span className="cm-hint">{selectedGroupName || '未指定分组'}</span>
+              <span>分组、高级选项与备注</span>
+              <span className="cm-hint">{selectedGroupName || '选填'}</span>
             </summary>
             <div className="cm-details-body">
+              {showModelField && (
+                <div className="cm-field">
+                  <div className="cm-field-head">
+                    <label className="cm-label" htmlFor="ccs-model">
+                      默认模型（选填，留空由客户端自行选择）
+                    </label>
+                  </div>
+                  <div className="cm-inline-row">
+                    <input
+                      id="ccs-model"
+                      type="text"
+                      list="ccs-react-model-list"
+                      className="cm-input mono"
+                      style={{ flex: 1 }}
+                      value={model}
+                      onChange={(e) => setModel(e.target.value)}
+                      placeholder="留空不锁定模型"
+                      autoComplete="off"
+                      spellCheck={false}
+                    />
+                    <datalist id="ccs-react-model-list">
+                      {modelsList.map((m) => (
+                        <option key={m} value={m} />
+                      ))}
+                    </datalist>
+                    <UiButton
+                      variant="outline"
+                      size="sm"
+                      loading={fetchingModels}
+                      onClick={() => void handleFetchModels()}
+                    >
+                      拉取模型
+                    </UiButton>
+                  </div>
+                </div>
+              )}
               <div className="cm-field">
                 <label className="cm-label" htmlFor="ccs-group">
                   sub2api 分组

@@ -790,7 +790,7 @@ export function AgentHomePage() {
                 const sub = isOff
                   ? activeOffAcc?.label || activeOffAcc?.email || '官方模式'
                   : isConn
-                    ? boundKey?.label || p.defaultModel || '已配置中转'
+                    ? boundKey?.label || '已配置中转'
                     : '未配置';
                 const dotTone = isConn ? 'ok' : isOff ? 'info' : '';
                 const canLaunch = p.id === 'antigravity' || Boolean(p.executablePath);
@@ -825,11 +825,6 @@ export function AgentHomePage() {
                             }`}
                           >
                             {Math.round(offMinPct)}%
-                          </span>
-                        )}
-                        {isConn && p.defaultModel && boundKey?.label && (
-                          <span className="ah-mini-model" title={p.defaultModel}>
-                            {p.defaultModel}
                           </span>
                         )}
                       </div>

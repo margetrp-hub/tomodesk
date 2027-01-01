@@ -435,8 +435,8 @@ export function CommandPaletteModal() {
         id: `plat-${p.id}`,
         group: '已安装工具',
         label: `进入 · ${p.name}`,
-        keywords: `${p.id} ${p.name} ${p.group} ${p.defaultModel || ''}`,
-        badge: p.mode === 'official' ? '官方模式' : p.configured ? p.defaultModel || '已配置' : '未配置',
+        keywords: `${p.id} ${p.name} ${p.group}`,
+        badge: p.mode === 'official' ? '官方模式' : p.configured ? '已配置' : '未配置',
         badgeTone: p.mode === 'official' ? 'accent' : p.configured ? 'ok' : 'muted',
         Icon: Terminal,
         run: () => {

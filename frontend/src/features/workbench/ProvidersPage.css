@@ -6,11 +6,11 @@
 
 .pv-container {
   width: 100%;
-  max-width: 1480px;
+  max-width: none;
   min-width: 0;
   box-sizing: border-box;
-  margin: 0 auto;
-  padding: 16px 26px 44px;
+  margin: 0;
+  padding: 18px clamp(20px, 2vw, 36px) 44px;
   display: flex;
   flex-direction: column;
   gap: 16px;
