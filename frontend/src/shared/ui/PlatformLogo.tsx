@@ -1,6 +1,6 @@
 import React from 'react';
 import aiderLogo from '@/assets/brand-logos/aider.png';
-import antigravityLogo from '@/assets/brand-logos/antigravity.svg';
+import antigravityLogo from '@/assets/brand-logos/antigravity.png';
 import chatboxLogo from '@/assets/brand-logos/chatbox.png';
 import cherryLogo from '@/assets/brand-logos/cherry.png';
 import claudeLogo from '@/assets/brand-logos/claude.svg';
@@ -9,13 +9,13 @@ import codebuddyLogo from '@/assets/brand-logos/codebuddy.svg';
 import codexLogo from '@/assets/brand-logos/codex.svg';
 import cursorLogo from '@/assets/brand-logos/cursor.svg';
 import droidLogo from '@/assets/brand-logos/droid.svg';
-import dshLogo from '@/assets/brand-logos/dsh.svg';
+import dshLogo from '@/assets/brand-logos/dsh.png';
 import geminiLogo from '@/assets/brand-logos/gemini.svg';
 import kimiLogo from '@/assets/brand-logos/kimi.svg';
 import magpieLogo from '@/assets/brand-logos/magpie.svg';
-import nisooLogo from '@/assets/brand-logos/nisoo.svg';
+import nisooLogo from '@/assets/brand-logos/nisoo.png';
 import openclawLogo from '@/assets/brand-logos/openclaw.svg';
-import opencodeLogo from '@/assets/brand-logos/opencode.svg';
+import opencodeLogo from '@/assets/brand-logos/opencode.png';
 import piLogo from '@/assets/brand-logos/pi.svg';
 import qwenLogo from '@/assets/brand-logos/qwen.svg';
 import rooCodeLogo from '@/assets/brand-logos/roo-code.svg';
@@ -45,8 +45,8 @@ const OFFICIAL_LOGOS: Record<string, OfficialBrandAsset> = {
   openai: { src: codexLogo, lightPlate: true },
   claude: { src: claudeLogo, lightPlate: true },
   gemini: { src: geminiLogo, lightPlate: true },
-  opencode: { src: opencodeLogo, lightPlate: true },
-  nisoo: { src: nisooLogo, fullBleed: true },
+  opencode: { src: opencodeLogo, fullBleed: true },
+  nisoo: { src: nisooLogo, lightPlate: true },
   'roo-code': { src: rooCodeLogo, lightPlate: true },
   cline: { src: clineLogo, lightPlate: true },
   openclaw: { src: openclawLogo, lightPlate: true },
