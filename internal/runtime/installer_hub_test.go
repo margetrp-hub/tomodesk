@@ -1189,6 +1189,8 @@ func TestTidyMultiWorkspaceAndGroupAlign(t *testing.T) {
 	t.Setenv("HOME", tmp)
 	t.Setenv("USERPROFILE", tmp)
 	t.Setenv("APPDATA", filepath.Join(tmp, "AppData"))
+	t.Setenv("AG_APPDATA", filepath.Join(tmp, "AppData"))
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(tmp, ".config"))
 	t.Setenv("LOCALAPPDATA", filepath.Join(tmp, "LocalAppData"))
 	t.Setenv("CODEX_HOME", filepath.Join(tmp, ".codex"))
 

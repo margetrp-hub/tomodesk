@@ -627,6 +627,8 @@ func TestRehydrateWindowsSpaceUnicodeMultiShellAndSiblingExe(t *testing.T) {
 	t.Setenv("USERPROFILE", unicodeRoot)
 	t.Setenv("HOME", unicodeRoot)
 	t.Setenv("APPDATA", filepath.Join(unicodeRoot, "AppData", "Roaming"))
+	t.Setenv("AG_APPDATA", filepath.Join(unicodeRoot, "AppData", "Roaming"))
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(unicodeRoot, ".config"))
 	t.Setenv("LOCALAPPDATA", filepath.Join(unicodeRoot, "AppData", "Local"))
 	t.Setenv("CODEX_HOME", filepath.Join(unicodeRoot, "Codex 配置目录"))
 	t.Setenv("DSH_HOME", filepath.Join(unicodeRoot, "DSH 配置目录"))

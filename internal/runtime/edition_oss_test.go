@@ -13,6 +13,8 @@ func TestDualEditionBrandAndWorkshopSettings(t *testing.T) {
 	t.Setenv("HOME", tmp)
 	t.Setenv("USERPROFILE", tmp)
 	t.Setenv("APPDATA", tmp)
+	t.Setenv("AG_APPDATA", tmp)
+	t.Setenv("XDG_CONFIG_HOME", tmp)
 	t.Setenv("LOCALAPPDATA", tmp)
 
 	brand := editionBrandMap()

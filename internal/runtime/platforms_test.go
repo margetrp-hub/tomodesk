@@ -15,9 +15,12 @@ import (
 func resetTestState(t *testing.T) string {
 	t.Helper()
 	tmp := t.TempDir()
+	roaming := filepath.Join(tmp, "AppData", "Roaming")
 	t.Setenv("USERPROFILE", tmp)
 	t.Setenv("HOME", tmp)
-	t.Setenv("APPDATA", filepath.Join(tmp, "AppData", "Roaming"))
+	t.Setenv("APPDATA", roaming)
+	t.Setenv("AG_APPDATA", roaming)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(tmp, ".config"))
 	t.Setenv("LOCALAPPDATA", filepath.Join(tmp, "AppData", "Local"))
 	setMu.Lock()
 	cfg = settings{

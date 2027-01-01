@@ -916,6 +916,8 @@ func TestInsightsHandoffRouteAndStdioWorker(t *testing.T) {
 	}
 	tmpAppData := t.TempDir()
 	t.Setenv("APPDATA", tmpAppData)
+	t.Setenv("AG_APPDATA", tmpAppData)
+	t.Setenv("XDG_CONFIG_HOME", tmpAppData)
 	scriptPath, err := ensureInsightsRuntimeScript()
 	if err != nil {
 		t.Fatalf("ensureInsightsRuntimeScript failed: %v", err)

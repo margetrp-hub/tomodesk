@@ -50,6 +50,8 @@ func TestV35CustomMascotMP4AndVideoStream(t *testing.T) {
 	t.Setenv("HOME", tmp)
 	t.Setenv("USERPROFILE", tmp)
 	t.Setenv("APPDATA", tmp)
+	t.Setenv("AG_APPDATA", tmp)
+	t.Setenv("XDG_CONFIG_HOME", tmp)
 	t.Setenv("LOCALAPPDATA", tmp)
 
 	// Minimal valid MP4 header ("ftyp" magic at offset 4)
@@ -122,6 +124,8 @@ func TestV35SplashVideosCatalog(t *testing.T) {
 	t.Setenv("HOME", tmp)
 	t.Setenv("USERPROFILE", tmp)
 	t.Setenv("APPDATA", tmp)
+	t.Setenv("AG_APPDATA", tmp)
+	t.Setenv("XDG_CONFIG_HOME", tmp)
 	t.Setenv("LOCALAPPDATA", tmp)
 
 	splashDir := filepath.Join(tmp, "preset-videos")
@@ -176,6 +180,8 @@ func TestV351DesktopOverlayAutoMigration(t *testing.T) {
 	t.Setenv("HOME", tmp)
 	t.Setenv("USERPROFILE", tmp)
 	t.Setenv("APPDATA", tmp)
+	t.Setenv("AG_APPDATA", tmp)
+	t.Setenv("XDG_CONFIG_HOME", tmp)
 	t.Setenv("LOCALAPPDATA", tmp)
 
 	// Legacy skin-diy.json created before v3.5.0 (no desktopOverlay key)
