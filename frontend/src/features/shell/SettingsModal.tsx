@@ -5,6 +5,7 @@ import {
   ArrowUpCircle,
   Cloud,
   Download,
+  Feather,
   FolderCog,
   FolderOpen,
   Globe,
@@ -13,6 +14,7 @@ import {
   Keyboard,
   Lock,
   Monitor,
+  MousePointerClick,
   Palette,
   Pin,
   Plus,
@@ -336,10 +338,15 @@ export function SettingsModal() {
   const [navQuery, setNavQuery] = useState('');
   const deepLinkScheme = state?.brand?.deepLinkScheme || 'tomodesk';
 
-  // Tauri native autostart state
+  // Tauri native autostart, lightweight resident mode & pet click-through state
   const [autostartSupported, setAutostartSupported] = useState(false);
   const [autostartEnabled, setAutostartEnabled] = useState(false);
   const [autostartBusy, setAutostartBusy] = useState(false);
+  const [shellStateSupported, setShellStateSupported] = useState(false);
+  const [lightweightEnabled, setLightweightEnabled] = useState(true);
+  const [lightweightBusy, setLightweightBusy] = useState(false);
+  const [petClickThrough, setPetClickThrough] = useState(true);
+  const [petClickThroughBusy, setPetClickThroughBusy] = useState(false);
 
   // Providers & Nodes
   const [newSiteUrl, setNewSiteUrl] = useState('');
@@ -443,6 +450,18 @@ export function SettingsModal() {
       setAutostartSupported(true);
       p.then((val) => setAutostartEnabled(Boolean(val))).catch(() => {});
     }
+    const sp = invokeTauri<{
+      lightweightMode?: boolean;
+      petClickThrough?: boolean;
+    }>('tray_popover_get_state');
+    if (sp) {
+      setShellStateSupported(true);
+      sp.then((st) => {
+        if (!st) return;
+        if (typeof st.lightweightMode === 'boolean') setLightweightEnabled(st.lightweightMode);
+        if (typeof st.petClickThrough === 'boolean') setPetClickThrough(st.petClickThrough);
+      }).catch(() => {});
+    }
   }, [settingsModal.open, state?.customWorkshopUrl, loadCloudSummary, loadMaintenance]);
 
   const filteredNavGroups = useMemo(() => {
@@ -485,6 +504,41 @@ export function SettingsModal() {
       pushToast({ text: `设置失败：${err instanceof Error ? err.message : String(err)}`, tone: 'err' });
     } finally {
       setAutostartBusy(false);
+    }
+  };
+
+  const handleToggleLightweight = async (next: boolean) => {
+    const p = invokeTauri<boolean>('tray_popover_set_lightweight', { enabled: next });
+    if (!p) return;
+    setLightweightBusy(true);
+    setLightweightEnabled(next);
+    try {
+      await p;
+      pushToast({
+        text: next ? '已开启轻量常驻模式（关闭主窗自动回收 WebView2）' : '已关闭轻量常驻模式（隐藏保留主窗秒开）',
+        tone: 'ok',
+      });
+    } catch (err) {
+      setLightweightEnabled(!next);
+      pushToast({ text: `设置失败：${err instanceof Error ? err.message : String(err)}`, tone: 'err' });
+    } finally {
+      setLightweightBusy(false);
+    }
+  };
+
+  const handleTogglePetClickThrough = async (next: boolean) => {
+    const p = invokeTauri('pet_set_click_through', { enabled: next });
+    if (!p) return;
+    setPetClickThroughBusy(true);
+    setPetClickThrough(next);
+    try {
+      await p;
+      pushToast({ text: next ? '已开启桌宠空白区点击穿透' : '已关闭空白区点击穿透', tone: 'ok' });
+    } catch (err) {
+      setPetClickThrough(!next);
+      pushToast({ text: `设置失败：${err instanceof Error ? err.message : String(err)}`, tone: 'err' });
+    } finally {
+      setPetClickThroughBusy(false);
     }
   };
 
@@ -1248,6 +1302,25 @@ export function SettingsModal() {
                       </div>
                     )}
 
+                    {shellStateSupported && (
+                      <div className="ohlao-hairline-row">
+                        <div className="cm-row-main">
+                          <div className="cm-row-title">
+                            <Feather size={14} />
+                            <span>轻量常驻模式</span>
+                          </div>
+                          <span className="cm-row-sub">关闭主窗时回收 WebView2 进程，托盘常驻约 45 MB</span>
+                        </div>
+                        <UiSwitch
+                          label="轻量常驻模式"
+                          hideLabel
+                          checked={lightweightEnabled}
+                          disabled={lightweightBusy}
+                          onCheckedChange={(v) => void handleToggleLightweight(v)}
+                        />
+                      </div>
+                    )}
+
                     <div className="ohlao-hairline-row">
                       <div className="cm-row-main">
                         <div className="cm-row-title">
@@ -1263,6 +1336,23 @@ export function SettingsModal() {
                         disabled={hotkeyBusy}
                         onCheckedChange={(v) => void handleToggleHotkey(v)}
                       />
+                    </div>
+
+                    <div className="ohlao-hairline-row">
+                      <div className="cm-row-main">
+                        <div className="cm-row-title">
+                          <Sparkles size={14} />
+                          <span>桌面快捷方式</span>
+                        </div>
+                      </div>
+                      <UiButton
+                        variant="outline"
+                        size="sm"
+                        loading={shortcutBusy}
+                        onClick={() => void handleCreateShortcut()}
+                      >
+                        创建快捷方式
+                      </UiButton>
                     </div>
                   </div>
                 </div>
@@ -1453,23 +1543,42 @@ export function SettingsModal() {
                       />
                     </div>
 
-                    <div className="ohlao-hairline-row">
-                      <div className="cm-row-main">
-                        <span className="cm-row-title">全屏悬浮</span>
+                    {shellStateSupported ? (
+                      <div className="ohlao-hairline-row">
+                        <div className="cm-row-main">
+                          <div className="cm-row-title">
+                            <MousePointerClick size={14} />
+                            <span>空白区点击穿透</span>
+                          </div>
+                          <span className="cm-row-sub">纯原生透明桌面精灵，空白区域自动穿透不挡操作</span>
+                        </div>
+                        <UiSwitch
+                          label="空白区点击穿透"
+                          hideLabel
+                          checked={petClickThrough}
+                          disabled={petClickThroughBusy || !activePet3D}
+                          onCheckedChange={(on) => void handleTogglePetClickThrough(on)}
+                        />
                       </div>
-                      <UiSwitch
-                        label="全屏悬浮"
-                        hideLabel
-                        checked={Boolean(diy.desktopOverlay)}
-                        disabled={petBusy || !activePet3D}
-                        onCheckedChange={(on) =>
-                          void handlePetPatch(
-                            { desktopOverlay: on },
-                            on ? '已切换为全屏悬浮' : '已切回窗口内悬浮',
-                          )
-                        }
-                      />
-                    </div>
+                    ) : (
+                      <div className="ohlao-hairline-row">
+                        <div className="cm-row-main">
+                          <span className="cm-row-title">全屏悬浮</span>
+                        </div>
+                        <UiSwitch
+                          label="全屏悬浮"
+                          hideLabel
+                          checked={Boolean(diy.desktopOverlay)}
+                          disabled={petBusy || !activePet3D}
+                          onCheckedChange={(on) =>
+                            void handlePetPatch(
+                              { desktopOverlay: on },
+                              on ? '已切换为全屏悬浮' : '已切回窗口内悬浮',
+                            )
+                          }
+                        />
+                      </div>
+                    )}
 
                     <div className="ohlao-hairline-row">
                       <div className="cm-row-main">
@@ -1987,12 +2096,16 @@ export function SettingsModal() {
                               <span className="cm-mono">{cleanHost(ep)}</span>
                               {isCur && <UiBadge variant="dot" tone="success">当前</UiBadge>}
                               {isPinned && <UiBadge variant="quiet" tone="info">已固定</UiBadge>}
+                              {probe && (
+                                <UiBadge
+                                  variant="quiet"
+                                  mono
+                                  tone={!probe.ok ? 'danger' : probe.ms < 300 ? 'success' : probe.ms < 800 ? 'warning' : 'danger'}
+                                >
+                                  {probe.ok ? `${probe.ms} ms` : probe.err || '不可达'}
+                                </UiBadge>
+                              )}
                             </div>
-                            {probe && (
-                              <span className="cm-row-sub cm-mono">
-                                {probe.ok ? `${probe.ms} ms` : probe.err || '不可达'}
-                              </span>
-                            )}
                           </div>
                           <div className="cm-row-actions">
                             <UiButton
@@ -2124,9 +2237,6 @@ export function SettingsModal() {
                   <div className="cm-section-head">
                     <span className="cm-section-title">全端冗余缓存与过期备份清理</span>
                     <div className="cm-row-actions">
-                      <UiButton variant="outline" size="sm" loading={shortcutBusy} onClick={() => void handleCreateShortcut()}>
-                        桌面快捷方式
-                      </UiButton>
                       <UiButton variant="outline" size="sm" loading={tidyBusy} onClick={() => void handleTidyApply(false)}>
                         {!tidyBusy && <Sparkles size={13} />}
                         无损清理

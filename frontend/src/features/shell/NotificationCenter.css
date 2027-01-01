@@ -15,7 +15,7 @@
   padding: 0 4px;
   border-radius: 999px;
   background: var(--ui-danger);
-  color: #ffffff;
+  color: var(--ui-on-accent);
   font-size: 10px;
   font-weight: 650;
   line-height: 15px;
@@ -25,10 +25,10 @@
 
 .nc-panel {
   position: fixed;
-  top: 52px;
+  top: 42px;
   right: 14px;
   width: min(400px, calc(100vw - 24px));
-  max-height: min(640px, calc(100vh - 76px));
+  max-height: min(640px, calc(100vh - 64px));
   display: flex;
   flex-direction: column;
   z-index: 1200;
@@ -36,8 +36,9 @@
   border: 1px solid color-mix(in srgb, var(--ui-border) 88%, transparent);
   background: var(--ui-surface);
   color: var(--ui-text);
-  box-shadow: var(--ui-shadow-lg, 0 18px 48px rgba(0, 0, 0, 0.22));
+  box-shadow: var(--ui-overlay-shadow);
   overflow: hidden;
+  animation: ohlaoModalIn 140ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .nc-head {

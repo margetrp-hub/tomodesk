@@ -127,8 +127,8 @@ export function TitleBar() {
           <button
             type="button"
             className="ohlao-winbtn close"
-            title="收起至系统托盘"
-            aria-label="收起至托盘"
+            title="关闭主窗（托盘轻量常驻）"
+            aria-label="关闭主窗至托盘"
             onClick={() => windowHideTray(state?.os)}
           >
             <X size={14} strokeWidth={1.75} />

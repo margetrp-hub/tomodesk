@@ -257,7 +257,7 @@ export function WorkshopPublishModal() {
                   onChange={(e) => setPetEngine(e.target.value as '3d' | 'pixel' | 'live2d')}
                 >
                   <option value="3d">3D 动态（全端通用 · 全屏悬浮）</option>
-                  <option value="pixel">像素（仅 Antigravity）</option>
+                  <option value="pixel">像素（多端 / Antigravity）</option>
                   <option value="live2d">Live2D（骨骼模型包）</option>
                 </select>
               </div>

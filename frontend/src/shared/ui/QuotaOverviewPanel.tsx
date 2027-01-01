@@ -138,9 +138,10 @@ function isLongWindowBucket(b: OfficialQuotaBucket): boolean {
 export interface QuotaOverviewPanelProps {
   accounts: readonly OfficialAccount[];
   activeIds?: ReadonlySet<string>;
+  onSelectAccount?: (accountId: string) => void;
 }
 
-export function QuotaOverviewPanel({ accounts, activeIds }: QuotaOverviewPanelProps) {
+export function QuotaOverviewPanel({ accounts, activeIds, onSelectAccount }: QuotaOverviewPanelProps) {
   const [collapsed, setCollapsed] = useState<boolean>(readCollapsed);
   const [activeSeries, setActiveSeries] = useState<string | null>(null);
 
@@ -322,9 +323,10 @@ export function QuotaOverviewPanel({ accounts, activeIds }: QuotaOverviewPanelPr
                 interactive
                 active={activeSeries === card.seriesKey}
                 center={<PlatformLogo id={card.account.platform} size={24} title={card.title} />}
-                onSelect={() =>
-                  setActiveSeries((prev) => (prev === card.seriesKey ? null : card.seriesKey))
-                }
+                onSelect={() => {
+                  setActiveSeries((prev) => (prev === card.seriesKey ? null : card.seriesKey));
+                  onSelectAccount?.(card.account.id);
+                }}
               />
             ))}
           </div>

@@ -145,6 +145,42 @@
   color: var(--ui-text);
 }
 
+/* Compact Cloud Status Pill in Header */
+.pv-cloud-pill {
+  height: 31px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-surface);
+  color: var(--ui-muted);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease, transform 80ms ease;
+}
+
+.pv-cloud-pill:hover {
+  border-color: var(--ui-accent);
+  color: var(--ui-text);
+  background: var(--ui-soft);
+}
+
+.pv-cloud-pill:active {
+  transform: scale(0.98);
+}
+
+.pv-cloud-pill.is-on {
+  color: var(--ui-success);
+  border-color: var(--ui-success-border);
+  background: color-mix(in srgb, var(--ui-success-soft) 68%, var(--ui-surface));
+}
+
 /* Quiet Cloud Row */
 .pv-cloud-row {
   display: flex;

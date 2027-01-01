@@ -12,6 +12,7 @@ import {
   KeyRound,
   LayoutGrid,
   List,
+  MoreHorizontal,
   Play,
   Plus,
   RefreshCw,
@@ -196,6 +197,7 @@ export function WorkbenchPage() {
   const [dragOverKeyId, setDragOverKeyId] = useState<string>('');
   const [busyId, setBusyId] = useState<string>('');
   const [testing, setTesting] = useState(false);
+  const [testResult, setTestResult] = useState<{ platId: string; ok: boolean; ms?: number } | null>(null);
   const [syncingAll, setSyncingAll] = useState(false);
   const [batchCheckingBal, setBatchCheckingBal] = useState(false);
   const [billingMap, setBillingMap] = useState<Record<string, ProviderBalanceEntry>>({});
@@ -840,13 +842,16 @@ export function WorkbenchPage() {
         { platform: p.id },
       );
       if (res.ok) {
+        setTestResult({ platId: p.id, ok: true, ms: res.ms });
         const detail = `${res.ms ? `${res.ms}ms` : '连通正常'}${res.modelsCount ? ` · ${res.modelsCount} 个模型` : ''}`;
         pushToast({ text: `${p.name} 连通正常（${detail}）`, tone: 'ok' });
         appendLog(`[连通测试] ${p.name} OK (${detail})`, 'ok');
       } else {
+        setTestResult({ platId: p.id, ok: false });
         pushToast({ text: `${p.name} 测试失败：${res.error || '请检查凭证'}`, tone: 'err' });
       }
     } catch (err) {
+      setTestResult({ platId: p.id, ok: false });
       pushToast({ text: `测试失败：${err instanceof Error ? err.message : String(err)}`, tone: 'err' });
     } finally {
       setTesting(false);
@@ -1076,6 +1081,21 @@ export function WorkbenchPage() {
                     {activePlat.defaultModel}
                   </span>
                 )}
+                {testResult && testResult.platId === activePlat.id && (
+                  <span
+                    className={`wb-latency-pill ${
+                      !testResult.ok
+                        ? 'err'
+                        : (testResult.ms ?? 0) >= 800
+                          ? 'err'
+                          : (testResult.ms ?? 0) >= 300
+                            ? 'warn'
+                            : 'ok'
+                    }`}
+                  >
+                    {testResult.ok ? (testResult.ms ? `${testResult.ms} ms` : '连通正常') : '不可达'}
+                  </span>
+                )}
               </div>
               <div className="wb-plat-actions">
                 {!activePlat.installed ? (
@@ -1200,43 +1220,6 @@ export function WorkbenchPage() {
                         <RefreshCw size={13} />
                         <span>自动重新扫描</span>
                       </button>
-                      {isAG && (
-                        <>
-                          <div className="wb-add-menu-sep" />
-                          <button
-                            type="button"
-                            role="menuitem"
-                            className="wb-add-menu-item"
-                            onClick={async () => {
-                              close();
-                              await apiPost('/api/agy-fast', {});
-                              await refreshState();
-                              pushToast({ text: '已安装/更新 agy-fast 插件', tone: 'ok' });
-                            }}
-                          >
-                            <Zap size={13} />
-                            <span>
-                              {state?.agyFast
-                                ? `重装 agy-fast (${state.agyFastVersion || '已装'})`
-                                : '安装 agy-fast'}
-                            </span>
-                          </button>
-                          <button
-                            type="button"
-                            role="menuitem"
-                            className="wb-add-menu-item"
-                            onClick={async () => {
-                              close();
-                              await apiPost('/api/repair', {});
-                              await refreshState();
-                              pushToast({ text: '已执行 Antigravity 代理通道修复', tone: 'ok' });
-                            }}
-                          >
-                            <Wrench size={13} />
-                            <span>修复通道</span>
-                          </button>
-                        </>
-                      )}
                     </div>
                   )}
                 </UiPopover>
@@ -1248,6 +1231,57 @@ export function WorkbenchPage() {
                 >
                   <span>测试连通</span>
                 </UiButton>
+                <UiDropdownMenu
+                  label="更多操作与维护"
+                  items={
+                    [
+                      {
+                        id: 'sync-all',
+                        label:
+                          matchedSyncCount > 0
+                            ? `一键同步多端 (${matchedSyncCount})`
+                            : '一键同步多端',
+                        disabled: syncingAll,
+                      },
+                      ...(isAG
+                        ? [
+                            {
+                              id: 'agy-fast',
+                              label: state?.agyFast
+                                ? `重装 agy-fast (${state.agyFastVersion || '已装'})`
+                                : '安装 agy-fast',
+                              separator: true,
+                            },
+                            { id: 'repair-ag', label: '修复代理通道' },
+                          ]
+                        : []),
+                    ] satisfies UiMenuItem[]
+                  }
+                  onSelect={(id) => {
+                    if (id === 'sync-all') {
+                      void handleSyncInstalled();
+                    } else if (id === 'agy-fast') {
+                      void apiPost('/api/agy-fast', {})
+                        .then(() => refreshState())
+                        .then(() => pushToast({ text: '已安装/更新 agy-fast 插件', tone: 'ok' }))
+                        .catch((err) =>
+                          pushToast({ text: err instanceof Error ? err.message : '操作失败', tone: 'err' }),
+                        );
+                    } else if (id === 'repair-ag') {
+                      void apiPost('/api/repair', {})
+                        .then(() => refreshState())
+                        .then(() => pushToast({ text: '已执行 Antigravity 代理通道修复', tone: 'ok' }))
+                        .catch((err) =>
+                          pushToast({ text: err instanceof Error ? err.message : '修复失败', tone: 'err' }),
+                        );
+                    }
+                  }}
+                  trigger={
+                    <UiButton variant="ghost" size="sm" title="多端同步与维护" aria-label="更多操作与维护">
+                      <MoreHorizontal size={14} />
+                    </UiButton>
+                  }
+                />
               </div>
             </div>
 
@@ -1416,9 +1450,9 @@ export function WorkbenchPage() {
                       <span>刷新额度</span>
                     </UiButton>
 
-                    {/* Consolidated "+ 添加" Dropdown Menu */}
+                    {/* Consolidated "+ 添加" Dropdown Menu (strictly for adding/importing credentials) */}
                     <UiDropdownMenu
-                      label="添加或同步凭证"
+                      label="添加凭证"
                       items={
                         [
                           { id: 'add-key', label: '添加 API Key' },
@@ -1433,14 +1467,6 @@ export function WorkbenchPage() {
                                 ? `导入外部账号 (${externalTools?.totalNew})`
                                 : '导入外部账号',
                             disabled: importingExternal !== 'none',
-                          },
-                          {
-                            id: 'sync-all',
-                            label:
-                              matchedSyncCount > 0
-                                ? `一键同步多端 (${matchedSyncCount})`
-                                : '一键同步多端',
-                            disabled: syncingAll,
                             separator: true,
                           },
                         ] satisfies UiMenuItem[]
@@ -1454,8 +1480,6 @@ export function WorkbenchPage() {
                           openCloudAccountModal('cloud');
                         } else if (id === 'import-ext') {
                           void handleImportExternalTools();
-                        } else if (id === 'sync-all') {
-                          void handleSyncInstalled();
                         }
                       }}
                       trigger={
@@ -1563,11 +1587,6 @@ export function WorkbenchPage() {
                           onCancelEdit={() => setEditingOfficialId('')}
                           onSwitch={() => void handleSwitchOfficialAcc(acc)}
                           onUpdatePlan={(plan) => void handleUpdateOfficialPlan(acc, plan)}
-                          onRelaunch={
-                            activePlat.installed || isAG
-                              ? () => void handleRelaunchClient(activePlat)
-                              : undefined
-                          }
                           onRefresh={() => void handleRefreshOneOfficial(acc)}
                           onReauth={() =>
                             openOfficialModal(acc.platform, {
@@ -1613,24 +1632,10 @@ export function WorkbenchPage() {
                         <div className="ac-card-foot">
                           <div className="ac-foot-primary">
                             {isOfficialActive ? (
-                              <>
-                                <span className="ac-active-btn">
-                                  <Check size={13} />
-                                  <span>使用中</span>
-                                </span>
-                                {(activePlat.installed || isAG) && (
-                                  <button
-                                    type="button"
-                                    className="ac-relaunch-btn"
-                                    disabled={busyId === `relaunch:${activePlat.id}`}
-                                    title="重启并打开对应客户端应用"
-                                    onClick={() => void handleRelaunchClient(activePlat)}
-                                  >
-                                    <Play size={12} />
-                                    <span>{busyId === `relaunch:${activePlat.id}` ? '启动中…' : '启动'}</span>
-                                  </button>
-                                )}
-                              </>
+                              <span className="ac-active-btn">
+                                <Check size={13} />
+                                <span>使用中</span>
+                              </span>
                             ) : (
                               <button
                                 type="button"
@@ -1704,12 +1709,8 @@ export function WorkbenchPage() {
                             relaunching={busyId === `relaunch:${activePlat.id}`}
                             checkingBalance={busyId === `bal:${k.id}`}
                             showActivate
+                            draggableHandle={filteredProviderKeys.length > 1}
                             onActivate={() => void handleApplyKey(activePlat, k)}
-                            onRelaunch={
-                              activePlat.installed || isAG
-                                ? () => void handleRelaunchClient(activePlat)
-                                : undefined
-                            }
                             onCheckBalance={() => void handleCheckBalance(k)}
                             onOpenAudit={() => openCostAuditModal({ keyId: k.id, platformId: activePlat.id })}
                             onEdit={() => openCcsKeyModal({ mode: 'edit', keyId: k.id, platformId: activePlat.id })}

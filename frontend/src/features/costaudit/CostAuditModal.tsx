@@ -303,7 +303,7 @@ export function CostAuditModal() {
 
   return (
     <div
-      className="ohlao-modal-backdrop"
+      className="ohlao-modal-backdrop is-drawer"
       role="dialog"
       aria-modal="true"
       aria-label="API 实扣与防掺水体检"
@@ -311,16 +311,16 @@ export function CostAuditModal() {
         if (e.target === e.currentTarget) closeCostAuditModal();
       }}
     >
-      <div className="ohlao-modal-card ca-modal-card">
+      <aside className="ohlao-drawer-sheet md ca-modal-card">
         <div className="ohlao-modal-head">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <ShieldCheck size={17} strokeWidth={1.9} />
-            <span>API 实扣与防掺水体检</span>
+            <span className="ohlao-modal-title">API 实扣与防掺水体检</span>
             <span className="ca-pill">{keyEntry.label || keyEntry.mask}</span>
             {siteHost && <span className="ca-pill">{siteHost}</span>}
           </div>
-          <button type="button" className="cm-eye-btn" style={{ position: 'static', transform: 'none' }} onClick={closeCostAuditModal} aria-label="关闭">
-            <X size={16} />
+          <button type="button" className="ohlao-icon-btn" onClick={closeCostAuditModal} aria-label="关闭">
+            <X size={15} />
           </button>
         </div>
 
@@ -831,7 +831,7 @@ export function CostAuditModal() {
             关闭
           </UiButton>
         </div>
-      </div>
+      </aside>
     </div>
   );
 }

@@ -1,19 +1,22 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Activity,
   Check,
+  ChevronDown,
   Clock,
   Copy,
+  GripVertical,
   KeyRound,
   Pencil,
   Play,
   RefreshCw,
+  Send,
   Tag,
   Trash2,
   X,
 } from 'lucide-react';
 import { UiButton } from '@ai-design-system/react/core';
-import { UiSelect, type UiOption } from '@ai-design-system/react/primitives';
+import { UiDropdownMenu, UiSelect, type UiMenuItem, type UiOption } from '@ai-design-system/react/primitives';
 import { PlatformLogo } from '@/shared/ui/PlatformLogo';
 import { cleanHost } from '@/lib/api';
 import type {
@@ -82,7 +85,7 @@ function formatCompactTierLabel(raw: string): string {
 
 function resolveOfficialTierInfo(account: OfficialAccount): {
   tier: string;
-  tone: 'ultra' | 'pro' | 'team' | 'free' | 'unknown';
+  tone: 'ultra' | 'max' | 'pro' | 'team' | 'free' | 'unknown';
   provider: string;
 } {
   const provider = PLATFORM_PROVIDER_LABEL[account.platform] ?? formatPlatformName(account.platform);
@@ -96,12 +99,14 @@ function resolveOfficialTierInfo(account: OfficialAccount): {
     break;
   }
   const low = tier.toLowerCase();
-  let tone: 'ultra' | 'pro' | 'team' | 'free' | 'unknown' = 'unknown';
+  let tone: 'ultra' | 'max' | 'pro' | 'team' | 'free' | 'unknown' = 'unknown';
   if (!tier) {
     tone = 'unknown';
   } else if (low.includes('ultra') || low.includes('20x')) {
     tone = 'ultra';
-  } else if (low.includes('pro') || low.includes('plus') || low.includes('max')) {
+  } else if (low.includes('max') || low.includes('5x')) {
+    tone = 'max';
+  } else if (low.includes('pro') || low.includes('plus')) {
     tone = 'pro';
   } else if (low.includes('team') || low.includes('business') || low.includes('enterprise')) {
     tone = 'team';
@@ -396,12 +401,18 @@ export function OfficialAccountCard({
   const noteLabel = account.label && account.email && account.label !== account.email ? account.label : '';
   const { tier: tierTxt, tone: tierTone, provider: providerTxt } = resolveOfficialTierInfo(account);
   const tierPresets = PLATFORM_TIER_PRESETS[account.platform] ?? ['Free', 'Plus', 'Pro', 'Ultra', 'Team'];
+  const decorateTierLabel = (rawLabel: string) => {
+    const compact = formatCompactTierLabel(rawLabel);
+    const low = rawLabel.toLowerCase();
+    if (low.includes('ultra') || low.includes('20x')) return `✦ ${compact}`;
+    return compact;
+  };
   const tierOptions: UiOption[] = [
     { value: '', label: '待识别套餐' },
     ...(!tierPresets.includes(tierTxt) && tierTxt
-      ? [{ value: tierTxt, label: formatCompactTierLabel(tierTxt) }]
+      ? [{ value: tierTxt, label: decorateTierLabel(tierTxt) }]
       : []),
-    ...tierPresets.map((p) => ({ value: p, label: p.toUpperCase() })),
+    ...tierPresets.map((p) => ({ value: p, label: decorateTierLabel(p) })),
   ];
   const q = account.quota;
   const families = q?.status === 'ok' && q.buckets?.length ? groupBucketsIntoFamilies(account.platform, q.buckets) : [];
@@ -599,15 +610,6 @@ export function OfficialAccountCard({
           </button>
           <button
             type="button"
-            className="ac-ico-btn"
-            title="编辑备注"
-            aria-label="编辑备注"
-            onClick={onStartEdit}
-          >
-            <Pencil size={13} />
-          </button>
-          <button
-            type="button"
             className="ac-ico-btn danger"
             title="移出账号"
             aria-label="移出账号"
@@ -648,6 +650,9 @@ export interface ProviderKeyCardProps {
   relaunching?: boolean;
   checkingBalance?: boolean;
   showActivate?: boolean;
+  draggableHandle?: boolean;
+  assignClients?: Array<{ id: string; name: string }>;
+  onAssignToClient?: (clientId: string) => void;
   onActivate?: () => void;
   onRelaunch?: () => void;
   onCheckBalance: () => void;
@@ -671,6 +676,9 @@ export function ProviderKeyCard({
   relaunching = false,
   checkingBalance = false,
   showActivate = true,
+  draggableHandle = false,
+  assignClients,
+  onAssignToClient,
   onActivate,
   onRelaunch,
   onCheckBalance,
@@ -679,6 +687,7 @@ export function ProviderKeyCard({
   onDelete,
   onCopyEndpoint,
 }: ProviderKeyCardProps) {
+  const [copiedUrl, setCopiedUrl] = useState(false);
   const title = entry.label || entry.groupName || cleanHost(entry.baseUrl) || '未命名 API Key';
   const urlDisplay = (entry.baseUrl || fallbackEndpoint || '').trim();
   const protoLabel = resolveProtocolLabel(entry);
@@ -705,6 +714,11 @@ export function ProviderKeyCard({
       {/* Header Row: Provider Name + Billing/Plan Type + Protocol Pill */}
       <div className="ac-card-head">
         <div className="ac-card-id">
+          {draggableHandle && (
+            <span className="ac-drag-grip" title="按住拖拽调整卡片顺序" aria-hidden="true">
+              <GripVertical size={13} />
+            </span>
+          )}
           <span className={`ohlao-dot${active ? ' ok' : mismatch ? ' warn' : ''}`} />
           <span className="ac-card-title" title={title}>
             {title}
@@ -712,8 +726,17 @@ export function ProviderKeyCard({
         </div>
         <div className="ac-head-badges">
           {balance?.ok && balance.planName && (
-            <span className="ac-badge-tier is-team" title="计费 / 套餐类型">
-              {balance.planName}
+            <span
+              className={`ac-badge-tier ${
+                balance.unlimited
+                  ? 'is-ultra'
+                  : balance.mode === 'subscription'
+                    ? 'is-max'
+                    : 'is-team'
+              }`}
+              title="计费 / 套餐类型"
+            >
+              {balance.unlimited ? `✦ ${balance.planName}` : balance.planName}
             </span>
           )}
           <span className="ac-proto-pill">{protoLabel}</span>
@@ -737,12 +760,16 @@ export function ProviderKeyCard({
             {urlDisplay && onCopyEndpoint && (
               <button
                 type="button"
-                className="ac-copy-mini"
-                title="复制接口地址"
+                className={`ac-copy-mini${copiedUrl ? ' is-copied' : ''}`}
+                title={copiedUrl ? '已复制接口地址' : '复制接口地址'}
                 aria-label="复制接口地址"
-                onClick={() => onCopyEndpoint(urlDisplay)}
+                onClick={() => {
+                  onCopyEndpoint(urlDisplay);
+                  setCopiedUrl(true);
+                  window.setTimeout(() => setCopiedUrl(false), 1500);
+                }}
               >
-                <Copy size={11} />
+                {copiedUrl ? <Check size={11} /> : <Copy size={11} />}
               </button>
             )}
           </div>
@@ -849,8 +876,16 @@ export function ProviderKeyCard({
                   <span className="ac-mini-tag">今日 {curSym}{balance.todayCost.toFixed(2)}</span>
                 )}
                 {balance.hasCacheStat && typeof balance.cacheHitRate === 'number' && (
-                  <span className={`ac-mini-tag ${balance.cacheHitRate >= 50 ? 'ok' : ''}`}>
-                    缓存 {Math.round(balance.cacheHitRate)}%
+                  <span
+                    className={`ac-mini-tag ${
+                      balance.cacheHitRate >= 70
+                        ? 'cache-hot'
+                        : balance.cacheHitRate >= 50
+                          ? 'ok'
+                          : ''
+                    }`}
+                  >
+                    {balance.cacheHitRate >= 70 ? '✦ ' : ''}缓存 {Math.round(balance.cacheHitRate)}%
                   </span>
                 )}
               </div>
@@ -904,6 +939,21 @@ export function ProviderKeyCard({
                 <span>{applying ? '切换中…' : '切换'}</span>
               </button>
             )
+          ) : assignClients && assignClients.length > 0 && onAssignToClient ? (
+            <UiDropdownMenu
+              label="将此 API Key 应用到客户端"
+              items={assignClients.map(
+                (c): UiMenuItem => ({ id: c.id, label: `应用到 ${c.name}` }),
+              )}
+              onSelect={(clientId) => onAssignToClient(clientId)}
+              trigger={
+                <button type="button" className="ac-switch-btn" disabled={applying}>
+                  <Send size={11.5} />
+                  <span>{applying ? '应用中…' : '应用到'}</span>
+                  <ChevronDown size={11} />
+                </button>
+              }
+            />
           ) : (
             <button
               type="button"

@@ -212,7 +212,7 @@ export function UpdatePromptModal() {
           >
             <ShieldCheck size={15} strokeWidth={1.9} style={{ color: 'var(--ui-success)', flexShrink: 0, marginTop: 2 }} />
             <span>
-              点击「同意并同步升级」后，助手才会下载安装包、核验 SHA-256 完整性，并同步更新桌面端与 CLI 后自动重启；未经同意绝不会静默覆盖本地程序。
+              点击升级后将下载并校验 SHA-256 完整性，同步更新桌面端与 CLI 后自动重启，绝不静默覆盖。
             </span>
           </div>
 

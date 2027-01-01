@@ -966,7 +966,44 @@ body,
   transition: width 100ms var(--ui-ease-out);
 }
 
-/* Modal Backdrop Shell (Shared by Wave 1 Modals) */
+/* Unified GPU-only desktop overlay & page transition keyframes */
+@keyframes ohlaoFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes ohlaoModalIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes ohlaoDrawerIn {
+  from {
+    opacity: 0.7;
+    transform: translateX(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes ohlaoPageIn {
+  from { opacity: 0.45; }
+  to { opacity: 1; }
+}
+
+.ohlao-shell-content > * {
+  animation: ohlaoPageIn 110ms ease-out;
+}
+
+/* Modal Backdrop Shell (Shared by Global Overlays) */
 .ohlao-modal-backdrop {
   position: fixed;
   inset: 0;
@@ -977,6 +1014,20 @@ body,
   align-items: center;
   justify-content: center;
   padding: 16px;
+  animation: ohlaoFadeIn 130ms ease-out;
+}
+
+/* Top-anchored backdrop for dynamic-height forms & command palettes (zero vertical jump) */
+.ohlao-modal-backdrop.is-top-anchored {
+  align-items: flex-start;
+  padding-top: clamp(44px, 11vh, 108px);
+}
+
+/* Right-slide drawer backdrop (unified z-index & dark-mode-safe var(--ui-backdrop)) */
+.ohlao-modal-backdrop.is-drawer {
+  justify-content: flex-end;
+  align-items: stretch;
+  padding: 0;
 }
 
 .ohlao-modal-card {
@@ -990,6 +1041,38 @@ body,
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  animation: ohlaoModalIn 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.ohlao-modal-backdrop.is-top-anchored .ohlao-modal-card {
+  max-height: calc(100vh - clamp(44px, 11vh, 108px) - 24px);
+}
+
+.ohlao-drawer-sheet {
+  width: min(560px, 94vw);
+  height: 100%;
+  max-height: 100vh;
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  border-left: 1px solid var(--ui-border);
+  border-radius: 0;
+  box-shadow: var(--ui-overlay-shadow);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: ohlaoDrawerIn 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.ohlao-drawer-sheet.sm {
+  width: min(540px, 94vw);
+}
+
+.ohlao-drawer-sheet.md {
+  width: min(680px, 94vw);
+}
+
+.ohlao-drawer-sheet.lg {
+  width: min(820px, 94vw);
 }
 
 .ohlao-modal-card.wide {
@@ -1057,8 +1140,13 @@ body,
   .ohlao-nav-tab,
   .ohlao-side-item,
   .ohlao-icon-btn,
-  .ohlao-hairline-row {
+  .ohlao-hairline-row,
+  .ohlao-modal-backdrop,
+  .ohlao-modal-card,
+  .ohlao-drawer-sheet,
+  .ohlao-shell-content > * {
     transition: none !important;
+    animation: none !important;
   }
 }
 

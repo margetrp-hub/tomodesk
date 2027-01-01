@@ -226,6 +226,49 @@
   opacity: 1;
 }
 
+.ah-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 2px 2px 4px;
+  flex-wrap: wrap;
+}
+
+.ah-sec-head-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ah-sec-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ui-text);
+  letter-spacing: -0.01em;
+}
+
+.ah-sec-cnt {
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--ui-soft);
+  border: 1px solid var(--ui-border);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ui-muted);
+  font-variant-numeric: tabular-nums;
+  display: inline-flex;
+  align-items: center;
+}
+
+.ah-sec-head-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 /* Inline Gateway / Endpoint Copy Row */
 .ah-endpoint-block {
   display: flex;

@@ -344,7 +344,7 @@ export function CloudAccountModal() {
 
   return (
     <div
-      className="ohlao-modal-backdrop"
+      className={`ohlao-modal-backdrop${isLoggedIn ? ' is-drawer' : ''}`}
       role="dialog"
       aria-modal="true"
       aria-label="云端账号"
@@ -352,7 +352,7 @@ export function CloudAccountModal() {
         if (e.target === e.currentTarget) closeCloudAccountModal();
       }}
     >
-      <div className={`ohlao-modal-card ${isLoggedIn ? 'cloud-manage' : 'cloud-auth'}`}>
+      <div className={isLoggedIn ? 'ohlao-drawer-sheet sm' : 'ohlao-modal-card cloud-auth'}>
         <div className="ohlao-modal-head">
           <div className="ohlao-modal-title" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
             <Cloud size={16} strokeWidth={1.9} />

@@ -17,6 +17,7 @@
   border: 0;
   box-shadow: none;
   background: var(--ui-desk-island, var(--ui-surface));
+  animation: ohlaoFadeIn 140ms ease-out;
 }
 
 .cm-settings-shell {

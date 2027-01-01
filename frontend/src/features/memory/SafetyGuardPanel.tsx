@@ -233,55 +233,6 @@ export function SafetyGuardPanel() {
       )}
 
       <div className="mem-section-label">
-        <span>命令干跑试测</span>
-        <span className="sg-pill">仅匹配规则，不执行真实命令</span>
-      </div>
-      <div className="sg-test-box">
-        <div className="sg-test-row">
-          <Terminal size={14} style={{ color: 'var(--ui-muted)', flexShrink: 0 }} />
-          <input
-            type="text"
-            className="sg-input"
-            value={testCmd}
-            onChange={(e) => setTestCmd(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') void handleTestCommand();
-            }}
-            placeholder="试试输入 rm -rf / 或 git push --force main"
-            aria-label="试测命令输入框"
-            spellCheck={false}
-          />
-          <UiButton
-            variant="primary"
-            size="sm"
-            loading={testing}
-            disabled={!testCmd.trim()}
-            onClick={() => void handleTestCommand()}
-          >
-            试测规则
-          </UiButton>
-        </div>
-
-        <div className="sg-samples">
-          {GUARD_TEST_SAMPLES.map((sample) => (
-            <button key={sample} type="button" className="sg-sample-chip" onClick={() => void handleTestCommand(sample)}>
-              {sample}
-            </button>
-          ))}
-        </div>
-
-        {testRes && (
-          <div className={`sg-feedback ${testRes.error || testRes.blocked ? 'err' : 'ok'}`} role="status">
-            {testRes.error
-              ? `试测失败：${testRes.error}`
-              : testRes.blocked
-                ? `已拦截 · 命中规则「${testRes.ruleName || testRes.ruleId || '高危命令'}」${testRes.reason ? ` — ${testRes.reason}` : ''}`
-                : `已放行 · 未触发高危规则${testRes.matchedAllowlist ? `（命中白名单：${testRes.matchedAllowlist}）` : ''}`}
-          </div>
-        )}
-      </div>
-
-      <div className="mem-section-label">
         <span>内置高危销毁拦截规则 ({guardRules.filter((r) => r.enabled).length}/{guardRules.length})</span>
       </div>
       <div className="ohlao-hairline-list" role="list" aria-label="内置高危规则列表">
@@ -314,6 +265,57 @@ export function SafetyGuardPanel() {
           );
         })}
       </div>
+
+      <details className="sg-details">
+        <summary>
+          <span>命令干跑试测</span>
+          <span className="sg-pill">仅匹配规则，不执行真实命令</span>
+        </summary>
+        <div className="sg-details-body">
+          <div className="sg-test-row">
+            <Terminal size={14} style={{ color: 'var(--ui-muted)', flexShrink: 0 }} />
+            <input
+              type="text"
+              className="sg-input"
+              value={testCmd}
+              onChange={(e) => setTestCmd(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') void handleTestCommand();
+              }}
+              placeholder="试试输入 rm -rf / 或 git push --force main"
+              aria-label="试测命令输入框"
+              spellCheck={false}
+            />
+            <UiButton
+              variant="primary"
+              size="sm"
+              loading={testing}
+              disabled={!testCmd.trim()}
+              onClick={() => void handleTestCommand()}
+            >
+              试测规则
+            </UiButton>
+          </div>
+
+          <div className="sg-samples">
+            {GUARD_TEST_SAMPLES.map((sample) => (
+              <button key={sample} type="button" className="sg-sample-chip" onClick={() => void handleTestCommand(sample)}>
+                {sample}
+              </button>
+            ))}
+          </div>
+
+          {testRes && (
+            <div className={`sg-feedback ${testRes.error || testRes.blocked ? 'err' : 'ok'}`} role="status">
+              {testRes.error
+                ? `试测失败：${testRes.error}`
+                : testRes.blocked
+                  ? `已拦截 · 命中规则「${testRes.ruleName || testRes.ruleId || '高危命令'}」${testRes.reason ? ` — ${testRes.reason}` : ''}`
+                  : `已放行 · 未触发高危规则${testRes.matchedAllowlist ? `（命中白名单：${testRes.matchedAllowlist}）` : ''}`}
+            </div>
+          )}
+        </div>
+      </details>
 
       <details className="sg-details">
         <summary>

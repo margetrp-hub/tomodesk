@@ -1,5 +1,5 @@
-import React, { useEffect, useRef } from 'react';
-import { Trash2, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Check, Copy, Trash2, X } from 'lucide-react';
 import { useApp } from '@/store/AppContext';
 
 /**
@@ -7,8 +7,9 @@ import { useApp } from '@/store/AppContext';
  * Toggled from the sidebar footer log button whenever diagnostics are needed.
  */
 export function StatusBar() {
-  const { logs, logDrawerOpen, setLogDrawerOpen, clearLogs } = useApp();
+  const { logs, logDrawerOpen, setLogDrawerOpen, clearLogs, pushToast } = useApp();
   const drawerRef = useRef<HTMLDivElement | null>(null);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     if (logDrawerOpen && drawerRef.current) {
@@ -18,22 +19,47 @@ export function StatusBar() {
 
   if (!logDrawerOpen) return null;
 
+  const handleCopyAll = async () => {
+    if (logs.length === 0) return;
+    try {
+      const txt = logs.map((l) => `[${l.ts}] [${l.level.toUpperCase()}] ${l.text}`).join('\n');
+      await navigator.clipboard.writeText(txt);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+      pushToast({ text: `已复制 ${logs.length} 条运行日志`, tone: 'ok', durationMs: 1800 });
+    } catch {
+      pushToast({ text: '复制日志失败', tone: 'warn' });
+    }
+  };
+
   return (
     <aside className="ohlao-log-sheet" aria-label="运行日志">
       <div className="ohlao-log-sheet-head">
         <span className="ohlao-log-sheet-title">运行日志 ({logs.length})</span>
         <div className="ohlao-log-sheet-acts">
           {logs.length > 0 && (
-            <button
-              type="button"
-              className="ohlao-icon-btn"
-              style={{ width: 24, height: 24 }}
-              title="清空日志"
-              aria-label="清空日志"
-              onClick={clearLogs}
-            >
-              <Trash2 size={12.5} strokeWidth={1.8} />
-            </button>
+            <>
+              <button
+                type="button"
+                className="ohlao-icon-btn"
+                style={{ width: 24, height: 24, color: copied ? 'var(--ui-success)' : undefined }}
+                title={copied ? '已复制' : '复制全部日志'}
+                aria-label="复制全部日志"
+                onClick={() => void handleCopyAll()}
+              >
+                {copied ? <Check size={12.5} strokeWidth={2.2} /> : <Copy size={12.5} strokeWidth={1.8} />}
+              </button>
+              <button
+                type="button"
+                className="ohlao-icon-btn"
+                style={{ width: 24, height: 24 }}
+                title="清空日志"
+                aria-label="清空日志"
+                onClick={clearLogs}
+              >
+                <Trash2 size={12.5} strokeWidth={1.8} />
+              </button>
+            </>
           )}
           <button
             type="button"

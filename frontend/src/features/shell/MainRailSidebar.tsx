@@ -10,6 +10,7 @@ import {
   Download,
   EyeOff,
   FileCode2,
+  GripVertical,
   HeartPulse,
   KeyRound,
   LayoutGrid,
@@ -262,13 +263,41 @@ export function MainRailSidebar() {
     reorderPlatforms([...ids, ...rest]);
   };
 
+  const [dragPlatId, setDragPlatId] = useState<string>('');
+  const [dragOverPlatId, setDragOverPlatId] = useState<string>('');
+
+  const handleDropPlatform = (list: PlatformInfo[], targetId: string) => {
+    if (!dragPlatId || dragPlatId === targetId) {
+      setDragPlatId('');
+      setDragOverPlatId('');
+      return;
+    }
+    const ids = list.map((p) => p.id);
+    const fromIdx = ids.indexOf(dragPlatId);
+    const toIdx = ids.indexOf(targetId);
+    if (fromIdx >= 0 && toIdx >= 0) {
+      const [moved] = ids.splice(fromIdx, 1);
+      ids.splice(toIdx, 0, moved);
+      const rest = sortedPlatforms.all.map((p) => p.id).filter((id) => !ids.includes(id));
+      reorderPlatforms([...ids, ...rest]);
+    }
+    setDragPlatId('');
+    setDragOverPlatId('');
+  };
+
   const handleQuickHide = (e: React.MouseEvent, plat: PlatformInfo) => {
     e.stopPropagation();
-    setAppVisible(plat.id, false, Boolean(plat.installed || plat.configured));
+    const isInstalled = Boolean(plat.installed || plat.configured);
+    setAppVisible(plat.id, false, isInstalled);
     pushToast({
-      text: `已从左侧隐藏 ${plat.name}（可在左侧“配置”中随时恢复）`,
-      tone: 'ok',
-      durationMs: 2600,
+      text: `已从左侧隐藏 ${plat.name}`,
+      tone: 'default',
+      durationMs: 5000,
+      undoLabel: '撤销',
+      onUndo: () => {
+        setAppVisible(plat.id, true, isInstalled);
+        pushToast({ text: `已恢复显示 ${plat.name}`, tone: 'ok', durationMs: 1800 });
+      },
     });
   };
 
@@ -475,9 +504,9 @@ export function MainRailSidebar() {
             </button>
           </nav>
 
-          {/* 2. 我的模型 */}
-          <nav className="rail-group" aria-label="我的模型">
-            {!sidebarCollapsed && <div className="rail-group-label">我的模型</div>}
+          {/* 2. 模型与观测 */}
+          <nav className="rail-group" aria-label="模型与观测">
+            {!sidebarCollapsed && <div className="rail-group-label">模型与观测</div>}
             <button
               type="button"
               className={`rail-nav-row${activeTab === 'providers' ? ' active' : ''}`}
@@ -492,11 +521,6 @@ export function MainRailSidebar() {
                 </>
               )}
             </button>
-          </nav>
-
-          {/* 3. 观测 */}
-          <nav className="rail-group" aria-label="观测">
-            {!sidebarCollapsed && <div className="rail-group-label">观测</div>}
             <button
               type="button"
               className={`rail-nav-row${activeTab === 'usage' ? ' active' : ''}`}
@@ -699,7 +723,34 @@ export function MainRailSidebar() {
                   const isPinned = sidebarApps.pinnedIds.has(plat.id.toLowerCase());
                   const isVisible = isAppVisibleInSidebar(plat, prefs);
                   return (
-                    <div key={plat.id} className={`rail-cfg-row${!isVisible ? ' is-hidden' : ''}`}>
+                    <div
+                      key={plat.id}
+                      className={`rail-cfg-row${!isVisible ? ' is-hidden' : ''}${dragOverPlatId === plat.id && dragPlatId !== plat.id ? ' is-drag-over' : ''}`}
+                      draggable
+                      onDragStart={(e) => {
+                        setDragPlatId(plat.id);
+                        e.dataTransfer.effectAllowed = 'move';
+                      }}
+                      onDragOver={(e) => {
+                        if (!dragPlatId) return;
+                        e.preventDefault();
+                        if (dragOverPlatId !== plat.id) setDragOverPlatId(plat.id);
+                      }}
+                      onDragLeave={() => {
+                        if (dragOverPlatId === plat.id) setDragOverPlatId('');
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        handleDropPlatform(sortedPlatforms.primary, plat.id);
+                      }}
+                      onDragEnd={() => {
+                        setDragPlatId('');
+                        setDragOverPlatId('');
+                      }}
+                    >
+                      <span className="rail-cfg-grip" title="按住拖拽排序" aria-hidden="true">
+                        <GripVertical size={13} />
+                      </span>
                       <PlatformLogo id={plat.id} size={18} />
                       <div className="rail-cfg-meta">
                         <span className="rail-cfg-name">{plat.name}</span>

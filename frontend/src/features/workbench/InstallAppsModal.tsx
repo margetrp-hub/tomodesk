@@ -238,7 +238,7 @@ export function InstallAppsModal() {
 
   return (
     <div
-      className="ohlao-modal-backdrop"
+      className="ohlao-modal-backdrop is-drawer"
       role="dialog"
       aria-modal="true"
       aria-label="安装工具"
@@ -246,7 +246,7 @@ export function InstallAppsModal() {
         if (e.target === e.currentTarget) setInstallAppsOpen(false);
       }}
     >
-      <div className="ohlao-modal-card xl">
+      <div className="ohlao-drawer-sheet lg">
         <div className="ohlao-modal-head">
           <div className="ohlao-modal-title">安装工具</div>
           <div className="cm-row-actions">

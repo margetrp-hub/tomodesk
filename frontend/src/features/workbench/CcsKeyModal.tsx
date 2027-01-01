@@ -306,7 +306,7 @@ export function CcsKeyModal() {
 
   return (
     <div
-      className="ohlao-modal-backdrop"
+      className="ohlao-modal-backdrop is-top-anchored"
       role="dialog"
       aria-modal="true"
       aria-label={isEdit ? '编辑 API Key' : '添加 API Key'}
@@ -337,18 +337,18 @@ export function CcsKeyModal() {
           {/* Supplier Preset Pills */}
           <div className="cm-field">
             <div className="cm-field-head">
-              <span className="cm-label">供应商预设</span>
+              <span className="cm-label">中转站点预设</span>
               <span className="cm-hint">
                 {preset === 'official'
                   ? officialPreview
-                    ? `官方优选 ${officialPreview}`
-                    : '默认走官方优选节点'
+                    ? `默认优选 ${officialPreview}`
+                    : '默认走自动优选节点'
                   : preset === 'custom'
                     ? '填写公网 HTTPS 根地址'
                     : preset}
               </span>
             </div>
-            <div className="cm-pills" role="radiogroup" aria-label="供应商站点">
+            <div className="cm-pills" role="radiogroup" aria-label="中转 API 站点">
               <button
                 type="button"
                 role="radio"
@@ -356,7 +356,7 @@ export function CcsKeyModal() {
                 className={`cm-pill-btn${preset === 'official' ? ' active' : ''}`}
                 onClick={() => setPreset('official')}
               >
-                {state?.brand?.displayName || state?.brand?.appName || '官方'}（默认内置）
+                默认中转站点
               </button>
               {customSites.map((u) => (
                 <button

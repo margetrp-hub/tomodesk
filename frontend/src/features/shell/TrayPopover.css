@@ -116,6 +116,11 @@
   background: color-mix(in srgb, var(--ui-text) 6%, transparent);
 }
 
+.tp-choice-row:active,
+.tp-tool-row:active {
+  transform: scale(0.985);
+}
+
 .tp-choice-row.is-active {
   background: color-mix(in srgb, var(--ui-accent) 10%, var(--ui-surface));
 }
@@ -473,6 +478,12 @@
   display: inline-flex;
   align-items: center;
   flex-shrink: 0;
+  transition: transform 140ms ease, opacity 140ms ease;
+}
+
+.tp-tool-row:hover .tp-tool-chev {
+  opacity: 1;
+  transform: translateX(-2px);
 }
 
 /* Usage Tab */

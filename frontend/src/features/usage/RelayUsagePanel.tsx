@@ -340,7 +340,7 @@ export function RelayUsagePanel({ headerSlot = null }: { headerSlot?: HTMLDivEle
                       onClick={() => openCostAuditModal({ keyId: it.id })}
                     >
                       <Activity size={12} />
-                      <span>验真</span>
+                      <span>核验</span>
                     </UiButton>
                   </div>
                 </div>

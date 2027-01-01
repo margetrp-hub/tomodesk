@@ -47,6 +47,12 @@
   border-color: var(--ui-success-border);
 }
 
+.wb-plat-status.info {
+  color: var(--ui-info);
+  background: color-mix(in srgb, var(--ui-info) 12%, var(--ui-surface));
+  border-color: color-mix(in srgb, var(--ui-info) 32%, transparent);
+}
+
 .wb-plat-status.warn {
   color: var(--ui-warning);
   background: color-mix(in srgb, var(--ui-warning-soft) 68%, var(--ui-surface));
@@ -79,6 +85,37 @@
 .wb-head-chip.mono {
   font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
   color: var(--ui-text);
+}
+
+.wb-latency-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.wb-latency-pill.ok {
+  color: var(--ui-success);
+  background: color-mix(in srgb, var(--ui-success-soft) 72%, var(--ui-surface));
+  border: 1px solid var(--ui-success-border);
+}
+
+.wb-latency-pill.warn {
+  color: var(--ui-warning);
+  background: color-mix(in srgb, var(--ui-warning-soft) 72%, var(--ui-surface));
+  border: 1px solid var(--ui-warning-border);
+}
+
+.wb-latency-pill.err {
+  color: var(--ui-danger);
+  background: color-mix(in srgb, var(--ui-danger-soft) 72%, var(--ui-surface));
+  border: 1px solid var(--ui-danger-border);
 }
 
 .wb-relaunch-toggle {

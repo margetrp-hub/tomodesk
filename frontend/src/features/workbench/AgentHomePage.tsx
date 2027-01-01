@@ -49,7 +49,6 @@ export function AgentHomePage() {
     setActiveTab,
     openMemorySection,
     openPluginSection,
-    openDiyItem,
     openOfficialModal,
     openCloudAccountModal,
     setInstallAppsOpen,
@@ -59,7 +58,6 @@ export function AgentHomePage() {
   } = useApp();
 
   const [dismissed, setDismissed] = useState<boolean>(readQuickstartDismissed);
-  const [allToolsOpen, setAllToolsOpen] = useState<boolean>(true);
   const [pickedStep, setPickedStep] = useState<string>('');
   const [installMoreOpen, setInstallMoreOpen] = useState<boolean>(false);
   const [copiedField, setCopiedField] = useState<string>('');
@@ -146,7 +144,6 @@ export function AgentHomePage() {
 
   const setDismissQuickstart = (next: boolean) => {
     setDismissed(next);
-    if (next) setAllToolsOpen(true);
     try {
       window.localStorage.setItem(QUICKSTART_DISMISSED_KEY, next ? '1' : '0');
     } catch {
@@ -323,13 +320,7 @@ export function AgentHomePage() {
                         );
                       })}
                       {hiddenInstalledCount > 0 && (
-                        <button
-                          type="button"
-                          className="ah-text-link muted"
-                          onClick={() => setAllToolsOpen(true)}
-                        >
-                          +{hiddenInstalledCount} 个
-                        </button>
+                        <span className="ah-text-link muted">+{hiddenInstalledCount} 个见下方</span>
                       )}
                     </div>
                   ) : (
@@ -511,94 +502,103 @@ export function AgentHomePage() {
           </section>
         )}
 
-        {/* 2. Collapsible All Installed Tools Bar */}
+        {/* 2. Installed Tools Section (clean left-aligned header, always visible) */}
         <section className="ah-all-section" aria-label="本机已安装工具">
-          <div className="ah-bar">
-            <span className="ah-bar-spacer" aria-hidden="true" />
-            <button
-              type="button"
-              className="ah-bar-toggle"
-              aria-expanded={allToolsOpen}
-              onClick={() => setAllToolsOpen((v) => !v)}
-            >
-              <span>
-                {allToolsOpen ? '收起全部' : '显示全部'} {installedTools.length} 个应用
-              </span>
-              {allToolsOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-            </button>
-            <button
-              type="button"
-              className="ah-bar-manage"
-              onClick={() => window.dispatchEvent(new CustomEvent('ohlao:open-sidebar-apps-config'))}
-            >
-              <ListFilter size={13} strokeWidth={1.85} />
-              <span>配置侧栏</span>
-            </button>
+          <div className="ah-sec-head">
+            <div className="ah-sec-head-left">
+              <h2 className="ah-sec-title">已安装应用</h2>
+              <span className="ah-sec-cnt">{installedTools.length}</span>
+            </div>
+            <div className="ah-sec-head-acts">
+              {dismissed && (
+                <button
+                  type="button"
+                  className="ah-bar-manage"
+                  onClick={() => setDismissQuickstart(false)}
+                >
+                  <span>显示上手引导</span>
+                </button>
+              )}
+              <button
+                type="button"
+                className="ah-bar-manage"
+                onClick={() => setInstallAppsOpen(true)}
+              >
+                <Plus size={13} strokeWidth={1.9} />
+                <span>安装更多</span>
+              </button>
+              <button
+                type="button"
+                className="ah-bar-manage"
+                onClick={() => window.dispatchEvent(new CustomEvent('ohlao:open-sidebar-apps-config'))}
+              >
+                <ListFilter size={13} strokeWidth={1.85} />
+                <span>配置侧栏</span>
+              </button>
+            </div>
           </div>
 
-          {allToolsOpen && (
-            <div className="ah-tool-grid">
-              {installedTools.length === 0 ? (
-                <div className="ah-empty-row">
-                  <span>暂未检测到已安装工具</span>
-                  <button
-                    type="button"
-                    className="ah-text-link accent"
-                    onClick={() => setInstallAppsOpen(true)}
+          <div className="ah-tool-grid">
+            {installedTools.length === 0 ? (
+              <div className="ah-empty-row">
+                <span>暂未检测到已安装工具</span>
+                <button
+                  type="button"
+                  className="ah-text-link accent"
+                  onClick={() => setInstallAppsOpen(true)}
+                >
+                  去安装
+                </button>
+              </div>
+            ) : (
+              installedTools.map((p) => {
+                const isOff = p.mode === 'official';
+                const isConn = Boolean(p.configured && !isOff);
+                const sub = isOff ? '官方模式' : isConn ? p.defaultModel || '已配置' : '未配置';
+                const dotTone = isConn ? 'ok' : isOff ? 'info' : '';
+                const canLaunch = p.id === 'antigravity' || Boolean(p.executablePath);
+                return (
+                  <div
+                    key={p.id}
+                    className="ah-tool-row"
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => openClientZone(p.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        openClientZone(p.id);
+                      }
+                    }}
                   >
-                    去安装
-                  </button>
-                </div>
-              ) : (
-                installedTools.map((p) => {
-                  const isOff = p.mode === 'official';
-                  const isConn = Boolean(p.configured && !isOff);
-                  const sub = isOff ? '官方模式' : isConn ? p.defaultModel || '已配置' : '未配置';
-                  const dotTone = isConn ? 'ok' : isOff ? 'info' : '';
-                  const canLaunch = p.id === 'antigravity' || Boolean(p.executablePath);
-                  return (
-                    <div
-                      key={p.id}
-                      className="ah-tool-row"
-                      role="button"
-                      tabIndex={0}
-                      onClick={() => openClientZone(p.id)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          openClientZone(p.id);
-                        }
-                      }}
-                    >
-                      <PlatformLogo id={p.id} size={22} />
-                      <div className="ah-tool-row-meta">
-                        <span className="ah-tool-row-name">{p.name}</span>
-                        <span className="ah-tool-row-sub">
-                          <span className={`ohlao-dot${dotTone ? ` ${dotTone}` : ''}`} />
-                          <span>{sub}</span>
-                        </span>
-                      </div>
-                      <div className="ah-tool-row-acts">
-                        {canLaunch && (
-                          <button
-                            type="button"
-                            className="ah-row-launch"
-                            disabled={launchingId === p.id}
-                            title={`启动 ${p.name}`}
-                            onClick={(e) => void handleLaunch(e, p)}
-                          >
-                            <ExternalLink size={12.5} />
-                            <span>启动</span>
-                          </button>
-                        )}
-                        <ChevronRight size={14} className="ah-row-chev" />
-                      </div>
+                    <PlatformLogo id={p.id} size={22} />
+                    <div className="ah-tool-row-meta">
+                      <span className="ah-tool-row-name">{p.name}</span>
+                      <span className="ah-tool-row-sub">
+                        <span className={`ohlao-dot${dotTone ? ` ${dotTone}` : ''}`} />
+                        <span>{sub}</span>
+                      </span>
                     </div>
-                  );
-                })
-              )}
-            </div>
-          )}
+                    <div className="ah-tool-row-acts">
+                      {canLaunch && (
+                        <button
+                          type="button"
+                          className="ah-row-launch"
+                          disabled={launchingId === p.id}
+                          title={`启动 ${p.name}`}
+                          onClick={(e) => void handleLaunch(e, p)}
+                        >
+                          <ExternalLink size={12.5} />
+                          <span>{launchingId === p.id ? '启动中…' : '启动'}</span>
+                        </button>
+                      )}
+                      <ChevronRight size={14} className="ah-row-chev" />
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
         </section>
 
         {/* 3. Collapsible Install Other Tools */}
@@ -630,31 +630,6 @@ export function AgentHomePage() {
             )}
           </section>
         )}
-
-        {/* 4. Quiet Footer Strip */}
-        <footer className="ah-foot-row">
-          <div className="ah-foot-left">
-            <span className="ah-foot-label">外观与桌宠</span>
-            <span className="ah-foot-hint">多端配色、壁纸与桌面精灵</span>
-            {dismissed && (
-              <button
-                type="button"
-                className="ah-text-link muted"
-                onClick={() => setDismissQuickstart(false)}
-              >
-                显示快速上手
-              </button>
-            )}
-          </div>
-          <button
-            type="button"
-            className="ah-text-link"
-            onClick={() => openDiyItem('themes')}
-          >
-            <Plus size={12.5} />
-            <span>去装扮</span>
-          </button>
-        </footer>
       </div>
     </main>
   );

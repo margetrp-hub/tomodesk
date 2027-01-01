@@ -463,6 +463,39 @@ export function ProvidersPage() {
     }
   };
 
+  const installedClients = useMemo(
+    () => (state?.platforms ?? []).filter((p) => p.installed || p.configured),
+    [state?.platforms],
+  );
+
+  const handleAssignKeyToClient = async (k: KeyEntry, clientId: string) => {
+    setBusyId(`assign:${k.id}`);
+    try {
+      await apiPost('/api/platform/apply', { platform: clientId, keyId: k.id });
+      await refreshState();
+      const targetName =
+        installedClients.find((p) => p.id === clientId)?.name || formatPlatformName(clientId);
+      pushToast({
+        text: `已将「${k.label || k.mask || 'API Key'}」应用到 ${targetName}`,
+        tone: 'ok',
+      });
+    } catch (err) {
+      pushToast({ text: err instanceof Error ? err.message : '应用失败', tone: 'err' });
+    } finally {
+      setBusyId('');
+    }
+  };
+
+  const handleFocusOfficialCard = (accountId: string) => {
+    const el = document.querySelector<HTMLElement>(`[data-official-card="${CSS.escape(accountId)}"]`);
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    el.classList.remove('is-highlight');
+    void el.offsetWidth;
+    el.classList.add('is-highlight');
+    window.setTimeout(() => el.classList.remove('is-highlight'), 1150);
+  };
+
   const showOfficial = filter === 'all' || filter === 'official';
   const showKeys = filter === 'all' || filter === 'keys';
   const totalVisible = (showOfficial ? officialAccounts.length : 0) + (showKeys ? apiKeys.length : 0);
@@ -502,6 +535,25 @@ export function ProvidersPage() {
                 onChange={(e) => setSearch(e.target.value)}
               />
             </div>
+            <button
+              type="button"
+              className={`pv-cloud-pill${cloudAcct?.loggedIn ? ' is-on' : ''}`}
+              title={
+                cloudAcct?.loggedIn
+                  ? `${cloudAcct.email || cloudAcct.username || '已登录云端'} (${cleanHost(cloudAcct.siteUrl)}) · 管理云端 Key`
+                  : '登录云端账号管理 Key 与余额'
+              }
+              onClick={() => openCloudAccountModal('cloud')}
+            >
+              <Cloud size={13} />
+              <span>
+                {cloudAcct?.loggedIn
+                  ? typeof cloudAcct.balance === 'number'
+                    ? `$${cloudAcct.balance.toFixed(2)}`
+                    : '云端已连'
+                  : '云端登录'}
+              </span>
+            </button>
             <UiButton
               variant="outline"
               size="sm"
@@ -600,31 +652,6 @@ export function ProvidersPage() {
           </div>
         )}
 
-        {/* Quiet Cloud Account Row */}
-        <div className="pv-cloud-row">
-          <div className="pv-cloud-left">
-            <Cloud size={14} className={cloudAcct?.loggedIn ? 'pv-ico-ok' : 'pv-ico-muted'} />
-            <span className="pv-cloud-name">
-              {cloudAcct?.loggedIn
-                ? cloudAcct.email || cloudAcct.username || '已登录云端账号'
-                : '云端账号未登录'}
-            </span>
-            {cloudAcct?.loggedIn && cloudAcct.siteUrl && (
-              <span className="pv-cloud-meta">{cleanHost(cloudAcct.siteUrl)}</span>
-            )}
-            {cloudAcct?.loggedIn && typeof cloudAcct.balance === 'number' && (
-              <span className="pv-cloud-meta">余额 ${cloudAcct.balance.toFixed(2)}</span>
-            )}
-          </div>
-          <button
-            type="button"
-            className="ah-text-link"
-            onClick={() => openCloudAccountModal('cloud')}
-          >
-            {cloudAcct?.loggedIn ? '管理云端 Key' : '登录云端'}
-          </button>
-        </div>
-
         {/* Empty State */}
         {totalVisible === 0 && (
           <UiEmptyState title={search ? `未找到包含「${search}」的账号` : '还没有添加供应商或账号'}>
@@ -649,6 +676,7 @@ export function ProvidersPage() {
             <QuotaOverviewPanel
               accounts={officialAccounts}
               activeIds={new Set(officialAccounts.filter((acc) => isOfficialActive(acc)).map((acc) => acc.id))}
+              onSelectAccount={handleFocusOfficialCard}
             />
             <div className="pv-card-grid">
               {officialAccounts.map((acc) => (
@@ -697,6 +725,9 @@ export function ProvidersPage() {
                   entry={k}
                   active={false}
                   showActivate={false}
+                  assignClients={installedClients.map((p) => ({ id: p.id, name: p.name }))}
+                  applying={busyId === `assign:${k.id}`}
+                  onAssignToClient={(clientId) => void handleAssignKeyToClient(k, clientId)}
                   fallbackEndpoint={state?.endpoint}
                   balance={billingMap[k.id]}
                   audit={auditMap[k.id]}

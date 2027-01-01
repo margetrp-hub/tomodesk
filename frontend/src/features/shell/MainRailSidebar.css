@@ -439,6 +439,31 @@
   background: var(--ui-desk-subtle, var(--ui-soft));
 }
 
+.rail-cfg-row.is-drag-over {
+  border-color: var(--ui-accent);
+  background: color-mix(in srgb, var(--ui-accent) 7%, var(--ui-surface));
+}
+
+.rail-cfg-grip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ui-muted);
+  opacity: 0.5;
+  cursor: grab;
+  margin-left: -2px;
+  transition: opacity 120ms ease, color 120ms ease;
+}
+
+.rail-cfg-row:hover .rail-cfg-grip {
+  opacity: 0.9;
+  color: var(--ui-text);
+}
+
+.rail-cfg-grip:active {
+  cursor: grabbing;
+}
+
 .rail-cfg-meta {
   flex: 1;
   min-width: 0;

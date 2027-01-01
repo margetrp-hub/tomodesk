@@ -848,6 +848,9 @@ export function MemoryPage({ embeddedSection }: { embeddedSection?: 'rules' | 'r
     return inspectDraft;
   }, [inspectViewMode, inspectData?.userContent, inspectData?.syncedBlock, inspectDraft]);
 
+  const inspectDirty =
+    inspectViewMode === 'raw' && inspectData !== null && inspectDraft !== (inspectData.rawContent ?? '');
+
   const isFullHeightView = !embeddedSection && (activeSection === 'graph' || activeSection === 'vault');
   const showGuardView = !embeddedSection && activeSection === 'guard';
   const showRulesView = embeddedSection === 'rules' || (activeSection === 'rules' && rulesSubTab !== 'rehydrate');
@@ -943,6 +946,7 @@ export function MemoryPage({ embeddedSection }: { embeddedSection?: 'rules' | 'r
                             {inspectData?.exists ? fmtBytes(inspectData.sizeBytes) : '尚未创建'}
                           </UiBadge>
                           {inspectData?.synced && <UiBadge variant="dot" tone="info">含同步规则块</UiBadge>}
+                          {inspectDirty && <UiBadge variant="dot" tone="warning">未保存</UiBadge>}
                           {inspectData?.hasBackup && <UiBadge variant="quiet" mono tone="neutral">有 .bak-ohlao 备份</UiBadge>}
                         </div>
                         <span className="mem-row-sub mem-mono" title={inspectData?.path}>
@@ -987,6 +991,14 @@ export function MemoryPage({ embeddedSection }: { embeddedSection?: 'rules' | 'r
                           : `当前 ${inspectData?.name || inspectTargetId} 尚未创建全局规则文件，可直接在此编写并保存。`
                       }
                       value={inspectDisplayedContent}
+                      onKeyDown={(e) => {
+                        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+                          e.preventDefault();
+                          if (inspectViewMode === 'raw' && !savingTargetRule) {
+                            void handleSaveTargetRule();
+                          }
+                        }
+                      }}
                       onChange={(e) => {
                         if (inspectViewMode === 'raw') {
                           setInspectDraft(e.target.value);
@@ -1021,7 +1033,7 @@ export function MemoryPage({ embeddedSection }: { embeddedSection?: 'rules' | 'r
                           onClick={() => void handleSaveTargetRule()}
                         >
                           {!savingTargetRule && <Save size={13} />}
-                          <span>保存原文件</span>
+                          <span>{inspectDirty ? '保存原文件 (Ctrl+S)' : '保存原文件'}</span>
                         </UiButton>
                       </div>
                     </div>

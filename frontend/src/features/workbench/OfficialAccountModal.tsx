@@ -396,7 +396,7 @@ export function OfficialAccountModal() {
 
   return (
     <div
-      className="ohlao-modal-backdrop"
+      className="ohlao-modal-backdrop is-top-anchored"
       role="dialog"
       aria-modal="true"
       aria-label={`${isReauth ? '重新授权' : '添加'} ${meta.name} 官方账号`}

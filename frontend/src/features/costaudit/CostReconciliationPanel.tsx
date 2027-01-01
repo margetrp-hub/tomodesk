@@ -127,9 +127,12 @@ export function CostReconciliationPanel({ headerSlot = null }: { headerSlot?: HT
       {/* Section 1: 10-minute IQ & Fake-First-Token Monitors */}
       <section className="ca-recon-section" aria-label="定时智商巡检列表">
         <div className="ca-recon-section-head">
-          <div className="ca-monitor-title">
+          <div
+            className="ca-monitor-title"
+            title="每 10 分钟发送固定双题探针校验上游模型可用性与防降智状态"
+          >
             <Brain size={14} />
-            <span>每 10 分钟智商双题巡检（ciallo 含 ω 且 叮咚鸡 含 大狗）</span>
+            <span>定时可用性与降智巡检（每 10 分钟）</span>
           </div>
           <span className="cm-hint">{monitors.filter((m) => m.enabled).length} 个运行中</span>
         </div>
