@@ -14,6 +14,7 @@ type UIServerConfig struct {
 	DistFS          func() fs.FS
 	SessionToken    string
 	WorkshopOrigins func() string
+	AppTitle        func() string
 }
 
 // ServeUI serves the embedded frontend SPA with strict CSP, path-traversal blocking, and session token injection.
@@ -71,7 +72,18 @@ func ServeUI(w http.ResponseWriter, r *http.Request, cfg UIServerConfig) {
 		if r.Method == http.MethodHead {
 			return
 		}
-		_, _ = w.Write(bytes.ReplaceAll(rawHTML, []byte("__AG_SESSION_TOKEN__"), []byte(cfg.SessionToken)))
+		appTitle := "TomoDesk"
+		if cfg.AppTitle != nil {
+			if t := strings.TrimSpace(cfg.AppTitle()); t != "" {
+				appTitle = t
+			}
+		}
+		if r.URL.Query().Get("trayPopover") == "1" {
+			appTitle = appTitle + " · 快捷面板"
+		}
+		rendered := bytes.ReplaceAll(rawHTML, []byte("__AG_SESSION_TOKEN__"), []byte(cfg.SessionToken))
+		rendered = bytes.ReplaceAll(rendered, []byte("__AG_APP_TITLE__"), []byte(appTitle))
+		_, _ = w.Write(rendered)
 		return
 	}
 

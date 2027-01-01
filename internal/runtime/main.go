@@ -196,6 +196,7 @@ func serveUI(w http.ResponseWriter, r *http.Request) {
 		DistFS:          activeUIDistFS,
 		SessionToken:    sessionToken,
 		WorkshopOrigins: activeWorkshopOrigin,
+		AppTitle:        func() string { return displayBrandName },
 	})
 }
 

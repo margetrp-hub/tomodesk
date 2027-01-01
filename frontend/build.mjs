@@ -58,7 +58,7 @@ function writeIndexHtml(metafile) {
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="ag-token" content="__AG_SESSION_TOKEN__" />
-  <title>TomoDesk</title>
+  <title>__AG_APP_TITLE__</title>
   <script>
     if (location.search.indexOf('petOverlay=1') !== -1) {
       document.documentElement.classList.add('ohlao-pet-overlay-html');
@@ -92,7 +92,7 @@ ${cssLinks}
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="ag-token" content="__AG_SESSION_TOKEN__" />
-  <title>OHLAO Pet</title>
+  <title>__AG_APP_TITLE__ · 桌宠</title>
   ${petCss ? `<link rel="stylesheet" href="./${petCss}" />` : ''}
 </head>
 <body class="ohlao-pet-overlay-body">

@@ -418,6 +418,9 @@ export function TrayPopover() {
 
   const kpi = usageData?.kpi;
   const brandName = state?.brand?.displayName || state?.brand?.appName || 'OHLAO 助手';
+  useEffect(() => {
+    document.title = `${brandName} · 快捷面板`;
+  }, [brandName]);
   const totalRequests = kpi?.totalModelCalls || kpi?.totalTurns || kpi?.totalSessions || 0;
   const activeRangeLabel = RANGE_LABELS.find((r) => r.id === range)?.label || '当天';
 
