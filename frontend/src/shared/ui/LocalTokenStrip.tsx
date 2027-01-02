@@ -105,6 +105,7 @@ export function LocalTokenStrip({ client = 'all', onOpenDetail }: LocalTokenStri
   const hitRate = Number(kpi?.cacheHitRate ?? 0);
 
   return (
+    <div className="lts-wrap">
     <section className="lts-bar" aria-label="本地 Token 用量摘要">
       <div className="lts-left">
         <span className="lts-brand">
@@ -170,5 +171,6 @@ export function LocalTokenStrip({ client = 'all', onOpenDetail }: LocalTokenStri
         )}
       </div>
     </section>
+    </div>
   );
 }

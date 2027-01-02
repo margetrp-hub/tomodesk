@@ -51,6 +51,20 @@ func TestNativeZeroNodeInsightsEngine(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// 4. Mock Antigravity brain transcript.jsonl (+ transcript_full.jsonl which must NOT be double-counted)
+	agLogsDir := filepath.Join(home, ".gemini", "antigravity", "brain", "conv-demo-001", ".system_generated", "logs")
+	if err := os.MkdirAll(agLogsDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	agLines := `{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","created_at":"` + ts + `","content":"<USER_REQUEST>\n分析本地 Token 统计\n</USER_REQUEST>"}` + "\n" +
+		`{"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","created_at":"` + ts + `","model":"gemini-4-hydrogen-tiered-high","input_tokens":3000,"cache_read_tokens":12000,"output_tokens":500,"tool_calls":[{"name":"read_file"}]}` + "\n"
+	if err := os.WriteFile(filepath.Join(agLogsDir, "transcript.jsonl"), []byte(agLines), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(agLogsDir, "transcript_full.jsonl"), []byte(agLines), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
 	// Service with ZERO Node.js installed (FindNode returns "")
 	svc := NewService(&appctx.Host{
 		AppDataDir: func() string { return t.TempDir() },
@@ -73,19 +87,33 @@ func TestNativeZeroNodeInsightsEngine(t *testing.T) {
 		t.Fatalf("expected native-go engine, got %q", engine)
 	}
 	kpi, _ := res["kpi"].(map[string]any)
-	if got := kpi["totalSessions"]; got != 3 {
-		t.Fatalf("expected 3 sessions across Claude/Codex/Gemini, got %v", got)
+	if got := kpi["totalSessions"]; got != 4 {
+		t.Fatalf("expected 4 sessions across Claude/Codex/Gemini/Antigravity, got %v", got)
 	}
-	if got := kpi["totalTokens"].(int64); got != (9800 + 5600 + 3300) {
-		t.Fatalf("unexpected totalTokens: got %d want %d", got, 9800+5600+3300)
+	if got := kpi["totalTokens"].(int64); got != (9800 + 5600 + 3300 + 15500) {
+		t.Fatalf("unexpected totalTokens: got %d want %d", got, 9800+5600+3300+15500)
 	}
 	hourly, _ := res["hourlySeries"].([]any)
 	if len(hourly) == 0 {
 		t.Fatalf("expected non-empty hourlySeries")
 	}
 	sessions, _ := res["sessions"].([]any)
-	if len(sessions) != 3 {
-		t.Fatalf("expected 3 session rows, got %d", len(sessions))
+	if len(sessions) != 4 {
+		t.Fatalf("expected 4 session rows, got %d", len(sessions))
+	}
+
+	// Verify filtering specifically by client=antigravity returns exact tokens and 1 turn
+	agRes, agCode := svc.QueryInsights(QueryOpts{
+		Client:     "antigravity",
+		Range:      "today",
+		CustomHome: home,
+	})
+	if agCode != 200 {
+		t.Fatalf("expected 200 for antigravity filter, got %d", agCode)
+	}
+	agKpi, _ := agRes["kpi"].(map[string]any)
+	if agKpi["totalTokens"].(int64) != 15500 || agKpi["totalTurns"].(int) != 1 {
+		t.Fatalf("unexpected antigravity KPI: %+v", agKpi)
 	}
 	// Verify daily map exists on sessions for alerts.LocalUsageFromInsightsResult compatibility
 	firstSess, _ := sessions[0].(map[string]any)

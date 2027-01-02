@@ -2,8 +2,10 @@ package insights
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"io/fs"
 	"math"
 	"os"
@@ -19,11 +21,11 @@ import (
 )
 
 const (
-	nativeIndexVersion   = 1
-	maxScanFilesPerRoot  = 600
-	maxFileBytesNative   = 32 << 20 // 32 MiB hard bound per session file
-	maxLineBytesNative   = 4 << 20  // 4 MiB max single JSONL line
-	nativeMemCacheTTL    = 20 * time.Second
+	nativeIndexVersion  = 3
+	maxScanFilesPerRoot = 600
+	maxFileBytesNative  = 128 << 20 // 128 MiB streaming cap for long transcripts
+	maxLineBytesNative  = 4 << 20   // 4 MiB max single JSONL line
+	nativeMemCacheTTL   = 20 * time.Second
 )
 
 type modelRate struct {
@@ -51,9 +53,9 @@ func resolveNativeModelRate(model string) (modelRate, bool) {
 		return modelRate{input: 1.1, output: 4.4, cacheRead: 0.275, cacheWrite: 1.1}, true
 	case strings.Contains(m, "gpt-4.1") || strings.Contains(m, "gpt-4o"):
 		return modelRate{input: 2.0, output: 8.0, cacheRead: 0.5, cacheWrite: 2.0}, true
-	case strings.Contains(m, "gemini-2.5-pro") || strings.Contains(m, "gemini-3") || strings.Contains(m, "gemini-pro"):
+	case strings.Contains(m, "gemini-2.5-pro") || strings.Contains(m, "gemini-3") || strings.Contains(m, "gemini-4") || strings.Contains(m, "gemini-pro") || strings.Contains(m, "hydrogen") || strings.Contains(m, "neon") || strings.Contains(m, "helium"):
 		return modelRate{input: 1.25, output: 10.0, cacheRead: 0.31, cacheWrite: 1.25}, true
-	case strings.Contains(m, "gemini"):
+	case strings.Contains(m, "gemini") || strings.Contains(m, "carbon"):
 		return modelRate{input: 0.3, output: 2.5, cacheRead: 0.075, cacheWrite: 0.3}, true
 	case strings.Contains(m, "deepseek"):
 		return modelRate{input: 0.27, output: 1.1, cacheRead: 0.07, cacheWrite: 0.27}, true
@@ -909,6 +911,144 @@ func parseGenericChatJSONLNative(client, path string, info fs.FileInfo, archived
 	return rec, nil
 }
 
+type agTranscriptStep struct {
+	Source           string `json:"source"`
+	Type             string `json:"type"`
+	CreatedAt        string `json:"created_at"`
+	Model            string `json:"model"`
+	InputTokens      int64  `json:"input_tokens"`
+	CacheReadTokens  int64  `json:"cache_read_tokens"`
+	CacheWriteTokens int64  `json:"cache_write_tokens"`
+	OutputTokens     int64  `json:"output_tokens"`
+	Content          string `json:"content"`
+	ToolCalls        []struct {
+		Name string `json:"name"`
+	} `json:"tool_calls"`
+}
+
+func cleanAntigravityUserSnippet(raw string, maxLen int) string {
+	s := strings.TrimSpace(raw)
+	if idx := strings.Index(s, "<USER_REQUEST>"); idx >= 0 {
+		s = s[idx+len("<USER_REQUEST>"):]
+		if end := strings.Index(s, "</USER_REQUEST>"); end >= 0 {
+			s = s[:end]
+		}
+	}
+	return cleanNativeSnippet(s, maxLen)
+}
+
+func parseAntigravityTranscriptNative(path string, info fs.FileInfo, todayStr string) (*nativeSessionRecord, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+
+	// Path structure: .../.gemini/antigravity/brain/<conv-id>/.system_generated/logs/transcript.jsonl
+	convID := filepath.Base(filepath.Dir(filepath.Dir(filepath.Dir(path))))
+	if convID == "" || convID == "." || convID == string(filepath.Separator) {
+		convID = strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+	}
+	rec := &nativeSessionRecord{
+		ID:          "ag-" + convID,
+		Client:      "antigravity",
+		FilePath:    path,
+		MtimeMs:     info.ModTime().UnixMilli(),
+		FileSize:    info.Size(),
+		UpdatedAtMs: info.ModTime().UnixMilli(),
+		Project:     "Antigravity",
+		Daily:       map[string]*nativeDailyBucket{},
+	}
+
+	reader := bufio.NewReaderSize(f, 256*1024)
+	var latestTs time.Time
+	tokMarker := []byte(`"input_tokens"`)
+	outMarker := []byte(`"output_tokens"`)
+	userMarker := []byte(`"USER_INPUT"`)
+	userSrcMarker := []byte(`"USER`)
+
+	for {
+		line, rerr := reader.ReadBytes('\n')
+		if len(line) > 0 {
+			trimmed := bytes.TrimSpace(line)
+			if len(trimmed) > 2 && trimmed[0] == '{' &&
+				(bytes.Contains(trimmed, tokMarker) || bytes.Contains(trimmed, outMarker) || bytes.Contains(trimmed, userMarker) || bytes.Contains(trimmed, userSrcMarker)) {
+				var step agTranscriptStep
+				if json.Unmarshal(trimmed, &step) == nil {
+					ts := parseFlexibleTimestamp(step.CreatedAt)
+					if ts.IsZero() {
+						ts = info.ModTime()
+					}
+					if ts.After(latestTs) {
+						latestTs = ts
+					}
+					srcUp := strings.ToUpper(strings.TrimSpace(step.Source))
+					if strings.EqualFold(step.Type, "USER_INPUT") || srcUp == "USER" || srcUp == "USER_EXPLICIT" {
+						rec.Turns++
+						txt := cleanAntigravityUserSnippet(step.Content, 110)
+						if txt != "" {
+							scanTextForSkills(rec, txt)
+							if rec.Title == "" {
+								rec.Title = cleanAntigravityUserSnippet(step.Content, 72)
+							}
+							rec.LastMessage = txt
+						}
+					}
+					for _, tc := range step.ToolCalls {
+						if name := strings.TrimSpace(tc.Name); name != "" {
+							rec.ToolCallsCount++
+							incNativeMap(&rec.Tools, name)
+						}
+					}
+					tot := step.InputTokens + step.OutputTokens + step.CacheReadTokens + step.CacheWriteTokens
+					if tot > 0 {
+						rec.ModelCalls++
+						rec.InputTokens += step.InputTokens
+						rec.OutputTokens += step.OutputTokens
+						rec.CacheReadTokens += step.CacheReadTokens
+						rec.CacheWriteTokens += step.CacheWriteTokens
+						rec.TotalTokens += tot
+						if ctx := step.InputTokens + step.CacheReadTokens; ctx > rec.PeakContextTokens {
+							rec.PeakContextTokens = ctx
+						}
+						if m := strings.TrimSpace(step.Model); m != "" {
+							rec.PrimaryModel = m
+						}
+						modelName := rec.PrimaryModel
+						if modelName == "" {
+							modelName = "gemini-3-pro"
+						}
+						rate, priced := resolveNativeModelRate(modelName)
+						if priced {
+							rec.Priced = true
+						}
+						cost := calcNativeCost(rate, step.InputTokens, step.OutputTokens, step.CacheReadTokens, step.CacheWriteTokens)
+						rec.CostUSD += cost
+						addSessionBucket(rec, ts, tot, cost, 1, todayStr)
+					}
+				}
+			}
+		}
+		if rerr != nil {
+			if rerr == io.EOF {
+				break
+			}
+			break
+		}
+	}
+
+	if !latestTs.IsZero() {
+		rec.UpdatedAtMs = latestTs.UnixMilli()
+	}
+	if rec.Title == "" {
+		rec.Title = "Antigravity · " + convID[:minInt(8, len(convID))]
+	}
+	if rec.TotalTokens == 0 && rec.Turns == 0 {
+		return nil, nil
+	}
+	return rec, nil
+}
+
 func discoverNativeScanTargets(home string, extraDirs []string) ([]scanTarget, []string) {
 	var targets []scanTarget
 	var sources []string
@@ -971,6 +1111,36 @@ func discoverNativeScanTargets(home string, extraDirs []string) ([]scanTarget, [
 
 	// Gemini CLI
 	addWalk("gemini", filepath.Join(home, ".gemini", "tmp"), ".json", false)
+
+	// Antigravity (direct scan of ~/.gemini/antigravity/brain/<conv-id>/.system_generated/logs/transcript.jsonl)
+	addAntigravityBrain := func(brainRoot string) {
+		clean := filepath.Clean(strings.TrimSpace(brainRoot))
+		if clean == "" {
+			return
+		}
+		key := strings.ToLower("antigravity|" + clean)
+		if seenDir[key] {
+			return
+		}
+		entries, err := os.ReadDir(clean)
+		if err != nil {
+			return
+		}
+		seenDir[key] = true
+		sources = append(sources, "antigravity:"+clean)
+		count := 0
+		for _, ent := range entries {
+			if !ent.IsDir() || count >= maxScanFilesPerRoot {
+				continue
+			}
+			p := filepath.Join(clean, ent.Name(), ".system_generated", "logs", "transcript.jsonl")
+			if st, serr := os.Stat(p); serr == nil && !st.IsDir() && st.Size() > 0 {
+				targets = append(targets, scanTarget{client: "antigravity", path: p, archived: false})
+				count++
+			}
+		}
+	}
+	addAntigravityBrain(filepath.Join(home, ".gemini", "antigravity", "brain"))
 
 	// Roo Code / Cline (VS Code globalStorage)
 	var editorBase string
@@ -1098,8 +1268,8 @@ func (s *Service) loadLegacyV3NonNativeLocked() []*nativeSessionRecord {
 		if rec == nil || rec.ID == "" {
 			continue
 		}
-		// Claude / Codex / Gemini are scanned live natively in Go; absorb other clients (antigravity/opencode/dsh/cursor)
-		if rec.Client == "claude" || rec.Client == "codex" || rec.Client == "gemini" {
+		// Claude / Codex / Gemini / Antigravity are scanned live natively in Go; absorb other clients (opencode/dsh/cursor)
+		if rec.Client == "claude" || rec.Client == "codex" || rec.Client == "gemini" || rec.Client == "antigravity" {
 			continue
 		}
 		if rec.TotalTokens == 0 && rec.Turns == 0 {
@@ -1200,6 +1370,8 @@ func (s *Service) collectNativeSessions(opts QueryOpts) ([]*nativeSessionRecord,
 						rec, perr = parseCodexJSONLNative(j.target.path, j.info, j.target.archived, todayStr)
 					case "gemini":
 						rec, perr = parseGeminiJSONNative(j.target.path, j.info, todayStr)
+					case "antigravity":
+						rec, perr = parseAntigravityTranscriptNative(j.target.path, j.info, todayStr)
 					case "roo-code":
 						rec, perr = parseRooCodeJSONNative(j.target.path, j.info, todayStr)
 					case "qwen", "openclaw":

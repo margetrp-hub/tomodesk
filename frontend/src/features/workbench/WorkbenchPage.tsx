@@ -435,8 +435,8 @@ export function WorkbenchPage() {
   );
 
   const installedPlats = useMemo(
-    () => (state?.platforms ?? []).filter((p) => p.installed || p.configured),
-    [state?.platforms],
+    () => sortedPlatforms.primary.filter((p) => p.installed || p.configured),
+    [sortedPlatforms.primary],
   );
 
   const activePlat = useMemo(
@@ -1187,33 +1187,6 @@ export function WorkbenchPage() {
   return (
     <main className="ohlao-inset-pane wb-pane" aria-label={activePlat ? `${activePlat.name} 专区` : '工具专区'}>
       <div className="wb-container">
-        {/* Clean Back-to-Agent Breadcrumb + Logo-Backed 1-Click Installed Tool Switcher */}
-        <div className="wb-breadcrumb-bar" aria-label="返回与快速切端">
-          <button type="button" className="wb-back-btn" onClick={openAgentHome}>
-            <ArrowLeft size={13.5} strokeWidth={1.9} />
-            <span>全部应用</span>
-          </button>
-          {installedPlats.length > 1 && (
-            <div className="wb-switcher-pills" role="tablist" aria-label="切换已安装工具">
-              {installedPlats.map((p) => {
-                const isCur = p.id === activePlat?.id;
-                return (
-                  <button
-                    key={p.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={isCur}
-                    className={`wb-switcher-pill${isCur ? ' active' : ''}`}
-                    onClick={() => openClientZone(p.id)}
-                  >
-                    <PlatformLogo id={p.id} size={15} plain title={p.name} />
-                    <span>{p.name}</span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
         {!activePlat ? (
           <UiEmptyState title="未检测到已安装工具">
             <UiButton variant="primary" size="sm" onClick={() => setInstallAppsOpen(true)}>
@@ -1222,11 +1195,88 @@ export function WorkbenchPage() {
           </UiEmptyState>
         ) : (
           <>
-            {/* Single-line clean Client Zone header */}
+            {/* Single-line clean Client Zone header with integrated App Switcher Dropdown */}
             <div className="wb-plat-head">
               <div className="wb-plat-title-group">
-                <PlatformLogo id={activePlat.id} size={30} />
-                <h2 className="wb-plat-title">{activePlat.name}</h2>
+                <button
+                  type="button"
+                  className="wb-head-back-btn"
+                  title="返回全部应用"
+                  aria-label="返回全部应用"
+                  onClick={openAgentHome}
+                >
+                  <ArrowLeft size={14} strokeWidth={2} />
+                </button>
+                <UiPopover
+                  label="切换客户端"
+                  side="bottom"
+                  align="start"
+                  className="wb-client-popover"
+                  trigger={
+                    <button
+                      type="button"
+                      className="wb-client-trigger"
+                      title="点击快速切换客户端"
+                      aria-label={`当前客户端 ${activePlat.name}，点击切换`}
+                    >
+                      <PlatformLogo id={activePlat.id} size={26} />
+                      <h2 className="wb-plat-title">{activePlat.name}</h2>
+                      <ChevronDown size={14} className="wb-client-chev" />
+                    </button>
+                  }
+                >
+                  {({ close }) => (
+                    <div className="wb-client-menu" role="menu" aria-label="切换客户端">
+                      {installedPlats.map((p) => {
+                        const isCur = p.id === activePlat.id;
+                        const dotTone = p.mode === 'official' ? 'info' : p.configured ? 'ok' : '';
+                        return (
+                          <button
+                            key={p.id}
+                            type="button"
+                            role="menuitemradio"
+                            aria-checked={isCur}
+                            className={`wb-client-menu-item${isCur ? ' active' : ''}`}
+                            onClick={() => {
+                              close();
+                              openClientZone(p.id);
+                            }}
+                          >
+                            <PlatformLogo id={p.id} size={17} plain />
+                            <span className="wb-client-menu-name">{p.name}</span>
+                            {dotTone && <span className={`ohlao-dot ${dotTone}`} aria-hidden="true" />}
+                            {isCur && <Check size={13} strokeWidth={2.4} className="wb-client-menu-chk" />}
+                          </button>
+                        );
+                      })}
+                      <div className="wb-add-menu-sep" />
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="wb-client-menu-item is-util"
+                        onClick={() => {
+                          close();
+                          openAgentHome();
+                        }}
+                      >
+                        <ArrowLeft size={13.5} />
+                        <span className="wb-client-menu-name">全部应用总览</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="wb-client-menu-item is-util"
+                        onClick={() => {
+                          close();
+                          setInstallAppsOpen(true);
+                        }}
+                      >
+                        <Plus size={13.5} />
+                        <span className="wb-client-menu-name">安装更多应用</span>
+                      </button>
+                    </div>
+                  )}
+                </UiPopover>
                 <span className={`wb-plat-status${platStatus.tone ? ` ${platStatus.tone}` : ''}`}>
                   <span className={`ohlao-dot${platStatus.tone ? ` ${platStatus.tone}` : ''}`} />
                   <span>{!activePlat.installed && !activePlat.configured ? '未安装' : platStatus.text}</span>

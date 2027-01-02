@@ -183,24 +183,73 @@ export function MainRailSidebar() {
 
   const [dragPlatId, setDragPlatId] = useState<string>('');
   const [dragOverPlatId, setDragOverPlatId] = useState<string>('');
+  const cfgListRef = useRef<HTMLDivElement | null>(null);
+  const sortedPlatformsRef = useRef(sortedPlatforms);
+  sortedPlatformsRef.current = sortedPlatforms;
+  const reorderPlatformsRef = useRef(reorderPlatforms);
+  reorderPlatformsRef.current = reorderPlatforms;
 
-  const handleDropPlatform = (list: PlatformInfo[], targetId: string) => {
-    if (!dragPlatId || dragPlatId === targetId) {
+  // Pointer-event drag-and-drop: bypasses Windows Tauri 2 WebView2 native dragDropEnabled interception
+  const startPointerReorder = (e: React.PointerEvent, platId: string) => {
+    if (e.button !== 0) return;
+    const targetEl = e.target as HTMLElement | null;
+    if (targetEl?.closest('.rail-cfg-controls, button, input, [role="switch"]')) return;
+
+    const startY = e.clientY;
+    let active = false;
+    let currentDragId = platId;
+
+    const onMove = (ev: PointerEvent) => {
+      if (!active) {
+        if (Math.abs(ev.clientY - startY) < 4) return;
+        active = true;
+        setDragPlatId(currentDragId);
+        document.body.classList.add('rail-cfg-dragging');
+      }
+      const listEl = cfgListRef.current;
+      if (!listEl) return;
+      const rows = Array.from(listEl.querySelectorAll<HTMLElement>('[data-cfg-plat-id]'));
+      let hoveredId = '';
+      for (const row of rows) {
+        const rect = row.getBoundingClientRect();
+        if (ev.clientY >= rect.top && ev.clientY <= rect.bottom) {
+          hoveredId = row.dataset.cfgPlatId || '';
+          break;
+        }
+      }
+      if (!hoveredId && rows.length > 0) {
+        const firstRect = rows[0].getBoundingClientRect();
+        const lastRect = rows[rows.length - 1].getBoundingClientRect();
+        if (ev.clientY < firstRect.top) hoveredId = rows[0].dataset.cfgPlatId || '';
+        else if (ev.clientY > lastRect.bottom) hoveredId = rows[rows.length - 1].dataset.cfgPlatId || '';
+      }
+      setDragOverPlatId(hoveredId);
+      if (hoveredId && hoveredId !== currentDragId) {
+        const sp = sortedPlatformsRef.current;
+        const ids = sp.primary.map((p) => p.id);
+        const fromIdx = ids.indexOf(currentDragId);
+        const toIdx = ids.indexOf(hoveredId);
+        if (fromIdx >= 0 && toIdx >= 0 && fromIdx !== toIdx) {
+          const [moved] = ids.splice(fromIdx, 1);
+          ids.splice(toIdx, 0, moved);
+          const rest = sp.all.map((p) => p.id).filter((id) => !ids.includes(id));
+          reorderPlatformsRef.current([...ids, ...rest]);
+        }
+      }
+    };
+
+    const finish = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', finish);
+      window.removeEventListener('pointercancel', finish);
+      document.body.classList.remove('rail-cfg-dragging');
       setDragPlatId('');
       setDragOverPlatId('');
-      return;
-    }
-    const ids = list.map((p) => p.id);
-    const fromIdx = ids.indexOf(dragPlatId);
-    const toIdx = ids.indexOf(targetId);
-    if (fromIdx >= 0 && toIdx >= 0) {
-      const [moved] = ids.splice(fromIdx, 1);
-      ids.splice(toIdx, 0, moved);
-      const rest = sortedPlatforms.all.map((p) => p.id).filter((id) => !ids.includes(id));
-      reorderPlatforms([...ids, ...rest]);
-    }
-    setDragPlatId('');
-    setDragOverPlatId('');
+    };
+
+    window.addEventListener('pointermove', onMove, { passive: true });
+    window.addEventListener('pointerup', finish);
+    window.addEventListener('pointercancel', finish);
   };
 
   const handleQuickHide = (e: React.MouseEvent, plat: PlatformInfo) => {
@@ -558,37 +607,20 @@ export function MainRailSidebar() {
                 <span>已安装应用</span>
                 <span className="rail-cfg-sec-cnt">{sortedPlatforms.primary.length}</span>
               </div>
-              <div className="rail-cfg-list">
+              <div className="rail-cfg-list" ref={cfgListRef}>
                 {sortedPlatforms.primary.map((plat, idx) => {
                   const isPinned = sidebarApps.pinnedIds.has(plat.id.toLowerCase());
                   const isVisible = isAppVisibleInSidebar(plat, prefs);
+                  const isDragging = dragPlatId === plat.id;
+                  const isDragOver = dragOverPlatId === plat.id && dragPlatId !== plat.id;
                   return (
                     <div
                       key={plat.id}
-                      className={`rail-cfg-row${!isVisible ? ' is-hidden' : ''}${dragOverPlatId === plat.id && dragPlatId !== plat.id ? ' is-drag-over' : ''}`}
-                      draggable
-                      onDragStart={(e) => {
-                        setDragPlatId(plat.id);
-                        e.dataTransfer.effectAllowed = 'move';
-                      }}
-                      onDragOver={(e) => {
-                        if (!dragPlatId) return;
-                        e.preventDefault();
-                        if (dragOverPlatId !== plat.id) setDragOverPlatId(plat.id);
-                      }}
-                      onDragLeave={() => {
-                        if (dragOverPlatId === plat.id) setDragOverPlatId('');
-                      }}
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        handleDropPlatform(sortedPlatforms.primary, plat.id);
-                      }}
-                      onDragEnd={() => {
-                        setDragPlatId('');
-                        setDragOverPlatId('');
-                      }}
+                      data-cfg-plat-id={plat.id}
+                      className={`rail-cfg-row${!isVisible ? ' is-hidden' : ''}${isDragging ? ' is-dragging' : ''}${isDragOver ? ' is-drag-over' : ''}`}
+                      onPointerDown={(e) => startPointerReorder(e, plat.id)}
                     >
-                      <span className="rail-cfg-grip" title="按住拖拽排序" aria-hidden="true">
+                      <span className="rail-cfg-grip" title="按住上下拖拽排序" aria-hidden="true">
                         <GripVertical size={13} />
                       </span>
                       <PlatformLogo id={plat.id} size={18} />

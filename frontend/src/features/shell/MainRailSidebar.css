@@ -428,6 +428,11 @@
   gap: 4px;
 }
 
+body.rail-cfg-dragging {
+  user-select: none;
+  cursor: grabbing !important;
+}
+
 .rail-cfg-row {
   display: flex;
   align-items: center;
@@ -436,7 +441,9 @@
   border-radius: 9px;
   border: 1px solid var(--ui-desk-hairline, var(--ui-border));
   background: var(--ui-desk-raised, var(--ui-surface));
-  transition: opacity 120ms ease, border-color 120ms ease;
+  cursor: grab;
+  user-select: none;
+  transition: opacity 120ms ease, border-color 120ms ease, box-shadow 120ms ease, background-color 120ms ease;
 }
 
 .rail-cfg-row.is-hidden {
@@ -444,9 +451,18 @@
   background: var(--ui-desk-subtle, var(--ui-soft));
 }
 
+.rail-cfg-row.is-dragging {
+  border-color: var(--ui-accent);
+  background: color-mix(in srgb, var(--ui-accent) 9%, var(--ui-surface));
+  box-shadow: 0 6px 18px -6px color-mix(in srgb, var(--ui-text) 20%, transparent);
+  cursor: grabbing;
+  position: relative;
+  z-index: 2;
+}
+
 .rail-cfg-row.is-drag-over {
   border-color: var(--ui-accent);
-  background: color-mix(in srgb, var(--ui-accent) 7%, var(--ui-surface));
+  background: color-mix(in srgb, var(--ui-accent) 6%, var(--ui-surface));
 }
 
 .rail-cfg-grip {
@@ -454,8 +470,9 @@
   align-items: center;
   justify-content: center;
   color: var(--ui-muted);
-  opacity: 0.5;
+  opacity: 0.65;
   cursor: grab;
+  touch-action: none;
   margin-left: -2px;
   transition: opacity 120ms ease, color 120ms ease;
 }

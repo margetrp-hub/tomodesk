@@ -11,9 +11,126 @@
 .wb-plat-title-group {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
   flex: 1;
+}
+
+.wb-head-back-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  border: 1px solid var(--ui-desk-hairline-strong, var(--ui-border));
+  background: var(--ui-desk-raised, var(--ui-surface));
+  color: var(--ui-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.wb-head-back-btn:hover {
+  background: var(--ui-desk-subtle, var(--ui-soft));
+  color: var(--ui-text);
+}
+
+.wb-client-trigger {
+  height: 36px;
+  padding: 0 10px 0 7px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ui-text);
+  font-family: inherit;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  min-width: 0;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.wb-client-trigger:hover {
+  background: var(--ui-desk-subtle, var(--ui-soft));
+  border-color: var(--ui-desk-hairline, var(--ui-border));
+}
+
+.wb-client-chev {
+  color: var(--ui-muted);
+  flex-shrink: 0;
+  margin-left: -2px;
+}
+
+.wb-client-popover.ui-popover-content,
+.wb-client-popover {
+  background: color-mix(in srgb, var(--ui-surface) 96%, transparent) !important;
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  border: 1px solid var(--ui-border);
+  box-shadow: 0 12px 32px -8px color-mix(in srgb, var(--ui-text) 20%, transparent);
+}
+
+.wb-client-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 212px;
+  padding: 5px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ui-surface) 96%, transparent);
+}
+
+.wb-client-menu-item {
+  height: 32px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ui-text);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.wb-client-menu-item:hover {
+  background: var(--ui-soft);
+}
+
+.wb-client-menu-item.active {
+  background: color-mix(in srgb, var(--ui-accent) 10%, var(--ui-soft));
+  color: var(--ui-accent);
+  font-weight: 600;
+}
+
+.wb-client-menu-item.is-util {
+  color: var(--ui-muted);
+  font-size: 12.5px;
+}
+
+.wb-client-menu-item.is-util:hover {
+  color: var(--ui-text);
+}
+
+.wb-client-menu-name {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wb-client-menu-chk {
+  flex-shrink: 0;
+  color: var(--ui-accent);
 }
 
 .wb-plat-title {
