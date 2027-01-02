@@ -318,6 +318,7 @@ func parseCockpitCodexEntry(raw []byte) (*externalDiscoveredEntry, bool) {
 		ke := &coresettings.KeyEntry{
 			Key:           apiKey,
 			Label:         label,
+			OwnerPlatform: "codex",
 			GroupPlatform: "openai",
 			GroupName:     "Codex",
 			BaseURL:       baseURL,
@@ -834,6 +835,7 @@ func parseCCSwitchProviderRow(row ccSwitchProviderRow) (*externalDiscoveredEntry
 	ke := &coresettings.KeyEntry{
 		Key:               apiKey,
 		Label:             label,
+		OwnerPlatform:     strings.ToLower(strings.TrimSpace(platform)),
 		GroupPlatform:     groupPlat,
 		GroupName:         strings.TrimSpace(row.Name),
 		BaseURL:           baseURL,

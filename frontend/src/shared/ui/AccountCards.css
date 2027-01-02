@@ -1268,7 +1268,7 @@
 .ac-ti-card {
   position: relative;
   overflow: hidden;
-  border-radius: 16px;
+  border-radius: var(--ti-radius, 16px);
   padding: 20px 22px 16px;
   display: flex;
   flex-direction: column;
@@ -1282,7 +1282,7 @@
     radial-gradient(280px circle at var(--ti-mx, 50%) var(--ti-my, 0%), color-mix(in srgb, var(--ui-text) 3.5%, transparent), transparent 64%),
     repeating-linear-gradient(104deg, color-mix(in srgb, var(--ui-text) 1.4%, transparent) 0px, color-mix(in srgb, var(--ui-text) 1.4%, transparent) 1px, transparent 1px, transparent 3px),
     linear-gradient(144deg, var(--ui-desk-raised, var(--ui-surface)) 0%, color-mix(in srgb, var(--ui-text) 2%, var(--ui-desk-raised, var(--ui-surface))) 56%, color-mix(in srgb, var(--ui-text) 4%, var(--ui-desk-raised, var(--ui-surface))) 100%);
-  border: 1px solid var(--ui-desk-hairline, var(--ui-border));
+  border: var(--ti-border-w, 1px) solid var(--ui-desk-hairline, var(--ui-border));
   box-shadow:
     inset 0 1px 0 color-mix(in srgb, var(--ui-surface) 92%, transparent),
     0 1px 2px color-mix(in srgb, var(--ui-text) 4%, transparent),
@@ -1295,7 +1295,7 @@
   padding: 15px 17px 13px;
   min-height: 186px;
   gap: 12px;
-  border-radius: 15px;
+  border-radius: calc(var(--ti-radius, 16px) - 1px);
 }
 
 /* Tactile micro-anodized grain */
@@ -1344,46 +1344,52 @@
 
 .ac-ti-card.is-active,
 .ac-ti-row.is-active {
-  --ti-sweep-peak: rgba(255, 255, 255, 0.78);
-  --ti-sweep-tail: rgba(255, 255, 255, 0.16);
+  /* Default Flagship Accent Tokens (Base: Emerald -> Cyan -> Electric Cobalt) */
+  --ti-beam-1: hsl(158 84% 50%);
+  --ti-beam-2: hsl(192 94% 54%);
+  --ti-beam-3: hsl(216 94% 64%);
+  --ti-beam-tail: hsla(192, 92%, 54%, 0.28);
+  --ti-beam-w: 2.25px;
+  --ti-act-sheen: hsla(194, 92%, 58%, 0.22);
+  --ti-act-glow: hsla(196, 90%, 48%, 0.34);
+  --ti-act-border: hsla(196, 90%, 68%, 0.34);
+  --ti-accent-dot: hsl(156 80% 58%);
+  --ti-pill-bg: hsla(158, 82%, 44%, 0.22);
+  --ti-pill-border: hsla(156, 80%, 60%, 0.54);
+  --ti-pill-fg: hsl(154 84% 90%);
+
   background:
-    radial-gradient(320px circle at var(--ti-mx, 28%) var(--ti-my, 12%), rgba(255, 255, 255, 0.08), transparent 62%),
-    radial-gradient(115% 75% at 14% -12%, rgba(255, 255, 255, 0.14), transparent 54%),
-    repeating-linear-gradient(104deg, rgba(255, 255, 255, 0.024) 0px, rgba(255, 255, 255, 0.024) 1px, transparent 1px, transparent 3px),
-    linear-gradient(
-      140deg,
-      color-mix(in srgb, var(--ui-accent) 16%, hsl(220 8% 20%)) 0%,
-      color-mix(in srgb, var(--ui-accent) 12%, hsl(222 8% 12%)) 46%,
-      color-mix(in srgb, var(--ui-accent) 10%, hsl(224 10% 8%)) 78%,
-      color-mix(in srgb, var(--ui-accent) 14%, hsl(220 8% 13%)) 100%
-    );
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  color: rgba(245, 247, 250, 0.96);
+    radial-gradient(320px circle at var(--ti-mx, 28%) var(--ti-my, 12%), rgba(255, 255, 255, 0.09), transparent 62%),
+    radial-gradient(118% 78% at 14% -12%, var(--ti-act-sheen), transparent 56%),
+    repeating-linear-gradient(104deg, rgba(255, 255, 255, 0.025) 0px, rgba(255, 255, 255, 0.025) 1px, transparent 1px, transparent 3px),
+    linear-gradient(140deg, hsl(220 22% 20%) 0%, hsl(222 24% 12%) 48%, hsl(224 26% 8%) 80%, hsl(220 22% 13%) 100%);
+  border: var(--ti-border-w, 1px) solid var(--ti-act-border);
+  color: rgba(246, 249, 253, 0.97);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.25),
-    inset 1px 0 0 rgba(255, 255, 255, 0.08),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.65),
-    0 1px 2px rgba(0, 0, 0, 0.28),
-    0 18px 36px -18px rgba(8, 12, 22, 0.56);
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 1px 0 0 rgba(255, 255, 255, 0.09),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.68),
+    0 18px 38px -16px var(--ti-act-glow);
 }
 
-/* Precision 1px CNC Chamfer Cruising Edge Light Sweep */
+/* Vivid 2.25px Theme-Accent Cruising Orbital Comet-Tail Perimeter Beam */
 .ac-ti-card.is-active::before,
 .ac-ti-row.is-active::before {
   content: '';
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  padding: 1.25px;
+  padding: var(--ti-beam-w, 2.25px);
   pointer-events: none;
-  z-index: 2;
+  z-index: 3;
   background: conic-gradient(
     from var(--ti-sweep-angle, 0deg) at 50% 50%,
     transparent 0deg,
-    transparent 246deg,
-    var(--ti-sweep-tail) 288deg,
-    var(--ti-sweep-peak) 318deg,
-    var(--ti-sweep-tail) 344deg,
+    transparent 210deg,
+    var(--ti-beam-tail) 262deg,
+    var(--ti-beam-1) 304deg,
+    var(--ti-beam-2) 336deg,
+    var(--ti-beam-3) 356deg,
     transparent 360deg
   );
   -webkit-mask:
@@ -1394,7 +1400,7 @@
     linear-gradient(rgba(0, 0, 0, 1) 0 0) content-box,
     linear-gradient(rgba(0, 0, 0, 1) 0 0);
   mask-composite: exclude;
-  animation: ti-edge-cruise 7.5s linear infinite;
+  animation: ti-edge-cruise 4.4s linear infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1527,7 +1533,8 @@
 
 .ac-ti-card.is-active .ac-ti-led.is-active,
 .ac-ti-row.is-active .ac-ti-led.is-active {
-  background: hsl(145 72% 58%);
+  background: var(--ti-accent-dot, hsl(156 80% 58%));
+  box-shadow: 0 0 8px var(--ti-accent-dot, hsla(156, 80%, 58%, 0.72));
 }
 
 .ac-ti-led.is-warn {
@@ -1550,7 +1557,7 @@
 
 .ac-ti-card.is-active .ac-ti-etched,
 .ac-ti-row.is-active .ac-ti-etched {
-  color: rgba(226, 232, 240, 0.62);
+  color: var(--ti-accent-dot, rgba(226, 232, 240, 0.78));
 }
 
 .ac-ti-flag-warn {
@@ -1896,7 +1903,7 @@
 .ac-ti-btn-ghost {
   height: 30px;
   padding: 0 12px;
-  border-radius: 8px;
+  border-radius: var(--ti-btn-radius, 8px);
   font-family: inherit;
   font-size: 12px;
   font-weight: 560;
@@ -1910,7 +1917,9 @@
 }
 
 .ac-ti-switch-btn.is-fixed,
-.ac-ti-active-pill.is-fixed {
+.ac-ti-active-pill.is-fixed,
+.ac-ti-switch-btn.is-row,
+.ac-ti-active-pill.is-row {
   width: 78px;
   padding: 0 8px;
 }
@@ -1935,10 +1944,10 @@
 }
 
 .ac-ti-active-pill {
-  background: rgba(255, 255, 255, 0.11);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  color: rgba(248, 250, 252, 0.96);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  background: var(--ti-pill-bg, hsla(158, 82%, 44%, 0.22));
+  border: 1px solid var(--ti-pill-border, hsla(156, 80%, 60%, 0.52));
+  color: var(--ti-pill-fg, hsl(154 84% 92%));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 
 .ac-ti-btn-ghost {
@@ -1981,7 +1990,7 @@
 .ac-ti-row {
   position: relative;
   overflow: hidden;
-  border-radius: 13px;
+  border-radius: var(--ti-row-radius, 13px);
   padding: 13px 18px;
   display: grid;
   grid-template-columns: minmax(190px, 1.15fr) minmax(150px, 0.9fr) 148px 136px 186px;
@@ -1991,7 +2000,7 @@
   background:
     radial-gradient(280px circle at var(--ti-mx, 50%) var(--ti-my, 50%), color-mix(in srgb, var(--ui-text) 3%, transparent), transparent 64%),
     linear-gradient(148deg, var(--ui-desk-raised, var(--ui-surface)) 0%, color-mix(in srgb, var(--ui-text) 2.5%, var(--ui-desk-raised, var(--ui-surface))) 100%);
-  border: 1px solid var(--ui-desk-hairline, var(--ui-border));
+  border: var(--ti-border-w, 1px) solid var(--ui-desk-hairline, var(--ui-border));
   box-shadow:
     inset 0 1px 0 color-mix(in srgb, var(--ui-surface) 90%, transparent),
     0 1px 2px color-mix(in srgb, var(--ui-text) 3.5%, transparent);
@@ -2415,17 +2424,18 @@
 }
 
 /* ============================================================================
- * Multi-Theme & Material Adaptations (Dark / Frost-Gold / Paper / Liquid / Ink)
+ * 12-Theme Adaptive Card Matrix ("一卡十二相") — Dual Light & Dark Modes
+ * Every Craft UI THEME_PACK drives its own material, geometry, accent & 2.25px beam
  * ============================================================================ */
 
-/* 1. Dark Mode: Lifted Brushed Gunmetal-Platinum Active Card vs Deep Recessed Carbon Standby */
+/* Global Dark Mode Baseline (Lifted Gunmetal-Slate Active vs Deep Recessed Matte Standby) */
 [data-ui-mode='dark'] .ac-ti-card:not(.is-active),
 [data-ui-mode='dark'] .ac-ti-row:not(.is-active) {
   background:
     radial-gradient(280px circle at var(--ti-mx, 50%) var(--ti-my, 0%), rgba(255, 255, 255, 0.035), transparent 64%),
     repeating-linear-gradient(104deg, rgba(255, 255, 255, 0.012) 0px, rgba(255, 255, 255, 0.012) 1px, transparent 1px, transparent 3px),
     linear-gradient(150deg, color-mix(in srgb, var(--ui-surface) 92%, rgba(0, 0, 0, 0.35)) 0%, color-mix(in srgb, var(--ui-canvas, var(--ui-surface)) 96%, rgba(0, 0, 0, 0.45)) 100%);
-  border-color: rgba(255, 255, 255, 0.085);
+  border-color: rgba(255, 255, 255, 0.09);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.05),
     0 2px 10px -6px rgba(0, 0, 0, 0.55);
@@ -2433,20 +2443,24 @@
 
 [data-ui-mode='dark'] .ac-ti-card.is-active,
 [data-ui-mode='dark'] .ac-ti-row.is-active {
-  --ti-sweep-peak: rgba(255, 255, 255, 0.94);
-  --ti-sweep-tail: rgba(216, 226, 240, 0.3);
+  --ti-beam-1: hsl(156 86% 58%);
+  --ti-beam-2: hsl(190 96% 60%);
+  --ti-beam-3: hsl(214 96% 72%);
+  --ti-beam-tail: hsla(190, 96%, 60%, 0.32);
+  --ti-act-sheen: hsla(194, 92%, 62%, 0.28);
+  --ti-act-glow: hsla(194, 94%, 54%, 0.38);
+  --ti-act-border: hsla(194, 90%, 70%, 0.44);
   background:
     radial-gradient(340px circle at var(--ti-mx, 28%) var(--ti-my, 12%), rgba(255, 255, 255, 0.13), transparent 60%),
-    radial-gradient(120% 80% at 14% -12%, rgba(255, 255, 255, 0.22), transparent 54%),
+    radial-gradient(120% 80% at 14% -12%, var(--ti-act-sheen), transparent 56%),
     repeating-linear-gradient(104deg, rgba(255, 255, 255, 0.036) 0px, rgba(255, 255, 255, 0.036) 1px, transparent 1px, transparent 3px),
-    linear-gradient(140deg, hsl(220 10% 30%) 0%, hsl(222 10% 21%) 46%, hsl(224 11% 16%) 78%, hsl(220 9% 22%) 100%);
-  border-color: rgba(255, 255, 255, 0.24);
+    linear-gradient(140deg, hsl(218 24% 26%) 0%, hsl(220 26% 18%) 48%, hsl(222 28% 13%) 80%, hsl(218 24% 19%) 100%);
+  border-color: var(--ti-act-border);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.38),
-    inset 1px 0 0 rgba(255, 255, 255, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.36),
+    inset 1px 0 0 rgba(255, 255, 255, 0.13),
     inset 0 -1px 0 rgba(0, 0, 0, 0.65),
-    0 0 0 1px rgba(255, 255, 255, 0.08),
-    0 22px 46px -16px rgba(0, 0, 0, 0.9);
+    0 22px 46px -16px var(--ti-act-glow);
 }
 
 [data-ui-mode='dark'] .ac-ti-switch-btn {
@@ -2460,110 +2474,453 @@
   border-color: var(--ui-text);
 }
 
-/* 2. Warm Paper / Astryx: Warm Bronze-Charcoal Titanium (Zero Cold Blue Cast) */
-[data-ui-desktop-surface='warm-paper'] .ac-ti-card.is-active,
-[data-ui-desktop-surface='warm-paper'] .ac-ti-row.is-active,
-[data-ui-design='astryx'] .ac-ti-card.is-active,
-[data-ui-design='astryx'] .ac-ti-row.is-active {
-  --ti-sweep-peak: rgba(255, 244, 224, 0.84);
-  --ti-sweep-tail: rgba(255, 232, 196, 0.22);
-  background:
-    radial-gradient(320px circle at var(--ti-mx, 28%) var(--ti-my, 12%), rgba(255, 246, 232, 0.09), transparent 62%),
-    radial-gradient(115% 75% at 14% -12%, rgba(255, 245, 230, 0.15), transparent 54%),
-    repeating-linear-gradient(104deg, rgba(255, 246, 232, 0.026) 0px, rgba(255, 246, 232, 0.026) 1px, transparent 1px, transparent 3px),
-    linear-gradient(140deg, hsl(30 13% 22%) 0%, hsl(28 12% 14%) 46%, hsl(26 14% 10%) 78%, hsl(30 12% 15%) 100%);
-  border-color: rgba(255, 243, 224, 0.18);
-  color: rgba(252, 249, 243, 0.96);
+/* ── 1. 液态玻璃 (liquid / ios): Deep Sapphire Optical Lens + Ice-Blue Beam ── */
+[data-ui-pack='liquid'] .ac-ti-card,
+[data-ui-pack='liquid'] .ac-ti-row,
+[data-ui-design='ios'] .ac-ti-card,
+[data-ui-design='ios'] .ac-ti-row,
+[data-ui-material='liquid'] .ac-ti-card,
+[data-ui-material='liquid'] .ac-ti-row {
+  --ti-radius: 20px;
+  --ti-row-radius: 16px;
+  --ti-btn-radius: 10px;
 }
 
-[data-ui-desktop-surface='warm-paper'] .ac-ti-card.is-active .ac-ti-balance:not(.is-err) .ac-ti-whole:not(.is-muted),
-[data-ui-design='astryx'] .ac-ti-card.is-active .ac-ti-balance:not(.is-err) .ac-ti-whole:not(.is-muted) {
-  background: linear-gradient(180deg, rgba(255, 253, 248, 0.99) 0%, rgba(232, 222, 206, 0.88) 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-
-/* 3. Ink / Geist (Light Mode ONLY): Pure Zero-Chroma Space Black Obsidian Titanium
- * Note: Scoped to :not([data-ui-mode='dark']) so Dark Mode keeps its lifted Gunmetal-Platinum contrast! */
-:root:not([data-ui-mode='dark'])[data-ui-design='geist'] .ac-ti-card.is-active,
-:root:not([data-ui-mode='dark'])[data-ui-design='geist'] .ac-ti-row.is-active,
-:root:not([data-ui-mode='dark'])[data-ui-palette='neutral-black'] .ac-ti-card.is-active,
-:root:not([data-ui-mode='dark'])[data-ui-palette='neutral-black'] .ac-ti-row.is-active {
-  --ti-sweep-peak: rgba(255, 255, 255, 0.82);
-  --ti-sweep-tail: rgba(255, 255, 255, 0.18);
-  background:
-    radial-gradient(320px circle at var(--ti-mx, 28%) var(--ti-my, 12%), rgba(255, 255, 255, 0.085), transparent 62%),
-    radial-gradient(115% 75% at 14% -12%, rgba(255, 255, 255, 0.14), transparent 54%),
-    repeating-linear-gradient(104deg, rgba(255, 255, 255, 0.024) 0px, rgba(255, 255, 255, 0.024) 1px, transparent 1px, transparent 3px),
-    linear-gradient(140deg, hsl(0 0% 20%) 0%, hsl(0 0% 11%) 48%, hsl(0 0% 7%) 80%, hsl(0 0% 13%) 100%);
-}
-
-/* 4. Liquid / Glass / Frosted Materials: Translucent Smoked Glass-Titanium */
+[data-ui-pack='liquid'] .ac-ti-card:not(.is-active),
+[data-ui-pack='liquid'] .ac-ti-row:not(.is-active),
+[data-ui-design='ios'] .ac-ti-card:not(.is-active),
+[data-ui-design='ios'] .ac-ti-row:not(.is-active),
 [data-ui-material='liquid'] .ac-ti-card:not(.is-active),
 [data-ui-material='liquid'] .ac-ti-row:not(.is-active),
 [data-ui-material='glass'] .ac-ti-card:not(.is-active),
 [data-ui-material='glass'] .ac-ti-row:not(.is-active),
 [data-ui-material='frosted'] .ac-ti-card:not(.is-active),
-[data-ui-material='frosted'] .ac-ti-row:not(.is-active),
-[data-ui-design='ios'] .ac-ti-card:not(.is-active),
-[data-ui-design='ios'] .ac-ti-row:not(.is-active) {
+[data-ui-material='frosted'] .ac-ti-row:not(.is-active) {
   background:
-    radial-gradient(280px circle at var(--ti-mx, 50%) var(--ti-my, 0%), rgba(255, 255, 255, 0.08), transparent 64%),
+    radial-gradient(280px circle at var(--ti-mx, 50%) var(--ti-my, 0%), rgba(255, 255, 255, 0.1), transparent 64%),
     linear-gradient(144deg, color-mix(in srgb, var(--ui-surface) 76%, transparent) 0%, color-mix(in srgb, var(--ui-soft) 64%, transparent) 100%);
-  backdrop-filter: blur(14px) saturate(1.18);
-  -webkit-backdrop-filter: blur(14px) saturate(1.18);
+  backdrop-filter: blur(15px) saturate(1.24);
+  -webkit-backdrop-filter: blur(15px) saturate(1.24);
 }
 
-[data-ui-material='liquid'] .ac-ti-card.is-active,
-[data-ui-material='liquid'] .ac-ti-row.is-active,
-[data-ui-material='glass'] .ac-ti-card.is-active,
-[data-ui-material='glass'] .ac-ti-row.is-active,
+[data-ui-pack='liquid'] .ac-ti-card.is-active,
+[data-ui-pack='liquid'] .ac-ti-row.is-active,
 [data-ui-design='ios'] .ac-ti-card.is-active,
-[data-ui-design='ios'] .ac-ti-row.is-active {
-  --ti-sweep-peak: color-mix(in srgb, var(--ui-accent) 52%, rgba(255, 255, 255, 0.94));
-  --ti-sweep-tail: color-mix(in srgb, var(--ui-accent) 32%, rgba(255, 255, 255, 0.22));
+[data-ui-design='ios'] .ac-ti-row.is-active,
+[data-ui-material='liquid'] .ac-ti-card.is-active,
+[data-ui-material='liquid'] .ac-ti-row.is-active {
+  --ti-beam-1: hsl(198 96% 62%);
+  --ti-beam-2: hsl(217 94% 62%);
+  --ti-beam-3: hsl(204 100% 94%);
+  --ti-beam-tail: hsla(198, 96%, 60%, 0.3);
+  --ti-act-sheen: hsla(198, 96%, 62%, 0.3);
+  --ti-act-glow: hsla(214, 90%, 48%, 0.44);
+  --ti-act-border: hsla(200, 96%, 76%, 0.38);
+  --ti-accent-dot: hsl(198 96% 64%);
+  --ti-pill-bg: hsla(198, 92%, 56%, 0.24);
+  --ti-pill-border: hsla(200, 96%, 74%, 0.54);
+  --ti-pill-fg: hsl(202 100% 95%);
   background:
-    radial-gradient(320px circle at var(--ti-mx, 28%) var(--ti-my, 12%), rgba(255, 255, 255, 0.11), transparent 62%),
-    radial-gradient(115% 75% at 14% -12%, rgba(255, 255, 255, 0.2), transparent 54%),
-    repeating-linear-gradient(104deg, rgba(255, 255, 255, 0.028) 0px, rgba(255, 255, 255, 0.028) 1px, transparent 1px, transparent 3px),
-    linear-gradient(140deg, rgba(36, 44, 62, 0.88) 0%, rgba(20, 25, 38, 0.91) 55%, rgba(15, 19, 30, 0.93) 100%);
-  backdrop-filter: blur(16px) saturate(1.25);
-  -webkit-backdrop-filter: blur(16px) saturate(1.25);
-  border-color: rgba(255, 255, 255, 0.24);
-}
-
-/* 5. Frost-Gold (Black-Gold): Champagne-Gold Brushed Chamfer & Warm Obsidian Metal (Overrides generic glass tint) */
-[data-ui-palette='black-gold'] .ac-ti-card.is-active,
-[data-ui-palette='black-gold'] .ac-ti-row.is-active {
-  --ti-sweep-peak: color-mix(in srgb, var(--ui-accent) 95%, rgba(255, 252, 240, 0.98));
-  --ti-sweep-tail: color-mix(in srgb, var(--ui-accent) 44%, rgba(255, 244, 210, 0.24));
-  background:
-    radial-gradient(320px circle at var(--ti-mx, 28%) var(--ti-my, 12%), color-mix(in srgb, var(--ui-accent) 20%, transparent), transparent 62%),
-    radial-gradient(115% 75% at 14% -12%, color-mix(in srgb, var(--ui-accent) 25%, rgba(255, 255, 255, 0.14)), transparent 54%),
-    repeating-linear-gradient(104deg, color-mix(in srgb, var(--ui-accent) 8%, rgba(255, 255, 255, 0.024)) 0px, color-mix(in srgb, var(--ui-accent) 8%, rgba(255, 255, 255, 0.024)) 1px, transparent 1px, transparent 3px),
-    linear-gradient(140deg, hsl(38 22% 24% / 0.92) 0%, hsl(36 18% 15% / 0.94) 46%, hsl(34 18% 10% / 0.95) 78%, hsl(38 18% 16% / 0.93) 100%);
-  backdrop-filter: blur(14px) saturate(1.22);
-  -webkit-backdrop-filter: blur(14px) saturate(1.22);
-  border-color: color-mix(in srgb, var(--ui-accent) 52%, rgba(255, 255, 255, 0.2));
+    radial-gradient(320px circle at var(--ti-mx, 28%) var(--ti-my, 12%), rgba(186, 230, 253, 0.14), transparent 62%),
+    radial-gradient(120% 80% at 14% -12%, var(--ti-act-sheen), transparent 56%),
+    repeating-linear-gradient(104deg, rgba(255, 255, 255, 0.025) 0px, rgba(255, 255, 255, 0.025) 1px, transparent 1px, transparent 3px),
+    linear-gradient(142deg, hsla(218, 72%, 24%, 0.9) 0%, hsla(220, 74%, 15%, 0.93) 55%, hsla(222, 72%, 11%, 0.95) 100%);
+  backdrop-filter: blur(16px) saturate(1.3);
+  -webkit-backdrop-filter: blur(16px) saturate(1.3);
+  border-color: var(--ti-act-border);
   box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--ui-accent) 62%, rgba(255, 255, 255, 0.28)),
-    inset 1px 0 0 color-mix(in srgb, var(--ui-accent) 26%, rgba(255, 255, 255, 0.1)),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.72),
-    0 20px 44px -16px rgba(0, 0, 0, 0.88);
+    inset 0 1px 0 hsla(200, 96%, 86%, 0.38),
+    inset 1px 0 0 hsla(200, 96%, 86%, 0.14),
+    0 20px 42px -16px var(--ti-act-glow);
 }
 
-[data-ui-palette='black-gold'] .ac-ti-card.is-active .ac-ti-balance:not(.is-err) .ac-ti-whole:not(.is-muted) {
-  background: linear-gradient(180deg, rgba(255, 251, 240, 0.99) 0%, color-mix(in srgb, var(--ui-accent) 46%, rgba(255, 248, 232, 0.9)) 100%);
+/* ── 2. 极简工程 (ink / geist): Crisp 10px Grid Geometry + Emerald-Cyan Laser Beam ── */
+[data-ui-pack='ink'] .ac-ti-card,
+[data-ui-pack='ink'] .ac-ti-row,
+[data-ui-design='geist'] .ac-ti-card,
+[data-ui-design='geist'] .ac-ti-row {
+  --ti-radius: 10px;
+  --ti-row-radius: 9px;
+  --ti-btn-radius: 7px;
+}
+
+:root:not([data-ui-mode='dark'])[data-ui-pack='ink'] .ac-ti-card.is-active,
+:root:not([data-ui-mode='dark'])[data-ui-pack='ink'] .ac-ti-row.is-active,
+:root:not([data-ui-mode='dark'])[data-ui-design='geist'] .ac-ti-card.is-active,
+:root:not([data-ui-mode='dark'])[data-ui-design='geist'] .ac-ti-row.is-active {
+  --ti-beam-1: hsl(160 84% 46%);
+  --ti-beam-2: hsl(188 92% 48%);
+  --ti-beam-3: hsl(156 100% 94%);
+  --ti-beam-tail: hsla(160, 84%, 46%, 0.28);
+  --ti-act-sheen: hsla(160, 84%, 48%, 0.18);
+  --ti-act-glow: hsla(160, 84%, 36%, 0.34);
+  --ti-act-border: hsla(160, 76%, 54%, 0.42);
+  --ti-accent-dot: hsl(158 80% 56%);
+  --ti-pill-bg: hsla(160, 84%, 42%, 0.22);
+  --ti-pill-border: hsla(158, 80%, 58%, 0.56);
+  --ti-pill-fg: hsl(154 88% 92%);
+  background:
+    radial-gradient(320px circle at var(--ti-mx, 28%) var(--ti-my, 12%), rgba(255, 255, 255, 0.085), transparent 62%),
+    radial-gradient(115% 75% at 14% -12%, var(--ti-act-sheen), transparent 54%),
+    repeating-linear-gradient(104deg, rgba(255, 255, 255, 0.024) 0px, rgba(255, 255, 255, 0.024) 1px, transparent 1px, transparent 3px),
+    linear-gradient(140deg, hsl(0 0% 20%) 0%, hsl(0 0% 11%) 48%, hsl(0 0% 7%) 80%, hsl(0 0% 13%) 100%);
+}
+
+/* ── 3. 废土工业 (wasteland / carbon): Sharp 4px Steel Angles + Hazard Amber-Orange Beam ── */
+[data-ui-pack='wasteland'] .ac-ti-card,
+[data-ui-pack='wasteland'] .ac-ti-row,
+[data-ui-design='carbon'] .ac-ti-card,
+[data-ui-design='carbon'] .ac-ti-row,
+[data-ui-palette='wasteland-industrial'] .ac-ti-card,
+[data-ui-palette='wasteland-industrial'] .ac-ti-row {
+  --ti-radius: 4px;
+  --ti-row-radius: 4px;
+  --ti-btn-radius: 3px;
+}
+
+[data-ui-pack='wasteland'] .ac-ti-card.is-active,
+[data-ui-pack='wasteland'] .ac-ti-row.is-active,
+[data-ui-design='carbon'] .ac-ti-card.is-active,
+[data-ui-design='carbon'] .ac-ti-row.is-active,
+[data-ui-palette='wasteland-industrial'] .ac-ti-card.is-active,
+[data-ui-palette='wasteland-industrial'] .ac-ti-row.is-active {
+  --ti-beam-1: hsl(25 96% 56%);
+  --ti-beam-2: hsl(38 96% 54%);
+  --ti-beam-3: hsl(34 100% 92%);
+  --ti-beam-tail: hsla(25, 96%, 54%, 0.32);
+  --ti-act-sheen: hsla(25, 96%, 54%, 0.28);
+  --ti-act-glow: hsla(22, 92%, 44%, 0.38);
+  --ti-act-border: hsla(26, 94%, 60%, 0.56);
+  --ti-accent-dot: hsl(28 96% 62%);
+  --ti-pill-bg: hsla(24, 92%, 48%, 0.28);
+  --ti-pill-border: hsla(28, 96%, 62%, 0.64);
+  --ti-pill-fg: hsl(34 100% 93%);
+  background:
+    radial-gradient(320px circle at var(--ti-mx, 28%) var(--ti-my, 12%), hsla(26, 96%, 60%, 0.14), transparent 60%),
+    radial-gradient(118% 78% at 14% -12%, var(--ti-act-sheen), transparent 56%),
+    repeating-linear-gradient(104deg, hsla(28, 94%, 64%, 0.04) 0px, hsla(28, 94%, 64%, 0.04) 1px, transparent 1px, transparent 3px),
+    linear-gradient(142deg, hsl(26 32% 20%) 0%, hsl(24 24% 12%) 52%, hsl(22 22% 9%) 100%);
+  border-color: var(--ti-act-border);
+  box-shadow:
+    inset 0 2px 0 hsla(28, 96%, 64%, 0.58),
+    0 20px 42px -16px var(--ti-act-glow);
+}
+
+/* ── 4. 彩阶质感 (tonal / material): Soft 20px Tonal Depth + Material Cobalt Beam ── */
+[data-ui-pack='tonal'] .ac-ti-card,
+[data-ui-pack='tonal'] .ac-ti-row,
+[data-ui-design='material'] .ac-ti-card,
+[data-ui-design='material'] .ac-ti-row {
+  --ti-radius: 20px;
+  --ti-row-radius: 16px;
+  --ti-btn-radius: 999px;
+}
+
+[data-ui-pack='tonal'] .ac-ti-card.is-active,
+[data-ui-pack='tonal'] .ac-ti-row.is-active,
+[data-ui-design='material'] .ac-ti-card.is-active,
+[data-ui-design='material'] .ac-ti-row.is-active {
+  --ti-beam-1: hsl(216 94% 68%);
+  --ti-beam-2: hsl(196 94% 60%);
+  --ti-beam-3: hsl(216 100% 96%);
+  --ti-beam-tail: hsla(216, 94%, 68%, 0.3);
+  --ti-act-sheen: hsla(216, 94%, 68%, 0.3);
+  --ti-act-glow: hsla(217, 90%, 44%, 0.44);
+  --ti-act-border: hsla(216, 94%, 76%, 0.42);
+  --ti-accent-dot: hsl(216 96% 74%);
+  --ti-pill-bg: hsla(216, 94%, 68%, 0.24);
+  --ti-pill-border: hsla(216, 96%, 80%, 0.58);
+  --ti-pill-fg: hsl(216 100% 96%);
+  background:
+    radial-gradient(320px circle at var(--ti-mx, 28%) var(--ti-my, 12%), hsla(216, 96%, 80%, 0.14), transparent 62%),
+    radial-gradient(120% 80% at 14% -12%, var(--ti-act-sheen), transparent 56%),
+    linear-gradient(142deg, hsl(218 76% 32%) 0%, hsl(219 78% 22%) 55%, hsl(220 76% 16%) 100%);
+  border-color: var(--ti-act-border);
+  box-shadow:
+    inset 0 1px 0 hsla(216, 96%, 86%, 0.36),
+    0 20px 42px -16px var(--ti-act-glow);
+}
+
+/* ── 5. 温润纸墨 (paper / astryx): Warm Xuan-Ink Bronze + Vermilion Seal Beam ── */
+[data-ui-pack='paper'] .ac-ti-card,
+[data-ui-pack='paper'] .ac-ti-row,
+[data-ui-design='astryx'] .ac-ti-card,
+[data-ui-design='astryx'] .ac-ti-row {
+  --ti-radius: 14px;
+  --ti-row-radius: 12px;
+  --ti-btn-radius: 8px;
+}
+
+[data-ui-pack='paper'] .ac-ti-card.is-active,
+[data-ui-pack='paper'] .ac-ti-row.is-active,
+[data-ui-design='astryx'] .ac-ti-card.is-active,
+[data-ui-design='astryx'] .ac-ti-row.is-active,
+[data-ui-desktop-surface='warm-paper'] .ac-ti-card.is-active,
+[data-ui-desktop-surface='warm-paper'] .ac-ti-row.is-active {
+  --ti-beam-1: hsl(8 72% 58%);
+  --ti-beam-2: hsl(30 80% 68%);
+  --ti-beam-3: hsl(32 100% 95%);
+  --ti-beam-tail: hsla(8, 72%, 56%, 0.3);
+  --ti-act-sheen: hsla(8, 72%, 56%, 0.26);
+  --ti-act-glow: hsla(8, 66%, 36%, 0.4);
+  --ti-act-border: hsla(10, 74%, 66%, 0.48);
+  --ti-accent-dot: hsl(8 82% 66%);
+  --ti-pill-bg: hsla(7, 68%, 44%, 0.34);
+  --ti-pill-border: hsla(8, 82%, 68%, 0.64);
+  --ti-pill-fg: hsl(12 100% 95%);
+  background:
+    radial-gradient(320px circle at var(--ti-mx, 28%) var(--ti-my, 12%), rgba(255, 244, 230, 0.1), transparent 62%),
+    radial-gradient(115% 75% at 14% -12%, var(--ti-act-sheen), transparent 56%),
+    repeating-linear-gradient(104deg, rgba(255, 244, 230, 0.03) 0px, rgba(255, 244, 230, 0.03) 1px, transparent 1px, transparent 3px),
+    linear-gradient(142deg, hsl(20 26% 22%) 0%, hsl(18 24% 14%) 52%, hsl(16 24% 10%) 100%);
+  border-color: var(--ti-act-border);
+  color: rgba(252, 249, 243, 0.97);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 234, 214, 0.3),
+    0 20px 40px -16px var(--ti-act-glow);
+}
+
+[data-ui-pack='paper'] .ac-ti-card.is-active .ac-ti-balance:not(.is-err) .ac-ti-whole:not(.is-muted),
+[data-ui-design='astryx'] .ac-ti-card.is-active .ac-ti-balance:not(.is-err) .ac-ti-whole:not(.is-muted),
+[data-ui-desktop-surface='warm-paper'] .ac-ti-card.is-active .ac-ti-balance:not(.is-err) .ac-ti-whole:not(.is-muted) {
+  background: linear-gradient(180deg, rgba(255, 253, 248, 0.99) 0%, rgba(238, 224, 206, 0.9) 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
 }
 
-[data-ui-palette='black-gold'] .ac-ti-card.is-active .ac-ti-active-pill,
-[data-ui-palette='black-gold'] .ac-ti-row.is-active .ac-ti-active-pill {
-  background: color-mix(in srgb, var(--ui-accent) 18%, rgba(255, 255, 255, 0.06));
-  border-color: color-mix(in srgb, var(--ui-accent) 46%, rgba(255, 255, 255, 0.16));
+/* ── 6. 柔光展陈 (atelier): 18px Gallery Velvet + Iris-Lilac Diffused Beam ── */
+[data-ui-pack='atelier'] .ac-ti-card,
+[data-ui-pack='atelier'] .ac-ti-row,
+[data-ui-design='atelier'] .ac-ti-card,
+[data-ui-design='atelier'] .ac-ti-row {
+  --ti-radius: 18px;
+  --ti-row-radius: 14px;
+  --ti-btn-radius: 10px;
+}
+
+[data-ui-pack='atelier'] .ac-ti-card.is-active,
+[data-ui-pack='atelier'] .ac-ti-row.is-active,
+[data-ui-design='atelier'] .ac-ti-card.is-active,
+[data-ui-design='atelier'] .ac-ti-row.is-active {
+  --ti-beam-1: hsl(256 88% 74%);
+  --ti-beam-2: hsl(278 90% 74%);
+  --ti-beam-3: hsl(256 100% 97%);
+  --ti-beam-tail: hsla(256, 88%, 74%, 0.3);
+  --ti-act-sheen: hsla(256, 88%, 74%, 0.28);
+  --ti-act-glow: hsla(252, 54%, 44%, 0.44);
+  --ti-act-border: hsla(256, 88%, 80%, 0.46);
+  --ti-accent-dot: hsl(256 90% 80%);
+  --ti-pill-bg: hsla(256, 82%, 68%, 0.26);
+  --ti-pill-border: hsla(256, 90%, 82%, 0.6);
+  --ti-pill-fg: hsl(256 100% 97%);
+  background:
+    radial-gradient(320px circle at var(--ti-mx, 28%) var(--ti-my, 12%), hsla(256, 90%, 84%, 0.14), transparent 62%),
+    radial-gradient(120% 80% at 14% -12%, var(--ti-act-sheen), transparent 56%),
+    linear-gradient(142deg, hsl(252 40% 29%) 0%, hsl(252 42% 19%) 54%, hsl(252 44% 13%) 100%);
+  border-color: var(--ti-act-border);
+  box-shadow:
+    inset 0 1px 0 hsla(256, 90%, 86%, 0.36),
+    0 20px 42px -16px var(--ti-act-glow);
+}
+
+/* ── 7. 波普扁平 (pop / brutal): 2px Bold Border + Hard Offset Shadow + Vivid Pop Yellow ── */
+[data-ui-pack='pop'] .ac-ti-card,
+[data-ui-pack='pop'] .ac-ti-row,
+[data-ui-design='brutal'] .ac-ti-card,
+[data-ui-design='brutal'] .ac-ti-row,
+[data-ui-palette='pop'] .ac-ti-card,
+[data-ui-palette='pop'] .ac-ti-row {
+  --ti-radius: 10px;
+  --ti-row-radius: 10px;
+  --ti-btn-radius: 7px;
+  --ti-border-w: 2px;
+}
+
+[data-ui-pack='pop'] .ac-ti-card:not(.is-active),
+[data-ui-pack='pop'] .ac-ti-row:not(.is-active),
+[data-ui-design='brutal'] .ac-ti-card:not(.is-active),
+[data-ui-design='brutal'] .ac-ti-row:not(.is-active) {
+  border-color: var(--ui-text);
+  box-shadow: 3px 3px 0 var(--ui-text);
+}
+
+[data-ui-pack='pop'] .ac-ti-card.is-active,
+[data-ui-pack='pop'] .ac-ti-row.is-active,
+[data-ui-design='brutal'] .ac-ti-card.is-active,
+[data-ui-design='brutal'] .ac-ti-row.is-active,
+[data-ui-palette='pop'] .ac-ti-card.is-active,
+[data-ui-palette='pop'] .ac-ti-row.is-active {
+  --ti-beam-1: hsl(50 100% 50%);
+  --ti-beam-2: hsl(34 100% 52%);
+  --ti-beam-3: hsl(54 100% 92%);
+  --ti-beam-tail: hsla(50, 100%, 50%, 0.4);
+  --ti-beam-w: 2.5px;
+  --ti-act-sheen: hsla(50, 100%, 50%, 0.2);
+  --ti-act-border: hsl(50 100% 50%);
+  --ti-accent-dot: hsl(50 100% 52%);
+  --ti-pill-bg: hsl(50 100% 50%);
+  --ti-pill-border: hsl(50 100% 50%);
+  --ti-pill-fg: hsl(0 0% 8%);
+  background:
+    radial-gradient(115% 75% at 14% -12%, var(--ti-act-sheen), transparent 56%),
+    linear-gradient(142deg, hsl(48 28% 15%) 0%, hsl(0 0% 8%) 100%);
+  border-color: var(--ti-act-border);
+  box-shadow: 5px 5px 0 hsl(50 100% 50%);
+}
+
+/* ── 8. 商业中台 (nexus): 12px Executive Stone Slate + Teal-Cyan Cockpit Beam ── */
+[data-ui-pack='nexus'] .ac-ti-card,
+[data-ui-pack='nexus'] .ac-ti-row,
+[data-ui-design='nexus'] .ac-ti-card,
+[data-ui-design='nexus'] .ac-ti-row {
+  --ti-radius: 12px;
+  --ti-row-radius: 10px;
+  --ti-btn-radius: 8px;
+}
+
+[data-ui-pack='nexus'] .ac-ti-card.is-active,
+[data-ui-pack='nexus'] .ac-ti-row.is-active,
+[data-ui-design='nexus'] .ac-ti-card.is-active,
+[data-ui-design='nexus'] .ac-ti-row.is-active {
+  --ti-beam-1: hsl(172 80% 46%);
+  --ti-beam-2: hsl(198 92% 58%);
+  --ti-beam-3: hsl(170 90% 94%);
+  --ti-beam-tail: hsla(172, 80%, 46%, 0.28);
+  --ti-act-sheen: hsla(172, 80%, 46%, 0.22);
+  --ti-act-glow: hsla(174, 74%, 36%, 0.34);
+  --ti-act-border: hsla(172, 76%, 56%, 0.44);
+  --ti-accent-dot: hsl(172 82% 56%);
+  --ti-pill-bg: hsla(172, 80%, 42%, 0.24);
+  --ti-pill-border: hsla(172, 80%, 58%, 0.56);
+  --ti-pill-fg: hsl(170 92% 92%);
+  background:
+    radial-gradient(320px circle at var(--ti-mx, 28%) var(--ti-my, 12%), rgba(255, 255, 255, 0.1), transparent 62%),
+    radial-gradient(118% 78% at 14% -12%, var(--ti-act-sheen), transparent 56%),
+    repeating-linear-gradient(104deg, rgba(255, 255, 255, 0.028) 0px, rgba(255, 255, 255, 0.028) 1px, transparent 1px, transparent 3px),
+    linear-gradient(142deg, hsl(212 22% 22%) 0%, hsl(214 22% 14%) 54%, hsl(216 24% 10%) 100%);
+  border-color: var(--ti-act-border);
+}
+
+/* ── 9. 便当柔影 (bento): 22px Warm Soft-Shadow Bento + Indigo-Cyan Silk Beam ── */
+[data-ui-pack='bento'] .ac-ti-card,
+[data-ui-pack='bento'] .ac-ti-row,
+[data-ui-design='bento'] .ac-ti-card,
+[data-ui-design='bento'] .ac-ti-row {
+  --ti-radius: 22px;
+  --ti-row-radius: 16px;
+  --ti-btn-radius: 11px;
+}
+
+[data-ui-pack='bento'] .ac-ti-card.is-active,
+[data-ui-pack='bento'] .ac-ti-row.is-active,
+[data-ui-design='bento'] .ac-ti-card.is-active,
+[data-ui-design='bento'] .ac-ti-row.is-active {
+  --ti-beam-1: hsl(236 88% 72%);
+  --ti-beam-2: hsl(198 94% 60%);
+  --ti-beam-3: hsl(232 100% 96%);
+  --ti-beam-tail: hsla(236, 88%, 70%, 0.3);
+  --ti-act-sheen: hsla(236, 88%, 70%, 0.3);
+  --ti-act-glow: hsla(239, 76%, 54%, 0.44);
+  --ti-act-border: hsla(236, 90%, 78%, 0.46);
+  --ti-accent-dot: hsl(236 92% 78%);
+  --ti-pill-bg: hsla(236, 84%, 66%, 0.26);
+  --ti-pill-border: hsla(236, 90%, 80%, 0.6);
+  --ti-pill-fg: hsl(232 100% 96%);
+  background:
+    radial-gradient(320px circle at var(--ti-mx, 28%) var(--ti-my, 12%), hsla(236, 90%, 84%, 0.14), transparent 62%),
+    radial-gradient(120% 80% at 14% -12%, var(--ti-act-sheen), transparent 56%),
+    linear-gradient(142deg, hsl(242 46% 30%) 0%, hsl(242 48% 20%) 54%, hsl(242 50% 14%) 100%);
+  border-color: var(--ti-act-border);
+  box-shadow:
+    inset 0 1px 0 hsla(236, 90%, 86%, 0.36),
+    0 22px 44px -16px var(--ti-act-glow);
+}
+
+/* ── 10. 曜石极光 (obsidian): OLED Midnight Terminal + Violet-Cyan-Emerald Aurora Beam ── */
+[data-ui-pack='obsidian'] .ac-ti-card,
+[data-ui-pack='obsidian'] .ac-ti-row,
+[data-ui-design='obsidian'] .ac-ti-card,
+[data-ui-design='obsidian'] .ac-ti-row {
+  --ti-radius: 12px;
+  --ti-row-radius: 10px;
+  --ti-btn-radius: 8px;
+}
+
+[data-ui-pack='obsidian'] .ac-ti-card.is-active,
+[data-ui-pack='obsidian'] .ac-ti-row.is-active,
+[data-ui-design='obsidian'] .ac-ti-card.is-active,
+[data-ui-design='obsidian'] .ac-ti-row.is-active {
+  --ti-beam-1: hsl(270 92% 68%);
+  --ti-beam-2: hsl(188 94% 56%);
+  --ti-beam-3: hsl(156 86% 58%);
+  --ti-beam-tail: hsla(270, 92%, 66%, 0.34);
+  --ti-act-sheen: hsla(270, 92%, 66%, 0.34);
+  --ti-act-glow: hsla(268, 86%, 54%, 0.48);
+  --ti-act-border: hsla(270, 92%, 72%, 0.56);
+  --ti-accent-dot: hsl(188 94% 60%);
+  --ti-pill-bg: hsla(268, 84%, 56%, 0.3);
+  --ti-pill-border: hsla(188, 94%, 60%, 0.62);
+  --ti-pill-fg: hsl(186 100% 95%);
+  background:
+    radial-gradient(320px circle at var(--ti-mx, 28%) var(--ti-my, 12%), hsla(188, 94%, 60%, 0.14), transparent 60%),
+    radial-gradient(120% 80% at 14% -12%, var(--ti-act-sheen), transparent 56%),
+    repeating-linear-gradient(104deg, rgba(255, 255, 255, 0.03) 0px, rgba(255, 255, 255, 0.03) 1px, transparent 1px, transparent 3px),
+    linear-gradient(142deg, hsl(262 52% 20%) 0%, hsl(256 48% 12%) 54%, hsl(244 48% 7%) 100%);
+  backdrop-filter: blur(14px) saturate(1.24);
+  -webkit-backdrop-filter: blur(14px) saturate(1.24);
+  border-color: var(--ti-act-border);
+  box-shadow:
+    inset 0 1px 0 hsla(270, 92%, 82%, 0.44),
+    0 22px 48px -16px var(--ti-act-glow);
+}
+
+/* ── 11. 黑金奢耀 (frost-gold / black-gold): Placed LAST so it overrides generic glass/warm-paper ── */
+[data-ui-pack='frost-gold'] .ac-ti-card,
+[data-ui-pack='frost-gold'] .ac-ti-row,
+[data-ui-palette='black-gold'] .ac-ti-card,
+[data-ui-palette='black-gold'] .ac-ti-row {
+  --ti-radius: 16px;
+  --ti-row-radius: 13px;
+  --ti-btn-radius: 9px;
+}
+
+[data-ui-pack='frost-gold'] .ac-ti-card.is-active,
+[data-ui-pack='frost-gold'] .ac-ti-row.is-active,
+[data-ui-palette='black-gold'] .ac-ti-card.is-active,
+[data-ui-palette='black-gold'] .ac-ti-row.is-active {
+  --ti-beam-1: hsl(44 96% 68%);
+  --ti-beam-2: hsl(42 78% 52%);
+  --ti-beam-3: hsl(48 100% 94%);
+  --ti-beam-tail: hsla(43, 84%, 56%, 0.34);
+  --ti-act-sheen: hsla(43, 88%, 62%, 0.3);
+  --ti-act-glow: hsla(42, 82%, 44%, 0.38);
+  --ti-act-border: hsla(43, 84%, 64%, 0.54);
+  --ti-accent-dot: hsl(44 96% 70%);
+  --ti-pill-bg: hsla(43, 76%, 48%, 0.26);
+  --ti-pill-border: hsla(44, 96%, 68%, 0.6);
+  --ti-pill-fg: hsl(48 100% 92%);
+  background:
+    radial-gradient(320px circle at var(--ti-mx, 28%) var(--ti-my, 12%), color-mix(in srgb, var(--ui-accent) 22%, transparent), transparent 62%),
+    radial-gradient(118% 78% at 14% -12%, var(--ti-act-sheen), transparent 56%),
+    repeating-linear-gradient(104deg, color-mix(in srgb, var(--ui-accent) 9%, rgba(255, 255, 255, 0.025)) 0px, color-mix(in srgb, var(--ui-accent) 9%, rgba(255, 255, 255, 0.025)) 1px, transparent 1px, transparent 3px),
+    linear-gradient(140deg, hsl(38 26% 24% / 0.92) 0%, hsl(36 22% 14% / 0.94) 48%, hsl(34 22% 9% / 0.96) 80%, hsl(38 22% 16% / 0.93) 100%);
+  backdrop-filter: blur(14px) saturate(1.22);
+  -webkit-backdrop-filter: blur(14px) saturate(1.22);
+  border-color: var(--ti-act-border);
+  box-shadow:
+    inset 0 1px 0 hsla(44, 94%, 76%, 0.48),
+    inset 1px 0 0 hsla(44, 90%, 66%, 0.16),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.72),
+    0 22px 46px -16px var(--ti-act-glow);
+}
+
+[data-ui-pack='frost-gold'] .ac-ti-card.is-active .ac-ti-balance:not(.is-err) .ac-ti-whole:not(.is-muted),
+[data-ui-palette='black-gold'] .ac-ti-card.is-active .ac-ti-balance:not(.is-err) .ac-ti-whole:not(.is-muted) {
+  background: linear-gradient(180deg, rgba(255, 251, 240, 0.99) 0%, color-mix(in srgb, var(--ui-accent) 48%, rgba(255, 248, 232, 0.9)) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
 /* Honor reduced transparency accessibility preference */

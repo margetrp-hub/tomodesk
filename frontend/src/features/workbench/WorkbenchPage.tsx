@@ -195,7 +195,7 @@ export function WorkbenchPage() {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [zoneTab, setZoneTab] = useState<'keys' | 'mcp' | 'rules'>('keys');
-  const [credTypeFilter, setCredTypeFilter] = useState<'all' | 'official' | 'keys' | 'all_groups'>('all');
+  const [credTypeFilter, setCredTypeFilter] = useState<'all' | 'official' | 'keys'>('all');
   const [providerLayout, setProviderLayout] = useState<AccountCardLayout>(() => {
     const saved = readJsonPref<{ layout?: string }>(WB_VIEW_PREFS_STORAGE, {});
     if (saved.layout === 'list' || saved.layout === 'compact') return saved.layout;
@@ -448,8 +448,6 @@ export function WorkbenchPage() {
     () => getClientCapabilities(activePlat?.id ?? ''),
     [activePlat?.id],
   );
-
-  const showAllGroups = credTypeFilter === 'all_groups';
 
   const officialAccountsForPlat = useMemo(() => {
     if (!activePlat || !OFFICIAL_MULTI_PLATFORMS.has(activePlat.id)) return [] as OfficialAccount[];
@@ -1000,48 +998,43 @@ export function WorkbenchPage() {
     }
   };
 
-  // Compute filtered & sorted CCS KEY rows for active platform
-  const { visibleKeys, otherGroupCount } = useMemo(() => {
-    if (!activePlat) return { visibleKeys: [] as Array<{ k: KeyEntry; mismatch: boolean; active: boolean }>, otherGroupCount: 0 };
-    const reqGrp = normGroup(activePlat.requiredGroup);
+  // Compute filtered & sorted CCS KEY rows strictly scoped to the active client (never cross-mixed!)
+  const visibleKeys = useMemo(() => {
+    if (!activePlat) return [] as Array<{ k: KeyEntry; mismatch: boolean; active: boolean }>;
+    const platId = activePlat.id.toLowerCase();
     const q = searchQuery.trim().toLowerCase();
     const activeKeyId = activePlat.keyId || activePlat.effectiveKeyId || '';
     const isOff = activePlat.mode === 'official';
 
-    let others = 0;
     const matched: Array<{ k: KeyEntry; mismatch: boolean; active: boolean }> = [];
-    const mismatched: Array<{ k: KeyEntry; mismatch: boolean; active: boolean }> = [];
 
     for (const k of keys) {
-      const kg = normGroup(k.groupPlatform);
-      const isMismatch = Boolean(reqGrp && reqGrp !== 'multi' && kg && kg !== reqGrp);
-      if (isMismatch) others += 1;
+      const isActive =
+        (!isOff && Boolean(activePlat.configured) && activeKeyId === k.id) ||
+        (!isOff && activePlat.id === 'antigravity' && activeKeyId === k.id);
+
+      const ownerPlat = (k.ownerPlatform || '').trim().toLowerCase();
+      // Strict per-client isolation: each client only shows API keys belonging to THIS client (or active on it).
+      if (ownerPlat !== platId && !isActive) continue;
 
       if (q) {
         const siteHost = cleanHost(k.baseUrl);
-        const hay = [k.label, k.mask, k.groupName, k.groupPlatform, k.baseUrl, siteHost, k.model, k.note]
+        const hay = [k.label, k.mask, k.groupName, k.groupPlatform, k.baseUrl, siteHost, k.note]
           .filter(Boolean)
           .join(' ')
           .toLowerCase();
         if (!hay.includes(q)) continue;
       }
 
-      const isActive =
-        (!isOff && Boolean(activePlat.configured) && activeKeyId === k.id) ||
-        (!isOff && activePlat.id === 'antigravity' && activeKeyId === k.id);
-
-      if (!isMismatch || isActive) matched.push({ k, mismatch: isMismatch, active: isActive });
-      else mismatched.push({ k, mismatch: true, active: false });
+      matched.push({ k, mismatch: false, active: isActive });
     }
 
-    const combined = matched.concat(showAllGroups || Boolean(q) ? mismatched : []);
-    combined.sort((a, b) => {
+    matched.sort((a, b) => {
       if (a.active !== b.active) return a.active ? -1 : 1;
-      if (a.mismatch !== b.mismatch) return a.mismatch ? 1 : -1;
       return 0;
     });
-    return { visibleKeys: combined, otherGroupCount: others };
-  }, [activePlat, keys, searchQuery, showAllGroups]);
+    return matched;
+  }, [activePlat, keys, searchQuery]);
 
   // Resolve active official account summary for Row 1 calm hint
   const activeOfficialSummary = useMemo(() => {
@@ -1502,7 +1495,7 @@ export function WorkbenchPage() {
                         portal
                         className="wb-cat-select"
                         value={credTypeFilter}
-                        onValueChange={(v) => setCredTypeFilter(v as 'all' | 'official' | 'keys' | 'all_groups')}
+                        onValueChange={(v) => setCredTypeFilter(v as 'all' | 'official' | 'keys')}
                         options={[
                           {
                             value: 'all',
@@ -1513,9 +1506,6 @@ export function WorkbenchPage() {
                             label: `官方账号 (${Math.max(1, officialAccountsForPlat.length)})`,
                           },
                           { value: 'keys', label: `API Key (${visibleKeys.length})` },
-                          ...(otherGroupCount > 0
-                            ? [{ value: 'all_groups', label: `含跨协议 Key (+${otherGroupCount})` }]
-                            : []),
                         ] satisfies UiOption[]}
                       />
                     </div>

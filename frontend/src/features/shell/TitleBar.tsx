@@ -157,21 +157,16 @@ export function TitleBar() {
   const isMoreActive = activeTab === 'enhance' || (activeTab === 'memory' && memorySection === 'guard');
 
   const moreMenuItems = useMemo<UiMenuItem[]>(() => {
-    const list: UiMenuItem[] = [
+    return [
       { id: 'guard', label: '安全护栏' },
       { id: 'appearance', label: '外观与桌宠' },
+      { id: 'doctor', label: '环境体检' },
     ];
-    if (localProxyEnabled) {
-      list.push({ id: 'local-proxy', label: '本地网关' });
-    }
-    list.push({ id: 'doctor', label: '环境体检' });
-    return list;
-  }, [localProxyEnabled]);
+  }, []);
 
   const handleSelectMore = (id: string) => {
     if (id === 'guard') openMemorySection('guard');
     else if (id === 'appearance') openDiyItem('themes');
-    else if (id === 'local-proxy') setLocalProxyDrawerOpen(true);
     else if (id === 'doctor') openSettingsModal('env');
   };
 

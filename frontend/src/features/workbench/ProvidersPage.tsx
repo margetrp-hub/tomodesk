@@ -513,6 +513,9 @@ export function ProvidersPage() {
   const handleAssignKeyToClient = async (k: KeyEntry, clientId: string) => {
     setBusyId(`assign:${k.id}`);
     try {
+      if (!k.ownerPlatform) {
+        await apiPost('/api/key/update', { id: k.id, ownerPlatform: clientId });
+      }
       await apiPost('/api/platform/apply', { platform: clientId, keyId: k.id });
       await refreshState();
       const targetName =

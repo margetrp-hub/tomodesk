@@ -91,6 +91,7 @@ export function CcsKeyModal() {
   const [protocol, setProtocol] = useState<string>('all');
   const [slots, setSlots] = useState<ClaudeSlots>({});
   const [groupPlatform, setGroupPlatform] = useState<string>('');
+  const [ownerPlatform, setOwnerPlatform] = useState<string>('');
   const [note, setNote] = useState<string>('');
   const [nominalMult, setNominalMult] = useState<string>('');
   const [quotaCnyRate, setQuotaCnyRate] = useState<string>('');
@@ -135,6 +136,9 @@ export function CcsKeyModal() {
         ? platform.requiredGroup.toLowerCase()
         : '';
     setGroupPlatform(initGrp);
+    setOwnerPlatform(
+      (platform?.id || existing?.ownerPlatform || '').trim().toLowerCase(),
+    );
   }, [ccsKeyModal.open, ccsKeyModal.mode, ccsKeyModal.keyId, ccsKeyModal.platformId, existing, platform, state]);
 
   if (!ccsKeyModal.open) return null;
@@ -234,10 +238,13 @@ export function CcsKeyModal() {
       const nominalMultiplier = Number.isFinite(parsedNominal) && parsedNominal > 0 ? parsedNominal : 0;
       const quotaRate = Number.isFinite(parsedCnyRate) && parsedCnyRate > 0 ? parsedCnyRate : 0;
 
+      const resolvedOwner = (ownerPlatform || platform?.id || '').trim().toLowerCase();
+
       if (isEdit && existing) {
         const payload: Record<string, unknown> = {
           id: existing.id,
           label: label.trim(),
+          ownerPlatform: resolvedOwner,
           groupPlatform,
           groupName: selectedGroupName,
           baseUrl: effectiveBaseUrl,
@@ -254,6 +261,7 @@ export function CcsKeyModal() {
         const payload: Record<string, unknown> = {
           key: secret.trim(),
           label: label.trim(),
+          ownerPlatform: resolvedOwner,
           groupPlatform,
           groupName: selectedGroupName,
           baseUrl: effectiveBaseUrl,
@@ -552,6 +560,24 @@ export function CcsKeyModal() {
                   </div>
                 </div>
               )}
+              <div className="cm-field">
+                <label className="cm-label" htmlFor="ccs-owner-plat">
+                  所属客户端（按端隔离，不跨端混用）
+                </label>
+                <select
+                  id="ccs-owner-plat"
+                  className="cm-select"
+                  value={ownerPlatform}
+                  onChange={(e) => setOwnerPlatform(e.target.value)}
+                >
+                  {(state?.platforms ?? []).map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                  <option value="">暂未归属（仅在供应商库显示）</option>
+                </select>
+              </div>
               <div className="cm-field">
                 <label className="cm-label" htmlFor="ccs-group">
                   sub2api 分组

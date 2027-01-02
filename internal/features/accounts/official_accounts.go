@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/ohlao/tomodesk/internal/core/fsutil"
@@ -145,12 +146,24 @@ func (s *Service) ResetOfficialAccountsMemory() {
 	s.officialAcctMu.Unlock()
 }
 
+var officialAcctIDSeq uint64
+
+func newOfficialAccountID(platform string) string {
+	seq := atomic.AddUint64(&officialAcctIDSeq, 1)
+	suffix := ""
+	if rnd, err := randomHex(3); err == nil && rnd != "" {
+		suffix = "_" + rnd
+	}
+	return fmt.Sprintf("oa_%s_%d_%d%s", platform, time.Now().UnixNano(), seq, suffix)
+}
+
 func (s *Service) loadOfficialAccountsVaultLocked() *officialAccountVault {
 	p := s.OfficialAccountsVaultPath()
 	if s.officialAcctVault != nil && s.officialAcctLoadedPath == p {
 		return s.officialAcctVault
 	}
 	v := &officialAccountVault{Version: officialAccountsVersion}
+	loadedFromDisk := false
 	if raw, err := os.ReadFile(p); err == nil && len(raw) > 0 {
 		var wrap officialAccountFile
 		if json.Unmarshal(raw, &wrap) == nil && strings.TrimSpace(wrap.Enc) != "" {
@@ -161,8 +174,129 @@ func (s *Service) loadOfficialAccountsVaultLocked() *officialAccountVault {
 						parsed.Version = officialAccountsVersion
 					}
 					v = &parsed
+					loadedFromDisk = true
 				}
 			}
+		}
+	}
+	if loadedFromDisk && len(v.Accounts) > 0 {
+		repaired := false
+		// 1. Self-heal colliding IDs created by rapid batch imports on coarse Windows clocks.
+		seenIDs := make(map[string]int, len(v.Accounts))
+		collidingIDs := make(map[string]bool)
+		for i := range v.Accounts {
+			id := strings.TrimSpace(v.Accounts[i].ID)
+			if id == "" {
+				v.Accounts[i].ID = newOfficialAccountID(v.Accounts[i].Platform)
+				repaired = true
+				continue
+			}
+			if _, exists := seenIDs[id]; exists {
+				collidingIDs[id] = true
+			} else {
+				seenIDs[id] = i
+			}
+		}
+		if len(collidingIDs) > 0 {
+			claimed := make(map[string]bool, len(collidingIDs))
+			// First keep the original ID on any actively selected account if present.
+			for i := range v.Accounts {
+				id := strings.TrimSpace(v.Accounts[i].ID)
+				if collidingIDs[id] && !claimed[id] && s.activeOfficialAccountID(v.Accounts[i].Platform) == id {
+					claimed[id] = true
+				}
+			}
+			for i := range v.Accounts {
+				id := strings.TrimSpace(v.Accounts[i].ID)
+				if !collidingIDs[id] {
+					continue
+				}
+				if !claimed[id] {
+					claimed[id] = true
+					continue
+				}
+				v.Accounts[i].ID = newOfficialAccountID(v.Accounts[i].Platform)
+				// Clear duplicated quota snapshot copied from the colliding sibling record.
+				v.Accounts[i].Quota = nil
+				repaired = true
+			}
+		}
+		// 2. Self-heal any Antigravity record whose stored OAuth token email does not match rec.Email
+		// (e.g. cross-contaminated by an earlier colliding-ID refresh), recovering original tokens from
+		// local Cockpit/Antigravity Tools when available so accounts never silently share another token.
+		var extCache []externalDiscoveredEntry
+		extLoaded := false
+		for i := range v.Accounts {
+			a := &v.Accounts[i]
+			if a.Platform != "antigravity" || strings.TrimSpace(a.Email) == "" || len(a.Files) == 0 {
+				continue
+			}
+			rawTok := a.Files["antigravity-oauth-token-unified"]
+			if len(rawTok) == 0 {
+				continue
+			}
+			tokEmail := strings.TrimSpace(extractAGOAuthEmail(rawTok))
+			if tokEmail == "" || strings.EqualFold(tokEmail, a.Email) {
+				continue
+			}
+			if !extLoaded {
+				extLoaded = true
+				_, cockpitEntries := s.scanCockpitToolsEntries()
+				_, agToolsEntries := s.scanAntigravityToolsEntries()
+				extCache = append(extCache, cockpitEntries...)
+				extCache = append(extCache, agToolsEntries...)
+			}
+			recovered := false
+			for _, ent := range extCache {
+				if ent.Kind != "official" || ent.Official == nil || ent.Official.Platform != "antigravity" {
+					continue
+				}
+				if !strings.EqualFold(strings.TrimSpace(ent.Official.Email), strings.TrimSpace(a.Email)) {
+					continue
+				}
+				candRaw := ent.Official.Files["antigravity-oauth-token-unified"]
+				candEmail := strings.TrimSpace(extractAGOAuthEmail(candRaw))
+				if len(candRaw) > 0 && (candEmail == "" || strings.EqualFold(candEmail, a.Email)) {
+					a.Files = make(map[string][]byte, len(ent.Official.Files))
+					for fk, fv := range ent.Official.Files {
+						a.Files[fk] = append([]byte(nil), fv...)
+					}
+					a.Quota = nil
+					recovered = true
+					repaired = true
+					break
+				}
+			}
+			if !recovered {
+				delete(a.Files, "antigravity-oauth-token-unified")
+				a.Quota = &OfficialQuotaSnapshot{
+					Status:    "expired",
+					Summary:   "凭据曾因旧版 ID 冲突串号，请点击「重新授权」",
+					Error:     "凭据邮箱不匹配",
+					FetchedAt: time.Now().Unix(),
+				}
+				repaired = true
+			}
+		}
+		// 3. Clear stale bogus "expired" cache caused by previously missing OAuth client secret
+		// once the OAuth client configuration is now available.
+		agReady := s.resolveAntigravityOAuthConfig().ClientSecret != ""
+		gemReady := s.resolveGeminiOAuthConfig().ClientSecret != ""
+		for i := range v.Accounts {
+			q := v.Accounts[i].Quota
+			if q == nil || q.Status != "expired" {
+				continue
+			}
+			if v.Accounts[i].Platform == "antigravity" && agReady && strings.Contains(q.Error, errOAuthClientNotConfigured.Error()) {
+				v.Accounts[i].Quota = nil
+				repaired = true
+			} else if v.Accounts[i].Platform == "gemini" && gemReady && strings.Contains(q.Error, errGeminiOAuthClientNotConfigured.Error()) {
+				v.Accounts[i].Quota = nil
+				repaired = true
+			}
+		}
+		if repaired {
+			_ = s.saveOfficialAccountsVaultLocked(v)
 		}
 	}
 	s.officialAcctVault = v
@@ -696,7 +830,7 @@ func upsertOfficialAccountLocked(v *officialAccountVault, rec officialAccountRec
 		}
 	}
 	if rec.ID == "" {
-		rec.ID = fmt.Sprintf("oa_%s_%d", rec.Platform, time.Now().UnixNano())
+		rec.ID = newOfficialAccountID(rec.Platform)
 	}
 	v.Accounts = append(v.Accounts, rec)
 	return rec
@@ -2585,8 +2719,8 @@ func (s *Service) fetchAntigravityOfficialQuotaWithRefresh(ctx context.Context, 
 
 	if accessTok == "" {
 		if errors.Is(refreshErr, errOAuthClientNotConfigured) {
-			snap.Status = "expired"
-			snap.Summary = "访问令牌已过期（未配置 OAuth 刷新客户端）"
+			snap.Status = "error"
+			snap.Summary = "未配置 Antigravity OAuth 刷新客户端，请检查发行配置"
 			snap.Error = refreshErr.Error()
 			return snap, ""
 		}
@@ -2988,6 +3122,12 @@ func (s *Service) fetchGeminiOfficialQuota(ctx context.Context, client *http.Cli
 		_ = tryRefreshGemini()
 	}
 	if strings.TrimSpace(accessTok) == "" {
+		if errors.Is(refreshErr, errGeminiOAuthClientNotConfigured) {
+			snap.Status = "error"
+			snap.Summary = "未配置 Gemini CLI OAuth 刷新客户端，请检查发行配置"
+			snap.Error = refreshErr.Error()
+			return snap, ""
+		}
 		snap.Status = "expired"
 		snap.Summary = "令牌已过期，请点击「重新授权」"
 		if refreshErr != nil {
@@ -3051,10 +3191,16 @@ func (s *Service) fetchGeminiOfficialQuota(ctx context.Context, client *http.Cli
 		snap.Error = textutil.SanitizeErrorSnippet(err2.Error())
 		return snap, tier
 	}
-	if code2 == http.StatusUnauthorized || code2 == http.StatusForbidden {
+	if code2 == http.StatusUnauthorized {
 		snap.Status = "expired"
 		snap.Summary = "登录令牌已过期，请重新登录捕获"
-		snap.Error = fmt.Sprintf("HTTP %d", code2)
+		snap.Error = "HTTP 401"
+		return snap, tier
+	}
+	if code2 == http.StatusForbidden {
+		snap.Status = "error"
+		snap.Summary = "Gemini 官方接口权限受限"
+		snap.Error = "HTTP 403"
 		return snap, tier
 	}
 	if code2 == http.StatusTooManyRequests {
@@ -3164,6 +3310,13 @@ func (s *Service) HandleOfficialAccountsQuota(w http.ResponseWriter, r *http.Req
 		v = s.loadOfficialAccountsVaultLocked()
 		for i := range v.Accounts {
 			if res, ok := byID[v.Accounts[i].ID]; ok {
+				if v.Accounts[i].Platform != res.rec.Platform {
+					continue
+				}
+				if strings.TrimSpace(v.Accounts[i].Email) != "" && strings.TrimSpace(res.rec.Email) != "" &&
+					!strings.EqualFold(strings.TrimSpace(v.Accounts[i].Email), strings.TrimSpace(res.rec.Email)) {
+					continue
+				}
 				v.Accounts[i].Quota = cloneOfficialQuotaSnapshot(res.quota)
 				if res.tier != "" {
 					v.Accounts[i].Plan = res.tier

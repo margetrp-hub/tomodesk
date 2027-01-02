@@ -3,6 +3,7 @@ package accounts
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/ohlao/tomodesk/internal/core/appctx"
 	coresettings "github.com/ohlao/tomodesk/internal/core/settings"
+	"github.com/ohlao/tomodesk/internal/core/textutil"
 )
 
 func TestAccountsSiteWhitelistAndSSRFBlock(t *testing.T) {
@@ -744,5 +746,123 @@ func TestCodexPlanTiersCreditsExtraTextAnd403Refresh(t *testing.T) {
 	}
 	if snap.ExtraText != "积分 120 · 重置券 2" {
 		t.Fatalf("extraText = %q, want %q", snap.ExtraText, "积分 120 · 重置券 2")
+	}
+}
+
+func TestOfficialAccountIDUniquenessSelfHealingAndConfigErrorStatus(t *testing.T) {
+	// 1. Multi-line Google OAuth JSON error must extract concise reason instead of "{"
+	rawGoogleErr := "{\n  \"error\": \"unauthorized_client\",\n  \"error_description\": \"Unauthorized\"\n}"
+	if got := textutil.SanitizeErrorSnippet(rawGoogleErr); got != "unauthorized_client: Unauthorized" {
+		t.Fatalf("SanitizeErrorSnippet(google json) = %q, want %q", got, "unauthorized_client: Unauthorized")
+	}
+
+	// 2. Rapid batch upserts must never collide on Windows coarse clocks
+	v := &officialAccountVault{Version: officialAccountsVersion}
+	ids := map[string]bool{}
+	for i := 0; i < 20; i++ {
+		rec := upsertOfficialAccountLocked(v, officialAccountRecord{
+			Platform: "antigravity",
+			Email:    fmt.Sprintf("batch%d@example.com", i),
+		})
+		if rec.ID == "" || ids[rec.ID] {
+			t.Fatalf("duplicate or empty official account ID generated: %q", rec.ID)
+		}
+		ids[rec.ID] = true
+	}
+
+	// 3. Vault load must self-heal colliding IDs and clear stale "missing OAuth secret" expired cache
+	svc := newTestOfficialAccountsService(t, "http://127.0.0.1:1")
+	svc.officialAcctMu.Lock()
+	seedVault := &officialAccountVault{
+		Version: officialAccountsVersion,
+		Accounts: []officialAccountRecord{
+			{
+				ID:       "oa_antigravity_dup",
+				Platform: "antigravity",
+				Email:    "first@gmail.com",
+				Quota: &OfficialQuotaSnapshot{
+					Status: "expired",
+					Error:  errOAuthClientNotConfigured.Error(),
+				},
+			},
+			{
+				ID:       "oa_antigravity_dup",
+				Platform: "antigravity",
+				Email:    "second@gmail.com",
+				Quota: &OfficialQuotaSnapshot{
+					Status:  "ok",
+					Summary: "copied from sibling",
+				},
+			},
+		},
+	}
+	if err := svc.saveOfficialAccountsVaultLocked(seedVault); err != nil {
+		svc.officialAcctMu.Unlock()
+		t.Fatalf("save seed vault failed: %v", err)
+	}
+	svc.officialAcctMu.Unlock()
+
+	// Force fresh reload from disk to trigger self-healing migration
+	svc.ResetOfficialAccountsMemory()
+	views, _ := svc.CollectOfficialAccountsPublicState()
+	if len(views) != 2 {
+		t.Fatalf("expected 2 accounts, got %d", len(views))
+	}
+	if views[0].ID == views[1].ID {
+		t.Fatalf("colliding IDs were not self-healed: %+v", views)
+	}
+	for _, vw := range views {
+		if vw.Quota != nil {
+			t.Fatalf("expected stale/duplicated quota cleared during self-heal for %s, got %+v", vw.Email, vw.Quota)
+		}
+	}
+
+	// 4. Missing Antigravity OAuth secret must report status="error" (never "expired")
+	tmpNoSec := t.TempDir()
+	svcNoSecret := NewService(&appctx.Host{
+		AppDataDir: func() string { return tmpNoSec },
+		AppName:    func() string { return "TestNoSecret" },
+	}, Deps{
+		AntigravityOAuth: func() OAuthClientConfig {
+			return OAuthClientConfig{ClientID: DefaultAGClientID, ClientSecret: ""}
+		},
+	})
+	recNoSec := officialAccountRecord{
+		Platform: "antigravity",
+		Email:    "nosec@gmail.com",
+		Files: map[string][]byte{
+			"antigravity-oauth-token-unified": []byte(`{"token":{"refresh_token":"1//rt-valid"}}`),
+		},
+	}
+	snap, _ := svcNoSecret.fetchAntigravityOfficialQuotaWithRefresh(context.Background(), http.DefaultClient, &recNoSec, time.Now())
+	if snap == nil || snap.Status != "error" {
+		t.Fatalf("missing OAuth secret should map to status=error, got %+v", snap)
+	}
+
+	// 5. Vault load must detect cross-contaminated Antigravity token email and isolate it
+	svc.officialAcctMu.Lock()
+	contamVault := &officialAccountVault{
+		Version: officialAccountsVersion,
+		Accounts: []officialAccountRecord{
+			{
+				ID:       "oa_ag_clean_1",
+				Platform: "antigravity",
+				Email:    "owner@gmail.com",
+				Files: map[string][]byte{
+					"antigravity-oauth-token-unified": []byte(`{"id_token_email":"someoneelse@gmail.com","token":{"access_token":"wrong-tok","refresh_token":"1//wrong"}}`),
+				},
+			},
+		},
+	}
+	if err := svc.saveOfficialAccountsVaultLocked(contamVault); err != nil {
+		svc.officialAcctMu.Unlock()
+		t.Fatalf("save contaminated vault failed: %v", err)
+	}
+	svc.officialAcctMu.Unlock()
+
+	svc.ResetOfficialAccountsMemory()
+	contamViews, _ := svc.CollectOfficialAccountsPublicState()
+	if len(contamViews) != 1 || contamViews[0].Quota == nil || contamViews[0].Quota.Error != "凭据邮箱不匹配" {
+		t.Fatalf("expected contaminated token isolated with mismatch error, got %+v", contamViews)
 	}
 }

@@ -11,6 +11,7 @@ type KeyEntry struct {
 	ID                string            `json:"id"`
 	Key               string            `json:"key"`
 	Label             string            `json:"label"`
+	OwnerPlatform     string            `json:"ownerPlatform,omitempty"`
 	GroupPlatform     string            `json:"groupPlatform,omitempty"`
 	GroupName         string            `json:"groupName,omitempty"`
 	BaseURL           string            `json:"baseUrl,omitempty"`

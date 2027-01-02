@@ -81,6 +81,43 @@ func probeRuntimeEnvCached(dir string) (nodeVer string, nodeOk bool, agVer strin
 
 // ---------- API ----------
 
+func inferKeyOwnerPlatform(c settings, k keyEntry) string {
+	if op := strings.ToLower(strings.TrimSpace(k.OwnerPlatform)); op != "" {
+		return op
+	}
+	// 1. If explicitly bound to a client via PlatformKeys, attribute it to that client.
+	if len(c.PlatformKeys) > 0 && strings.TrimSpace(k.ID) != "" {
+		// Deterministic preference order if ever referenced in legacy settings.
+		for _, meta := range platformRegistry {
+			if strings.TrimSpace(c.PlatformKeys[meta.ID]) == k.ID {
+				return meta.ID
+			}
+		}
+		for pid, boundID := range c.PlatformKeys {
+			if strings.TrimSpace(boundID) == k.ID && strings.TrimSpace(pid) != "" {
+				return strings.ToLower(strings.TrimSpace(pid))
+			}
+		}
+	}
+	// 2. Fallback inference for legacy keys created before ownerPlatform existed.
+	proto := strings.ToLower(strings.TrimSpace(k.Protocol))
+	gp := normalizeSub2APIGroupPlatform(k.GroupPlatform)
+	switch {
+	case proto == "responses":
+		return "codex"
+	case proto == "anthropic" || gp == "anthropic" || len(k.ClaudeSlots) > 0:
+		return "claude"
+	case proto == "gemini" || gp == "gemini":
+		return "gemini"
+	case gp == "antigravity":
+		return "antigravity"
+	case gp == "openai":
+		return "codex"
+	default:
+		return ""
+	}
+}
+
 func apiState(w http.ResponseWriter, r *http.Request) {
 	setMu.Lock()
 	c := cloneSettingsLocked()
@@ -90,6 +127,7 @@ func apiState(w http.ResponseWriter, r *http.Request) {
 		ID                string            `json:"id"`
 		Mask              string            `json:"mask"`
 		Label             string            `json:"label"`
+		OwnerPlatform     string            `json:"ownerPlatform,omitempty"`
 		GroupPlatform     string            `json:"groupPlatform,omitempty"`
 		GroupName         string            `json:"groupName,omitempty"`
 		BaseURL           string            `json:"baseUrl,omitempty"`
@@ -106,6 +144,7 @@ func apiState(w http.ResponseWriter, r *http.Request) {
 			ID:                k.ID,
 			Mask:              maskKey(k.Key),
 			Label:             k.Label,
+			OwnerPlatform:     inferKeyOwnerPlatform(c, k),
 			GroupPlatform:     normalizeSub2APIGroupPlatform(k.GroupPlatform),
 			GroupName:         strings.TrimSpace(k.GroupName),
 			BaseURL:           strings.TrimSpace(k.BaseURL),
@@ -270,6 +309,7 @@ func apiKeyAdd(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Key               string            `json:"key"`
 		Label             string            `json:"label"`
+		OwnerPlatform     string            `json:"ownerPlatform"`
 		GroupPlatform     string            `json:"groupPlatform"`
 		GroupName         string            `json:"groupName"`
 		BaseURL           string            `json:"baseUrl"`
@@ -305,10 +345,15 @@ func apiKeyAdd(w http.ResponseWriter, r *http.Request) {
 	if strings.TrimSpace(body.Protocol) != "" {
 		proto = normalizePlatformProto(body.Protocol)
 	}
+	ownerPlat := strings.ToLower(strings.TrimSpace(body.OwnerPlatform))
+	if ownerPlat == "" {
+		ownerPlat = strings.ToLower(strings.TrimSpace(body.BindPlatform))
+	}
 	entry := keyEntry{
 		ID:                id,
 		Key:               key,
 		Label:             strings.TrimSpace(body.Label),
+		OwnerPlatform:     ownerPlat,
 		GroupPlatform:     gp,
 		GroupName:         gn,
 		BaseURL:           baseURL,
@@ -347,6 +392,7 @@ func apiKeyAdd(w http.ResponseWriter, r *http.Request) {
 		"id":                entry.ID,
 		"label":             entry.Label,
 		"mask":              maskKey(entry.Key),
+		"ownerPlatform":     entry.OwnerPlatform,
 		"groupPlatform":     entry.GroupPlatform,
 		"groupName":         entry.GroupName,
 		"baseUrl":           entry.BaseURL,
@@ -365,6 +411,7 @@ func apiKeyUpdate(w http.ResponseWriter, r *http.Request) {
 		ID                string             `json:"id"`
 		Key               *string            `json:"key"`
 		Label             *string            `json:"label"`
+		OwnerPlatform     *string            `json:"ownerPlatform"`
 		GroupPlatform     *string            `json:"groupPlatform"`
 		GroupName         *string            `json:"groupName"`
 		BaseURL           *string            `json:"baseUrl"`
@@ -415,6 +462,9 @@ func apiKeyUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	if body.Label != nil {
 		cfg.Keys[foundIdx].Label = strings.TrimSpace(*body.Label)
+	}
+	if body.OwnerPlatform != nil {
+		cfg.Keys[foundIdx].OwnerPlatform = strings.ToLower(strings.TrimSpace(*body.OwnerPlatform))
 	}
 	if body.GroupPlatform != nil {
 		cfg.Keys[foundIdx].GroupPlatform = normalizeSub2APIGroupPlatform(*body.GroupPlatform)
@@ -493,6 +543,7 @@ func apiKeyUpdate(w http.ResponseWriter, r *http.Request) {
 		"id":                updated.ID,
 		"label":             updated.Label,
 		"mask":              maskKey(updated.Key),
+		"ownerPlatform":     updated.OwnerPlatform,
 		"groupPlatform":     updated.GroupPlatform,
 		"groupName":         updated.GroupName,
 		"baseUrl":           updated.BaseURL,

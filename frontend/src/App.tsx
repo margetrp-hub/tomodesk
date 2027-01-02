@@ -6,6 +6,7 @@ import {
   type BottomNavKineticVariant,
 } from '@ai-design-system/react/core';
 import { observeScrollPause } from '@ai-design-system/effects';
+import { installFloatingViewportGuard } from '@/lib/floatingViewportGuard';
 import { AppProvider, useApp } from '@/store/AppContext';
 import { isWarmDesktopSurface } from '@/app/providers/ThemeAppearanceProvider';
 import type { AppearancePrefs, TopTabId } from '@/shared/types';
@@ -136,6 +137,8 @@ function ShellView() {
     window.addEventListener('ohlao:tray-nav', onTrayNav);
     return () => window.removeEventListener('ohlao:tray-nav', onTrayNav);
   }, [openSettingsModal, openClientZone, setActiveTab, openAgentHome]);
+
+  useEffect(() => installFloatingViewportGuard(), []);
 
   useEffect(() => {
     const cleanups: Array<() => void> = [observeScrollPause(window)];

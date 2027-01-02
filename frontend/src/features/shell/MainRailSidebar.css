@@ -703,15 +703,63 @@
 }
 
 /* Quiet Pinned Footer */
+.rail-foot-util {
+  flex-shrink: 0;
+  padding-top: 8px;
+  margin-top: 6px;
+  border-top: 1px solid var(--ui-desk-hairline, var(--ui-border));
+}
+
+.rail-shell.is-collapsed .rail-foot-util {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+
+.rail-foot-route-btn {
+  width: 100%;
+  height: 30px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ui-muted);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.rail-foot-route-btn:hover {
+  background: color-mix(in srgb, var(--ui-text) 5.5%, transparent);
+  color: var(--ui-text);
+}
+
+.rail-foot-route-btn.active {
+  background: var(--ui-desk-raised, var(--ui-surface));
+  border-color: var(--ui-desk-hairline, var(--ui-border));
+  color: var(--ui-text);
+  font-weight: 560;
+}
+
+.rail-shell.is-collapsed .rail-foot-route-btn {
+  width: 32px;
+  padding: 0;
+  justify-content: center;
+}
+
 .rail-foot-bar {
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 3px;
-  padding-top: 8px;
-  margin-top: 6px;
-  border-top: 1px solid var(--ui-desk-hairline, var(--ui-border));
+  padding-top: 4px;
+  margin-top: 2px;
 }
 
 .rail-shell.is-collapsed .rail-foot-bar {

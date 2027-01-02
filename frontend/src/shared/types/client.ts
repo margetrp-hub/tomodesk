@@ -9,6 +9,7 @@ export interface KeyEntry {
   id: string;
   label: string;
   mask: string;
+  ownerPlatform?: string;
   groupPlatform?: string;
   groupName?: string;
   baseUrl?: string;

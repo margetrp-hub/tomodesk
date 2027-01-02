@@ -1,6 +1,7 @@
 package textutil
 
 import (
+	"encoding/json"
 	neturl "net/url"
 	"os"
 	"regexp"
@@ -34,18 +35,44 @@ func RedactAllSecrets(s string) string {
 	return AccountPersonalKeyRe.ReplaceAllString(s, "[redacted]")
 }
 
-// SanitizeErrorSnippet redacts secrets, strips HTML error pages, and truncates to a concise single-line summary.
+// SanitizeErrorSnippet redacts secrets, extracts structured JSON OAuth/API error messages,
+// strips HTML error pages, and truncates to a concise single-line summary.
 func SanitizeErrorSnippet(raw string) string {
 	s := strings.TrimSpace(RedactAllSecrets(raw))
-	if idx := strings.IndexAny(s, "\r\n"); idx >= 0 {
-		s = strings.TrimSpace(s[:idx])
+	if s == "" {
+		return ""
 	}
 	if strings.Contains(strings.ToLower(s), "<html") || strings.Contains(strings.ToLower(s), "<!doctype") {
 		return "官方接口返回异常页面"
 	}
+	if strings.HasPrefix(s, "{") {
+		var doc map[string]any
+		if json.Unmarshal([]byte(s), &doc) == nil && doc != nil {
+			var parts []string
+			if errStr, ok := doc["error"].(string); ok && strings.TrimSpace(errStr) != "" {
+				parts = append(parts, strings.TrimSpace(errStr))
+			} else if errObj, ok := doc["error"].(map[string]any); ok && errObj != nil {
+				if status, ok := errObj["status"].(string); ok && strings.TrimSpace(status) != "" {
+					parts = append(parts, strings.TrimSpace(status))
+				}
+				if msg, ok := errObj["message"].(string); ok && strings.TrimSpace(msg) != "" {
+					parts = append(parts, strings.TrimSpace(msg))
+				}
+			}
+			if desc, ok := doc["error_description"].(string); ok && strings.TrimSpace(desc) != "" {
+				parts = append(parts, strings.TrimSpace(desc))
+			} else if msg, ok := doc["message"].(string); ok && strings.TrimSpace(msg) != "" && len(parts) == 0 {
+				parts = append(parts, strings.TrimSpace(msg))
+			}
+			if len(parts) > 0 {
+				s = strings.Join(parts, ": ")
+			}
+		}
+	}
+	s = strings.Join(strings.Fields(s), " ")
 	runes := []rune(s)
-	if len(runes) > 96 {
-		return string(runes[:96]) + "…"
+	if len(runes) > 120 {
+		return string(runes[:120]) + "…"
 	}
 	return s
 }
