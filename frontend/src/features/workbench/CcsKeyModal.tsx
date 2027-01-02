@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Eye, EyeOff, X } from 'lucide-react';
 import { UiButton } from '@ai-design-system/react/core';
+import { PlatformLogo } from '@/shared/ui/PlatformLogo';
 import { apiPost, cleanHost } from '@/lib/api';
 import { useApp } from '@/store/AppContext';
 import type { ClaudeSlots, KeyEntry } from '@/shared/types';
@@ -325,11 +326,12 @@ export function CcsKeyModal() {
       <div className="ohlao-modal-card">
         <div className="ohlao-modal-head">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flexWrap: 'wrap' }}>
+            {platform && <PlatformLogo id={platform.id} size={18} />}
             <div className="ohlao-modal-title">
               {isEdit
                 ? `编辑 API Key · ${existing?.label || existing?.mask || ''}`
                 : platform
-                  ? `为 ${platform.name} 添加 API Key`
+                  ? `添加 ${platform.name} API Key`
                   : '添加 API Key'}
             </div>
             {groupBadgeText && (
@@ -560,24 +562,26 @@ export function CcsKeyModal() {
                   </div>
                 </div>
               )}
-              <div className="cm-field">
-                <label className="cm-label" htmlFor="ccs-owner-plat">
-                  所属客户端（按端隔离，不跨端混用）
-                </label>
-                <select
-                  id="ccs-owner-plat"
-                  className="cm-select"
-                  value={ownerPlatform}
-                  onChange={(e) => setOwnerPlatform(e.target.value)}
-                >
-                  {(state?.platforms ?? []).map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                  <option value="">暂未归属（仅在供应商库显示）</option>
-                </select>
-              </div>
+              {(!platform || isEdit) && (
+                <div className="cm-field">
+                  <label className="cm-label" htmlFor="ccs-owner-plat">
+                    所属客户端（按端隔离，不跨端混用）
+                  </label>
+                  <select
+                    id="ccs-owner-plat"
+                    className="cm-select"
+                    value={ownerPlatform}
+                    onChange={(e) => setOwnerPlatform(e.target.value)}
+                  >
+                    {(state?.platforms ?? []).map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                    <option value="">暂未归属（仅在供应商库显示）</option>
+                  </select>
+                </div>
+              )}
               <div className="cm-field">
                 <label className="cm-label" htmlFor="ccs-group">
                   sub2api 分组

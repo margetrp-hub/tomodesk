@@ -1629,77 +1629,82 @@ export function PluginsPage() {
                   filteredPresets.length === 0 ? (
                     <div className="plg-empty-box">未找到匹配的精选 MCP</div>
                   ) : (
-                    <div className="plg-preset-grid">
+                    <div className="plg-market-list" role="list" aria-label="精选内置 MCP 列表">
+                      <div className="plg-market-list-head" aria-hidden="true">
+                        <span>服务名称与说明 ({filteredPresets.length})</span>
+                        <span>协议 / 预估开销</span>
+                        <span>操作</span>
+                      </div>
                       {filteredPresets.map((preset) => {
                         const existing = installedServerMap.get(preset.name.toLowerCase());
                         const isBusy = busyKey === `preset:${preset.name}`;
                         return (
-                          <article
+                          <div
                             key={preset.name}
-                            className="plg-preset-card"
+                            role="listitem"
+                            className={`plg-market-list-row${existing ? ' is-installed' : ''}`}
                             data-mcp-preset={preset.name}
                           >
-                            <div className="plg-preset-body">
-                              <div className="plg-preset-top">
-                                <span className="plg-preset-name" title={preset.title || preset.name}>
-                                  {preset.title || preset.name}
-                                </span>
+                            <div className="plg-market-row-main" title={preset.desc || preset.title || preset.name}>
+                              <div className="plg-market-row-top">
+                                <span className={`ohlao-dot${existing ? ' ok' : ''}`} aria-hidden="true" />
+                                <span className="plg-market-row-title">{preset.title || preset.name}</span>
                                 {preset.category && <span className="plg-badge">{preset.category}</span>}
                               </div>
-                              <div className="plg-preset-tags">
-                                <span className="plg-badge plg-mono">{transportBadge(preset.transport)}</span>
-                                <span className="plg-badge plg-mono">{fmtTok(preset.estTokens)}</span>
-                              </div>
-                              {preset.desc && <div className="plg-preset-desc">{preset.desc}</div>}
+                              {preset.desc && <div className="plg-market-row-desc">{preset.desc}</div>}
                             </div>
-                            <div className="plg-preset-foot">
+
+                            <div className="plg-market-row-meta">
+                              <span className="plg-transport-tag">{transportBadge(preset.transport)}</span>
+                              <span className="plg-badge plg-mono">{fmtTok(preset.estTokens)}</span>
                               <span className="plg-badge">精选内置</span>
-                              <div className="plg-preset-acts">
-                                {existing ? (
-                                  <>
-                                    <span className="plg-badge ok">已配置</span>
-                                    <UiButton
-                                      variant="ghost"
-                                      size="sm"
-                                      onClick={() => openMcpModal({ mode: 'edit', server: existing })}
-                                    >
-                                      编辑
-                                    </UiButton>
-                                  </>
-                                ) : (
-                                  <>
-                                    <button
-                                      type="button"
-                                      className="plg-ext-btn"
-                                      title="微调参数后装配"
-                                      aria-label={`微调 ${preset.title || preset.name}`}
-                                      onClick={() => openPrefilledMcpModal(preset)}
-                                    >
-                                      <SlidersHorizontal size={13} />
-                                    </button>
-                                    <UiButton
-                                      variant="outline"
-                                      size="sm"
-                                      loading={isBusy}
-                                      onClick={() =>
-                                        void handleDirectInstallMcp({
-                                          key: `preset:${preset.name}`,
-                                          name: preset.name,
-                                          label: preset.title || preset.name,
-                                          transport: preset.transport,
-                                          command: preset.command,
-                                          args: preset.args,
-                                          url: preset.url,
-                                        })
-                                      }
-                                    >
-                                      一键装配
-                                    </UiButton>
-                                  </>
-                                )}
-                              </div>
                             </div>
-                          </article>
+
+                            <div className="plg-market-row-acts">
+                              {existing ? (
+                                <>
+                                  <span className="plg-badge ok">已配置</span>
+                                  <UiButton
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => openMcpModal({ mode: 'edit', server: existing })}
+                                  >
+                                    编辑
+                                  </UiButton>
+                                </>
+                              ) : (
+                                <>
+                                  <button
+                                    type="button"
+                                    className="plg-ext-btn"
+                                    title="微调参数后装配"
+                                    aria-label={`微调 ${preset.title || preset.name}`}
+                                    onClick={() => openPrefilledMcpModal(preset)}
+                                  >
+                                    <SlidersHorizontal size={13} />
+                                  </button>
+                                  <UiButton
+                                    variant="outline"
+                                    size="sm"
+                                    loading={isBusy}
+                                    onClick={() =>
+                                      void handleDirectInstallMcp({
+                                        key: `preset:${preset.name}`,
+                                        name: preset.name,
+                                        label: preset.title || preset.name,
+                                        transport: preset.transport,
+                                        command: preset.command,
+                                        args: preset.args,
+                                        url: preset.url,
+                                      })
+                                    }
+                                  >
+                                    一键装配
+                                  </UiButton>
+                                </>
+                              )}
+                            </div>
+                          </div>
                         );
                       })}
                     </div>
@@ -1742,7 +1747,12 @@ export function PluginsPage() {
                         </div>
                       )
                     ) : (
-                      <div className="plg-preset-grid">
+                      <div className="plg-market-list" role="list" aria-label="在线 MCP 发现列表">
+                        <div className="plg-market-list-head" aria-hidden="true">
+                          <span>服务名称与说明 ({mcpDiscoverItems.length})</span>
+                          <span>协议 / 来源</span>
+                          <span>操作</span>
+                        </div>
                         {mcpDiscoverItems.map((item) => {
                           const existing = installedServerMap.get(item.name.toLowerCase());
                           const needsConfig =
@@ -1751,103 +1761,96 @@ export function PluginsPage() {
                           const isBusy = busyKey === `dmcp:${item.source}:${item.name}`;
 
                           return (
-                            <article
+                            <div
                               key={`${item.source}:${item.name}`}
-                              className="plg-preset-card"
+                              role="listitem"
+                              className={`plg-market-list-row${existing ? ' is-installed' : ''}`}
                               data-mcp-discover={item.name}
                             >
-                              <div className="plg-preset-body">
-                                <div className="plg-preset-top">
-                                  <span className="plg-preset-name" title={item.title || item.name}>
-                                    {item.title || item.name}
-                                  </span>
-                                  {item.repoUrl && (
-                                    <button
-                                      type="button"
-                                      className="plg-ext-btn"
-                                      title="打开项目主页"
-                                      aria-label={`打开 ${item.title || item.name} 主页`}
-                                      onClick={() => openExternalUrl(item.repoUrl!)}
-                                    >
-                                      <ExternalLink size={13} />
-                                    </button>
-                                  )}
-                                </div>
-                                <div className="plg-preset-tags">
-                                  <span className="plg-badge">{item.sourceName}</span>
-                                  {item.version && (
-                                    <span className="plg-badge plg-mono">v{item.version}</span>
-                                  )}
-                                  <span className="plg-badge plg-mono">
-                                    {transportBadge(item.transport)}
-                                  </span>
+                              <div className="plg-market-row-main" title={item.desc || item.title || item.name}>
+                                <div className="plg-market-row-top">
+                                  <span className={`ohlao-dot${existing ? ' ok' : ''}`} aria-hidden="true" />
+                                  <span className="plg-market-row-title">{item.title || item.name}</span>
+                                  {item.version && <span className="plg-badge plg-mono">v{item.version}</span>}
                                   {item.envHints && item.envHints.length > 0 && (
                                     <span className="plg-badge warn">需 {item.envHints.length} 项变量</span>
                                   )}
                                 </div>
-                                {item.desc && <div className="plg-preset-desc">{item.desc}</div>}
+                                {item.desc && <div className="plg-market-row-desc">{item.desc}</div>}
                               </div>
 
-                              <div className="plg-preset-foot">
-                                {item.source !== 'official' && item.estTokens > 0 ? (
+                              <div className="plg-market-row-meta">
+                                <span className="plg-transport-tag">{transportBadge(item.transport)}</span>
+                                <span className="plg-badge">{item.sourceName}</span>
+                                {item.source !== 'official' && item.estTokens > 0 && (
                                   <span className="plg-badge plg-mono">{fmtTok(item.estTokens)}</span>
-                                ) : (
-                                  <span className="plg-badge">{item.transport === 'stdio' ? '本地进程' : '远程接口'}</span>
                                 )}
-                                <div className="plg-preset-acts">
-                                  {existing ? (
-                                    <>
-                                      <span className="plg-badge ok">已配置</span>
-                                      <UiButton
-                                        variant="ghost"
-                                        size="sm"
-                                        onClick={() => openMcpModal({ mode: 'edit', server: existing })}
-                                      >
-                                        编辑
-                                      </UiButton>
-                                    </>
-                                  ) : needsConfig ? (
+                              </div>
+
+                              <div className="plg-market-row-acts">
+                                {item.repoUrl && (
+                                  <button
+                                    type="button"
+                                    className="plg-ext-btn"
+                                    title="打开项目主页"
+                                    aria-label={`打开 ${item.title || item.name} 主页`}
+                                    onClick={() => openExternalUrl(item.repoUrl!)}
+                                  >
+                                    <ExternalLink size={13} />
+                                  </button>
+                                )}
+                                {existing ? (
+                                  <>
+                                    <span className="plg-badge ok">已配置</span>
+                                    <UiButton
+                                      variant="ghost"
+                                      size="sm"
+                                      onClick={() => openMcpModal({ mode: 'edit', server: existing })}
+                                    >
+                                      编辑
+                                    </UiButton>
+                                  </>
+                                ) : needsConfig ? (
+                                  <UiButton
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => openPrefilledMcpModal(item)}
+                                  >
+                                    配置并装配
+                                  </UiButton>
+                                ) : (
+                                  <>
+                                    <button
+                                      type="button"
+                                      className="plg-ext-btn"
+                                      title="微调参数后装配"
+                                      aria-label={`微调 ${item.title || item.name}`}
+                                      onClick={() => openPrefilledMcpModal(item)}
+                                    >
+                                      <SlidersHorizontal size={13} />
+                                    </button>
                                     <UiButton
                                       variant="outline"
                                       size="sm"
-                                      onClick={() => openPrefilledMcpModal(item)}
+                                      loading={isBusy}
+                                      onClick={() =>
+                                        void handleDirectInstallMcp({
+                                          key: `dmcp:${item.source}:${item.name}`,
+                                          name: item.name,
+                                          label: item.title || item.name,
+                                          transport: item.transport,
+                                          command: item.command,
+                                          args: item.args,
+                                          url: item.url,
+                                        })
+                                      }
                                     >
-                                      配置并装配
+                                      一键装配
                                     </UiButton>
-                                  ) : (
-                                    <>
-                                      <button
-                                        type="button"
-                                        className="plg-ext-btn"
-                                        title="微调参数后装配"
-                                        aria-label={`微调 ${item.title || item.name}`}
-                                        onClick={() => openPrefilledMcpModal(item)}
-                                      >
-                                        <SlidersHorizontal size={13} />
-                                      </button>
-                                      <UiButton
-                                        variant="outline"
-                                        size="sm"
-                                        loading={isBusy}
-                                        onClick={() =>
-                                          void handleDirectInstallMcp({
-                                            key: `dmcp:${item.source}:${item.name}`,
-                                            name: item.name,
-                                            label: item.title || item.name,
-                                            transport: item.transport,
-                                            command: item.command,
-                                            args: item.args,
-                                            url: item.url,
-                                          })
-                                        }
-                                      >
-                                        一键装配
-                                      </UiButton>
-                                    </>
-                                  )}
-                                </div>
+                                  </>
+                                )}
                               </div>
-                            </article>
+                            </div>
                           );
                         })}
                       </div>
@@ -2329,22 +2332,34 @@ export function PluginsPage() {
                     <div className="plg-sec-label">
                       <span>内置精选全端技能包 ({builtinSkills.length})</span>
                     </div>
-                    <div className="plg-preset-grid">
+                    <div className="plg-market-list" role="list" aria-label="内置精选技能包列表">
+                      <div className="plg-market-list-head" aria-hidden="true">
+                        <span>内置技能包 ({builtinSkills.length})</span>
+                        <span>来源</span>
+                        <span>操作</span>
+                      </div>
                       {builtinSkills
                         .filter((a) => !skillSearchQuery || `${a.name} ${a.desc}`.toLowerCase().includes(skillSearchQuery.toLowerCase()))
                         .map((addon) => {
                           const isBusy = busyKey === `addon:${addon.id}`;
                           return (
-                            <article key={addon.id} className="plg-preset-card">
-                              <div className="plg-preset-body">
-                                <div className="plg-preset-top">
-                                  <span className="plg-preset-name">{addon.name}</span>
+                            <div
+                              key={addon.id}
+                              role="listitem"
+                              className={`plg-market-list-row${addon.installed ? ' is-installed' : ''}`}
+                            >
+                              <div className="plg-market-row-main" title={addon.desc || addon.name}>
+                                <div className="plg-market-row-top">
+                                  <BookOpen size={13} style={{ color: 'var(--ui-accent)', flexShrink: 0 }} />
+                                  <span className="plg-market-row-title">{addon.name}</span>
                                   {addon.badge && <span className="plg-badge">{addon.badge}</span>}
                                 </div>
-                                {addon.desc && <div className="plg-preset-desc">{addon.desc}</div>}
+                                {addon.desc && <div className="plg-market-row-desc">{addon.desc}</div>}
                               </div>
-                              <div className="plg-preset-foot">
+                              <div className="plg-market-row-meta">
                                 <span className="plg-badge">全端内置</span>
+                              </div>
+                              <div className="plg-market-row-acts">
                                 {addon.installed ? (
                                   <span className="plg-badge ok">已安装</span>
                                 ) : (
@@ -2358,7 +2373,7 @@ export function PluginsPage() {
                                   </UiButton>
                                 )}
                               </div>
-                            </article>
+                            </div>
                           );
                         })}
                     </div>
@@ -2378,44 +2393,52 @@ export function PluginsPage() {
                     ) : skillDiscoverItems.length === 0 ? (
                       <div className="plg-empty-box">无匹配技能</div>
                     ) : (
-                      <div className="plg-preset-grid">
+                      <div className="plg-market-list" role="list" aria-label="开源技能市场列表">
+                        <div className="plg-market-list-head" aria-hidden="true">
+                          <span>技能名称与说明 ({skillDiscoverItems.length})</span>
+                          <span>来源 / 标识</span>
+                          <span>操作</span>
+                        </div>
                         {skillDiscoverItems.map((item) => {
                           const isInstalled = item.installed || installedSkillNames.has(item.name.toLowerCase());
                           const key = `dskill:${item.source}:${item.name}`;
                           const isBusy = busyKey === key;
 
                           return (
-                            <article
+                            <div
                               key={`${item.source}:${item.name}`}
-                              className="plg-preset-card"
+                              role="listitem"
+                              className={`plg-market-list-row${isInstalled ? ' is-installed' : ''}`}
                               data-skill-discover={item.name}
                             >
-                              <div className="plg-preset-body">
-                                <div className="plg-preset-top">
-                                  <span className="plg-preset-name" title={item.title || item.name}>
-                                    {item.title || item.name}
-                                  </span>
-                                  {item.repoUrl && (
-                                    <button
-                                      type="button"
-                                      className="plg-ext-btn"
-                                      title="在浏览器打开项目源码"
-                                      aria-label={`查看 ${item.name} 源码`}
-                                      onClick={() => openExternalUrl(item.repoUrl!)}
-                                    >
-                                      <ExternalLink size={13} />
-                                    </button>
+                              <div className="plg-market-row-main" title={item.desc || item.title || item.name}>
+                                <div className="plg-market-row-top">
+                                  <BookOpen size={13} style={{ color: 'var(--ui-accent)', flexShrink: 0 }} />
+                                  <span className="plg-market-row-title">{item.title || item.name}</span>
+                                  {item.title && item.title !== item.name && (
+                                    <span className="plg-badge plg-mono">{item.name}</span>
                                   )}
                                 </div>
-                                <div className="plg-preset-tags">
-                                  <span className="plg-badge">{item.sourceName}</span>
-                                  <span className="plg-badge plg-mono">{item.name}</span>
-                                </div>
-                                {item.desc && <div className="plg-preset-desc">{item.desc}</div>}
+                                {item.desc && <div className="plg-market-row-desc">{item.desc}</div>}
                               </div>
 
-                              <div className="plg-preset-foot">
+                              <div className="plg-market-row-meta">
+                                <span className="plg-badge">{item.sourceName}</span>
                                 <span className="plg-badge">SKILL.md</span>
+                              </div>
+
+                              <div className="plg-market-row-acts">
+                                {item.repoUrl && (
+                                  <button
+                                    type="button"
+                                    className="plg-ext-btn"
+                                    title="在浏览器打开项目源码"
+                                    aria-label={`查看 ${item.name} 源码`}
+                                    onClick={() => openExternalUrl(item.repoUrl!)}
+                                  >
+                                    <ExternalLink size={13} />
+                                  </button>
+                                )}
                                 {isInstalled ? (
                                   <span className="plg-badge ok">已安装</span>
                                 ) : (
@@ -2429,7 +2452,7 @@ export function PluginsPage() {
                                   </UiButton>
                                 )}
                               </div>
-                            </article>
+                            </div>
                           );
                         })}
                       </div>

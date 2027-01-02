@@ -105,6 +105,7 @@ export function OfficialAccountModal() {
   const reauthAccountId = officialModal.targetAccountId || '';
   const reauthEmail = officialModal.expectedEmail || '';
   const isReauth = Boolean(reauthAccountId);
+  const isPlatformLocked = Boolean(officialModal.lockPlatform) || isReauth;
 
   const pollCleanupRef = useRef<(() => void) | null>(null);
 
@@ -167,8 +168,6 @@ export function OfficialAccountModal() {
 
   const meta = OFFICIAL_PLATFORMS.find((p) => p.id === platId) ?? OFFICIAL_PLATFORMS[0];
   const liveMap = state?.officialLive ?? {};
-  const live = liveMap[platId];
-  const hasLive = Boolean(live && (live.loggedIn || live.email || live.accountUid));
 
   const allLiveDetected = useMemo(
     () =>
@@ -177,6 +176,14 @@ export function OfficialAccountModal() {
         return Boolean(lv && (lv.loggedIn || lv.email || lv.accountUid));
       }),
     [liveMap],
+  );
+
+  const scopedLiveDetected = useMemo(
+    () =>
+      isPlatformLocked
+        ? allLiveDetected.filter((p) => p.id === platId)
+        : allLiveDetected,
+    [allLiveDetected, isPlatformLocked, platId],
   );
 
   const startStatusPolling = useCallback(
@@ -475,7 +482,16 @@ export function OfficialAccountModal() {
     >
       <div className="ohlao-modal-card" style={{ width: 'min(548px, 94vw)' }}>
         <div className="ohlao-modal-head">
-          <div className="ohlao-modal-title">{isReauth ? '重新授权官方账号' : '添加官方账号'}</div>
+          <div className="ohlao-modal-title" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+            {isPlatformLocked && <PlatformLogo id={platId} size={18} />}
+            <span>
+              {isReauth
+                ? `重新授权 ${meta.name} 账号`
+                : isPlatformLocked
+                  ? `添加 ${meta.name} 官方账号`
+                  : '添加官方账号'}
+            </span>
+          </div>
           <button type="button" className="ohlao-icon-btn" aria-label="关闭" onClick={handleClose}>
             <X size={15} />
           </button>
@@ -494,33 +510,35 @@ export function OfficialAccountModal() {
             </div>
           ) : (
             <>
-              {/* 4-Client Platform Pill Switcher with real brand logos */}
-              <div className="cm-field">
-                <span className="cm-label">客户端</span>
-                <div className="cm-pills" role="radiogroup" aria-label="选择客户端">
-                  {OFFICIAL_PLATFORMS.map((p) => {
-                    const lv = liveMap[p.id];
-                    const detected = Boolean(lv && (lv.loggedIn || lv.email || lv.accountUid));
-                    return (
-                      <button
-                        key={p.id}
-                        type="button"
-                        role="radio"
-                        aria-checked={platId === p.id}
-                        className={`cm-pill-btn${platId === p.id ? ' active' : ''}`}
-                        onClick={() => {
-                          setPlatId(p.id);
-                          resetOAuthState();
-                        }}
-                      >
-                        <PlatformLogo id={p.id} size={15} />
-                        <span>{p.name}</span>
-                        {detected && <span className="ohlao-dot ok" aria-hidden="true" />}
-                      </button>
-                    );
-                  })}
+              {/* 4-Client Platform Pill Switcher — shown ONLY when opened from global pages (unlocked) */}
+              {!isPlatformLocked && (
+                <div className="cm-field">
+                  <span className="cm-label">客户端</span>
+                  <div className="cm-pills" role="radiogroup" aria-label="选择客户端">
+                    {OFFICIAL_PLATFORMS.map((p) => {
+                      const lv = liveMap[p.id];
+                      const detected = Boolean(lv && (lv.loggedIn || lv.email || lv.accountUid));
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={platId === p.id}
+                          className={`cm-pill-btn${platId === p.id ? ' active' : ''}`}
+                          onClick={() => {
+                            setPlatId(p.id);
+                            resetOAuthState();
+                          }}
+                        >
+                          <PlatformLogo id={p.id} size={15} />
+                          <span>{p.name}</span>
+                          {detected && <span className="ohlao-dot ok" aria-hidden="true" />}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
+              )}
 
               {/* Unified 3-Mode Cockpit Tabs across ALL 4 Clients */}
               <div className="cm-seg-tabs" role="tablist" aria-label="接入方式">
@@ -562,7 +580,7 @@ export function OfficialAccountModal() {
                 >
                   <Laptop size={13} strokeWidth={1.9} />
                   <span>本机捕获</span>
-                  {allLiveDetected.length > 0 && <span className="ohlao-dot ok" aria-hidden="true" />}
+                  {scopedLiveDetected.length > 0 && <span className="ohlao-dot ok" aria-hidden="true" />}
                 </button>
               </div>
             </>
@@ -797,15 +815,17 @@ export function OfficialAccountModal() {
                 </div>
               )}
 
-              {allLiveDetected.length === 0 ? (
+              {scopedLiveDetected.length === 0 ? (
                 extSources.length === 0 && (
                   <div style={{ fontSize: 12.5, color: 'var(--ui-muted)' }}>
-                    未检测到本机登录凭证
+                    {isPlatformLocked
+                      ? `未检测到本机 ${meta.name} 登录凭证，可先在客户端登录或使用浏览器授权 / Token 导入`
+                      : '未检测到本机登录凭证'}
                   </div>
                 )
               ) : (
                 <div className="cm-capture-list">
-                  {allLiveDetected.map((p) => {
+                  {scopedLiveDetected.map((p) => {
                     const lv = liveMap[p.id];
                     return (
                       <div key={p.id} className="cm-capture-row">
@@ -842,7 +862,7 @@ export function OfficialAccountModal() {
                     );
                   })}
 
-                  {allLiveDetected.length > 1 && (
+                  {scopedLiveDetected.length > 1 && (
                     <UiButton
                       variant="outline"
                       block
@@ -850,7 +870,7 @@ export function OfficialAccountModal() {
                       disabled={busy !== 'none'}
                       onClick={() => void handleCaptureAllDetected()}
                     >
-                      <span>一键捕获全部（{allLiveDetected.length} 端）</span>
+                      <span>一键捕获全部（{scopedLiveDetected.length} 端）</span>
                     </UiButton>
                   )}
                 </div>

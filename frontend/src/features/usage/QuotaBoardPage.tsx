@@ -463,7 +463,10 @@ export function QuotaBoardPage({
             onClick={() =>
               filterPlat === 'keys'
                 ? openCcsKeyModal({ mode: 'add' })
-                : openOfficialModal(filterPlat === 'all' ? 'antigravity' : filterPlat)
+                : openOfficialModal(
+                    filterPlat === 'all' ? 'antigravity' : filterPlat,
+                    filterPlat !== 'all' ? { lockPlatform: true } : undefined,
+                  )
             }
           >
             <Plus size={13} />
@@ -528,7 +531,12 @@ export function QuotaBoardPage({
                 <UiButton
                   variant="primary"
                   size="sm"
-                  onClick={() => openOfficialModal(filterPlat === 'all' ? 'antigravity' : filterPlat)}
+                  onClick={() =>
+                    openOfficialModal(
+                      filterPlat === 'all' ? 'antigravity' : filterPlat,
+                      filterPlat !== 'all' ? { lockPlatform: true } : undefined,
+                    )
+                  }
                 >
                   添加官方账号
                 </UiButton>

@@ -1642,7 +1642,7 @@ export function WorkbenchPage() {
                         if (id === 'add-key') {
                           openCcsKeyModal({ mode: 'add', platformId: activePlat.id });
                         } else if (id === 'add-official') {
-                          openOfficialModal(activePlat.id);
+                          openOfficialModal(activePlat.id, { lockPlatform: true });
                         } else if (id === 'cloud-key') {
                           openCloudAccountModal('cloud');
                         } else if (id === 'import-ext') {
@@ -1796,7 +1796,7 @@ export function WorkbenchPage() {
                         supportsMulti={OFFICIAL_MULTI_PLATFORMS.has(activePlat.id)}
                         switching={busyId === 'official'}
                         onActivate={() => void handleActivateOfficial(activePlat)}
-                        onAddOfficial={() => openOfficialModal(activePlat.id)}
+                        onAddOfficial={() => openOfficialModal(activePlat.id, { lockPlatform: true })}
                       />
                     ) : null)}
 
@@ -1939,7 +1939,7 @@ export function WorkbenchPage() {
         onOpenChange={(next) => {
           if (!next) setLaunchPreviewKey(null);
         }}
-        onBindOAuth={(pid) => openOfficialModal(pid)}
+        onBindOAuth={(pid) => openOfficialModal(pid, { lockPlatform: true })}
         onApplyKey={(p, k, opts) => handleApplyKey(p, k, opts)}
         onTestConnectivity={(p, k) => handleTestConnectivity(p, k)}
       />

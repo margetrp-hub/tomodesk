@@ -1447,3 +1447,115 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* ── Unified High-Density List View for MCP & Skills Markets ── */
+.plg-market-list {
+  border: 1px solid var(--ui-border);
+  border-radius: 12px;
+  background: var(--ui-surface);
+  overflow: hidden;
+}
+
+.plg-market-list-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 210px 156px;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px;
+  background: color-mix(in srgb, var(--ui-soft) 58%, var(--ui-surface));
+  border-bottom: 1px solid var(--ui-border);
+  font-size: 11.5px;
+  font-weight: 550;
+  color: var(--ui-muted);
+}
+
+.plg-market-list-head > :last-child {
+  text-align: right;
+}
+
+.plg-market-list-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 210px 156px;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  min-height: 54px;
+  border-bottom: 1px solid color-mix(in srgb, var(--ui-border) 62%, transparent);
+  transition: background-color 120ms ease;
+}
+
+.plg-market-list-row:last-child {
+  border-bottom: 0;
+}
+
+.plg-market-list-row:hover {
+  background: color-mix(in srgb, var(--ui-soft) 46%, transparent);
+}
+
+.plg-market-list-row.is-installed {
+  background: color-mix(in srgb, var(--ui-success-soft) 22%, var(--ui-surface));
+}
+
+.plg-market-list-row.is-installed:hover {
+  background: color-mix(in srgb, var(--ui-success-soft) 34%, var(--ui-surface));
+}
+
+.plg-market-row-main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.plg-market-row-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.plg-market-row-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ui-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.plg-market-row-desc {
+  font-size: 12px;
+  color: var(--ui-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.plg-market-row-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.plg-market-row-acts {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 860px) {
+  .plg-market-list-head {
+    display: none;
+  }
+  .plg-market-list-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 6px;
+  }
+  .plg-market-row-meta {
+    grid-column: 1 / -1;
+  }
+}
+

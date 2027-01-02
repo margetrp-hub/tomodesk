@@ -30,6 +30,13 @@ export interface OfficialModalState {
   platformId: string;
   targetAccountId?: string;
   expectedEmail?: string;
+  lockPlatform?: boolean;
+}
+
+export interface OfficialModalOpenOpts {
+  accountId?: string;
+  email?: string;
+  lockPlatform?: boolean;
 }
 
 export interface CloudAccountModalState {
@@ -85,7 +92,7 @@ export interface OverlayFeedbackContextValue {
   closeCostAuditModal: () => void;
 
   officialModal: OfficialModalState;
-  openOfficialModal: (platformId?: string, reauth?: { accountId: string; email?: string }) => void;
+  openOfficialModal: (platformId?: string, opts?: OfficialModalOpenOpts) => void;
   closeOfficialModal: () => void;
 
   cloudAccountModal: CloudAccountModalState;
@@ -275,13 +282,14 @@ export function OverlayFeedbackProvider({ children }: { children: React.ReactNod
   );
 
   const openOfficialModal = useCallback(
-    (platformId?: string, reauth?: { accountId: string; email?: string }) => {
+    (platformId?: string, opts?: OfficialModalOpenOpts) => {
       closeAllPrimaryModals();
       setOfficialModal({
         open: true,
         platformId: platformId || 'codex',
-        targetAccountId: reauth?.accountId,
-        expectedEmail: reauth?.email,
+        targetAccountId: opts?.accountId,
+        expectedEmail: opts?.email,
+        lockPlatform: Boolean(opts?.lockPlatform),
       });
     },
     [closeAllPrimaryModals],
