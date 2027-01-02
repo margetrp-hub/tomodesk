@@ -156,6 +156,7 @@ const PLATFORM_NAMES: Record<string, string> = {
   trae: 'Trae',
   kiro: 'Kiro',
   dsh: 'DSH NEXT',
+  'grok-build': 'Grok Build',
   magpie: 'Magpie',
   cherry: 'Cherry Studio',
   vscode: 'VS Code',

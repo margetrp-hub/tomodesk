@@ -16,9 +16,11 @@ import {
   X,
 } from 'lucide-react';
 import { UiButton, UiCopyButton, UiDialog } from '@ai-design-system/react/core';
+import { UiSplitArcChart, type SplitArcItem } from '@ai-design-system/react/charts';
 import { UiStepper, type StepperItem } from '@ai-design-system/react/domain';
-import { formatCompactTierLabel, resolveOfficialTierInfo } from '@/shared/ui/AccountCards';
+import { formatCompactTierLabel, formatPlatformName, resolveOfficialTierInfo } from '@/shared/ui/AccountCards';
 import { PlatformLogo } from '@/shared/ui/PlatformLogo';
+import { buildOfficialSplitArcs } from '@/shared/ui/QuotaOverviewPanel';
 import { apiGet, apiPost, cleanHost } from '@/lib/api';
 import { sortPlatformsByTier } from '@/lib/platformOrder';
 import { useApp } from '@/store/AppContext';
@@ -277,6 +279,42 @@ export function AgentHomePage() {
     return min !== null ? Math.round(min) : null;
   }, [state?.officialAccounts, state?.activeOfficialAccounts]);
 
+  // Iconic dual-arc glowing quota ring cards for primary synced official platforms
+  const quotaRingCards = useMemo(() => {
+    const synced = (state?.officialAccounts ?? []).filter(
+      (a) => a.quota?.status === 'ok' && (a.quota.buckets?.length ?? 0) > 0,
+    );
+    if (!synced.length) return [];
+    const priority = ['codex', 'antigravity', 'claude', 'gemini'];
+    const discovered = Array.from(new Set(synced.map((a) => a.platform)));
+    const orderedPlats = [
+      ...priority.filter((p) => discovered.includes(p)),
+      ...discovered.filter((p) => !priority.includes(p)),
+    ];
+
+    return orderedPlats
+      .map((plat) => {
+        const list = synced.filter((a) => a.platform === plat);
+        const activeId = state?.activeOfficialAccounts?.[plat] || '';
+        const chosen =
+          list.find((a) => (activeId ? a.id === activeId : Boolean(a.active))) ?? list[0];
+        if (!chosen) return null;
+        const arcs: SplitArcItem[] = buildOfficialSplitArcs(
+          chosen.id,
+          chosen.platform,
+          chosen.quota?.buckets ?? [],
+        );
+        if (!arcs.length) return null;
+        return {
+          account: chosen,
+          title: formatPlatformName(chosen.platform),
+          subtitle: chosen.email || chosen.label || undefined,
+          arcs,
+        };
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null);
+  }, [state?.officialAccounts, state?.activeOfficialAccounts]);
+
   return (
     <main className="ohlao-inset-pane ah-pane" aria-label="应用总览">
       <div className="ah-container">
@@ -376,6 +414,45 @@ export function AgentHomePage() {
             </strong>
           </button>
         </section>
+
+        {/* 0.5 Iconic Dual-Arc Glowing Quota Rings (CraftUI UiSplitArcChart) */}
+        {quotaRingCards.length > 0 && (
+          <section className="ah-quota-section" aria-label="实时配额环">
+            <div className="ah-sec-head">
+              <div className="ah-sec-head-left">
+                <h2 className="ah-sec-title">实时配额</h2>
+                <span className="ah-sec-cnt">{quotaRingCards.length}</span>
+              </div>
+              <div className="ah-sec-head-acts">
+                <button
+                  type="button"
+                  className="ah-bar-manage"
+                  onClick={() => openUsageTab('quota')}
+                >
+                  <span>配额全景与重置日历</span>
+                  <ChevronRight size={13} strokeWidth={1.85} />
+                </button>
+              </div>
+            </div>
+            <div className="ah-quota-rings-grid">
+              {quotaRingCards.map((card) => (
+                <UiSplitArcChart
+                  key={card.account.id}
+                  className="ah-quota-ring-card"
+                  title={card.title}
+                  subtitle={card.subtitle}
+                  arcs={card.arcs}
+                  size={116}
+                  strokeWidth={9}
+                  thresholdMode="remaining"
+                  interactive
+                  center={<PlatformLogo id={card.account.platform} size={26} plain title={card.title} />}
+                  onSelect={() => openClientZone(card.account.platform)}
+                />
+              ))}
+            </div>
+          </section>
+        )}
 
         {/* 1. Quiet 1-Line Quickstart Strip (recedes visually once >=3/4 completed so App Grid stays focal) */}
         {!dismissed && completedCount < 4 && (

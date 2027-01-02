@@ -98,6 +98,7 @@ function ShellView() {
     memorySection,
     appearanceView,
     setAppearanceView,
+    openDiyItem,
     openSettingsModal,
     settingsModal,
     commandPaletteOpen,
@@ -141,7 +142,7 @@ function ShellView() {
 
   useEffect(() => {
     const onTrayNav = (ev: Event) => {
-      const detail = (ev as CustomEvent<{ tab?: string; platformId?: string; openSettings?: boolean }>).detail;
+      const detail = (ev as CustomEvent<{ tab?: string; platformId?: string; openSettings?: boolean; diyItem?: string }>).detail;
       if (!detail) return;
       if (detail.openSettings) {
         openSettingsModal('general');
@@ -152,6 +153,10 @@ function ShellView() {
         return;
       }
       if (detail.tab === 'providers' || detail.tab === 'usage' || detail.tab === 'plugins' || detail.tab === 'memory' || detail.tab === 'enhance') {
+        if (detail.tab === 'enhance' && detail.diyItem) {
+          openDiyItem(detail.diyItem);
+          return;
+        }
         setActiveTab(detail.tab);
       } else if (detail.tab === 'main') {
         openAgentHome();
@@ -159,7 +164,7 @@ function ShellView() {
     };
     window.addEventListener('ohlao:tray-nav', onTrayNav);
     return () => window.removeEventListener('ohlao:tray-nav', onTrayNav);
-  }, [openSettingsModal, openClientZone, setActiveTab, openAgentHome]);
+  }, [openSettingsModal, openClientZone, setActiveTab, openAgentHome, openDiyItem]);
 
   useEffect(() => installFloatingViewportGuard(), []);
 

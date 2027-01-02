@@ -189,7 +189,17 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
   const customMascots = useCustomMascots();
   const { videos: videoPack } = useMascotMedia();
 
+  const installedMascotSet = useMemo(() => {
+    const base = new Set<string>(
+      skinsState?.coreMascotIds?.length ? skinsState.coreMascotIds : ['hajimi', 'gmei'],
+    );
+    for (const id of skinsState?.installedMascotIds ?? []) if (id) base.add(id);
+    if (diy.mascotMember) base.add(diy.mascotMember);
+    return base;
+  }, [skinsState?.coreMascotIds, skinsState?.installedMascotIds, diy.mascotMember]);
+
   const allPersonas = useMemo<AiSquadPersona[]>(() => {
+    const visibleSquad = AI_SQUAD_PERSONAS.filter((p) => installedMascotSet.has(p.id));
     const customMapped: AiSquadPersona[] = customMascots.map((cm) => ({
       id: cm.id,
       name: cm.name,
@@ -202,8 +212,8 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
       cheer: [`${cm.name} 报道：刚刚的操作顺利搞定啦~`],
       working: [`${cm.name} 正在紧盯任务进度，请稍候…`],
     }));
-    return [...AI_SQUAD_PERSONAS, ...customMapped];
-  }, [customMascots]);
+    return [...visibleSquad, ...customMapped];
+  }, [installedMascotSet, customMascots]);
 
   const petModeOff = diy.petType === 'pixel' || diy.petType === 'off';
   const enabled = Boolean(diy.mascotEnabled) && !petModeOff;

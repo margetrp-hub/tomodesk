@@ -362,9 +362,11 @@ func sliceHasNormalizedTarget(list []string, want string) bool {
 }
 
 func HandleWorkshopItems(w http.ResponseWriter, r *http.Request) {
+	appParam := r.URL.Query().Get("app")
 	kind := r.URL.Query().Get("kind")
 	q := r.URL.Query().Get("q")
-	items, source, offline := fetchWorkshopItemsOnline(kind, q)
+	includeCatalog := r.URL.Query().Get("includeCatalog") == "1" || strings.EqualFold(appParam, "pet") || strings.EqualFold(appParam, "all")
+	items, source, offline := fetchWorkshopCatalogItems(appParam, kind, q, includeCatalog)
 
 	SkinMu.Lock()
 	diy := LoadSkinDIYConfig()
@@ -398,10 +400,140 @@ func HandleWorkshopInstall(w http.ResponseWriter, r *http.Request) {
 		Targets         *[]string        `json:"targets"`
 		Scopes          []string         `json:"scopes"`
 		IncludeElectron *bool            `json:"includeElectron"`
+		ApplyNow        *bool            `json:"applyNow"`
 	}
 	if r.Body != nil {
 		_ = json.NewDecoder(io.LimitReader(r.Body, 2*1024*1024)).Decode(&body)
 	}
+	wantApply := body.ApplyNow == nil || *body.ApplyNow
+
+	// Fast-path: modular catalog extensions (theme-pack:*, wallpaper-pack:*, mascot-pack:*)
+	trimID := strings.TrimSpace(body.ID)
+	if strings.HasPrefix(trimID, "theme-pack:") {
+		packID := strings.TrimPrefix(trimID, "theme-pack:")
+		pk, ok := FindCraftSkinPack(packID)
+		if !ok {
+			w.Header().Set("content-type", "application/json")
+			w.WriteHeader(http.StatusNotFound)
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "未找到配色主题: " + packID})
+			return
+		}
+		SkinMu.Lock()
+		st := LoadSkinPersistedState()
+		st.InstalledSkinPackIDs = AppendUniqueString(st.InstalledSkinPackIDs, pk.ID)
+		st.InstalledWorkshopIDs = AppendUniqueString(st.InstalledWorkshopIDs, "theme-pack:"+pk.ID)
+		_ = saveSkinPersistedState(st)
+		var applyRes map[string]any
+		diy := LoadSkinDIYConfig()
+		if wantApply {
+			diy.PackID = pk.ID
+			diy, _ = SaveSkinDIYConfig(diy)
+			var tgs []string
+			if body.Targets != nil {
+				tgs = append([]string(nil), (*body.Targets)...)
+			}
+			applyRes, _ = executeSkinsApplyWithScopesLocked(pk.ID, "", tgs, st.IncludeElectron, diy, ParseSkinScopes([]string{"theme"}))
+		}
+		snap := buildSkinsStateMap()
+		SkinMu.Unlock()
+		host.EmitLog(fmt.Sprintf("已从工坊安装配色主题「%s」", pk.Name), "ok")
+		w.Header().Set("content-type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"ok":          true,
+			"installedId": "theme-pack:" + pk.ID,
+			"packId":      pk.ID,
+			"applied":     applyRes["applied"],
+			"diy":         diy,
+			"state":       snap,
+		})
+		return
+	}
+
+	if strings.HasPrefix(trimID, "wallpaper-pack:") {
+		wpID := strings.TrimPrefix(trimID, "wallpaper-pack:")
+		wp, ok := findWallpaperPreset(wpID)
+		if !ok {
+			w.Header().Set("content-type", "application/json")
+			w.WriteHeader(http.StatusNotFound)
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "未找到壁纸: " + wpID})
+			return
+		}
+		SkinMu.Lock()
+		st := LoadSkinPersistedState()
+		st.InstalledWallpaperIDs = AppendUniqueString(st.InstalledWallpaperIDs, wp.ID)
+		st.InstalledWorkshopIDs = AppendUniqueString(st.InstalledWorkshopIDs, "wallpaper-pack:"+wp.ID)
+		_ = saveSkinPersistedState(st)
+		diy := LoadSkinDIYConfig()
+		var applyRes map[string]any
+		if wantApply {
+			diy.WallpaperPreset = wp.ID
+			diy.WallpaperURL = ""
+			diy, _ = SaveSkinDIYConfig(diy)
+			var tgs []string
+			if body.Targets != nil {
+				tgs = append([]string(nil), (*body.Targets)...)
+			}
+			applyRes, _ = executeSkinsApplyWithScopesLocked(FirstNonEmptyStr(diy.PackID, wp.PackID), "", tgs, st.IncludeElectron, diy, ParseSkinScopes([]string{"wallpaper"}))
+		}
+		snap := buildSkinsStateMap()
+		SkinMu.Unlock()
+		host.EmitLog(fmt.Sprintf("已从工坊安装壁纸「%s」", wp.Name), "ok")
+		w.Header().Set("content-type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"ok":          true,
+			"installedId": "wallpaper-pack:" + wp.ID,
+			"wallpaperId": wp.ID,
+			"applied":     applyRes["applied"],
+			"diy":         diy,
+			"state":       snap,
+		})
+		return
+	}
+
+	if strings.HasPrefix(trimID, "mascot-pack:") {
+		memberID := strings.TrimPrefix(trimID, "mascot-pack:")
+		meta, ok := FindWorkshopMascotMeta(memberID)
+		if !ok && !IsCoreBuiltinMascot(memberID) {
+			w.Header().Set("content-type", "application/json")
+			w.WriteHeader(http.StatusNotFound)
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "未找到桌宠角色: " + memberID})
+			return
+		}
+		SkinMu.Lock()
+		st := LoadSkinPersistedState()
+		st.InstalledMascotIDs = AppendUniqueString(st.InstalledMascotIDs, memberID)
+		st.InstalledWorkshopIDs = AppendUniqueString(st.InstalledWorkshopIDs, "mascot-pack:"+memberID)
+		_ = saveSkinPersistedState(st)
+		diy := LoadSkinDIYConfig()
+		if wantApply {
+			diy.PetType = "3d"
+			diy.MascotEnabled = true
+			diy.MascotMember = memberID
+			diy.ComposerPetDisabled = true
+			diy.PixelPetPluginID = ""
+			diy, _ = SaveSkinDIYConfig(diy)
+		}
+		snap := buildSkinsStateMap()
+		SkinMu.Unlock()
+		if wantApply && deps.SyncPetOverlayWithDIY != nil {
+			deps.SyncPetOverlayWithDIY(diy)
+		}
+		name := meta.Name
+		if name == "" {
+			name = memberID
+		}
+		host.EmitLog(fmt.Sprintf("已从工坊安装 3D 桌宠「%s」", name), "ok")
+		w.Header().Set("content-type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"ok":          true,
+			"installedId": "mascot-pack:" + memberID,
+			"mascotId":    memberID,
+			"diy":         diy,
+			"state":       snap,
+		})
+		return
+	}
+
 	if body.Targets != nil && len(*body.Targets) == 0 {
 		SkinMu.Lock()
 		stateSnap := buildSkinsStateMap()

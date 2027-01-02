@@ -3,7 +3,9 @@ import { ArrowLeft, Check, ChevronRight, Copy, RotateCcw, TriangleAlert } from '
 import { UiBadge, UiButton } from '@ai-design-system/react/core';
 import { useApp } from '@/store/AppContext';
 import {
+  CORE_SUITE_IDS,
   SCOPE_LABELS,
+  getInstalledPackIdSet,
   useSkinsStudio,
   type CraftSuiteItem,
   type SkinMethodMeta,
@@ -111,7 +113,7 @@ function MethodBadges({ md }: { md: SkinMethodMeta }) {
 }
 
 export function ClientDiyWall() {
-  const { pushToast } = useApp();
+  const { pushToast, openDiyItem } = useApp();
   const { skinsState, diy, saveDiyScopes, restoreScopes, setIncludeElectron } = useSkinsStudio();
   const [openId, setOpenId] = useState('');
   const [busy, setBusy] = useState('');
@@ -134,8 +136,23 @@ export function ClientDiyWall() {
   );
   const openTarget = wallTargets.find((t) => t.id === openId) ?? null;
   const electronTarget = openTarget ? targets.find((t) => t.id === ELECTRON_OF[openTarget.id]) : undefined;
-  const packs = skinsState?.packs ?? [];
-  const suites = skinsState?.suites ?? [];
+  const installedPackSet = useMemo(() => getInstalledPackIdSet(skinsState), [skinsState]);
+  const allPacks = skinsState?.packs ?? [];
+  const packs = useMemo(
+    () => allPacks.filter((p) => installedPackSet.has(p.id)),
+    [allPacks, installedPackSet],
+  );
+  const coreSuiteSet = useMemo(
+    () => new Set<string>(skinsState?.coreSuiteIds?.length ? skinsState.coreSuiteIds : CORE_SUITE_IDS),
+    [skinsState?.coreSuiteIds],
+  );
+  const suites = useMemo(
+    () =>
+      (skinsState?.suites ?? []).filter(
+        (s) => coreSuiteSet.has(s.id) || s.installed || installedPackSet.has(s.packId),
+      ),
+    [skinsState?.suites, coreSuiteSet, installedPackSet],
+  );
   const activePackId = packPick || diy.packId || skinsState?.activePack || packs[0]?.id || '';
   const activeSuite: CraftSuiteItem | null = useMemo(() => {
     if (suites.length === 0) return null;
@@ -339,6 +356,16 @@ export function ClientDiyWall() {
                   {activePackId === p.id && <Check size={12} strokeWidth={2.2} />}
                 </button>
               ))}
+              <button
+                type="button"
+                className="cdw-pack-chip"
+                onClick={() => {
+                  openDiyItem('workshop');
+                  window.dispatchEvent(new CustomEvent('ohlao:open-workshop', { detail: { category: 'theme' } }));
+                }}
+              >
+                <span>+ 去工坊下载更多</span>
+              </button>
             </div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <UiButton

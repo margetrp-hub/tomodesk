@@ -11,6 +11,7 @@ import cursorLogo from '@/assets/brand-logos/cursor.svg';
 import droidLogo from '@/assets/brand-logos/droid.svg';
 import dshLogo from '@/assets/brand-logos/dsh.png';
 import geminiLogo from '@/assets/brand-logos/gemini.svg';
+import grokBuildLogo from '@/assets/brand-logos/grok-build.svg';
 import kimiLogo from '@/assets/brand-logos/kimi.svg';
 import magpieLogo from '@/assets/brand-logos/magpie.svg';
 import nisooLogo from '@/assets/brand-logos/nisoo.png';
@@ -62,6 +63,7 @@ const OFFICIAL_LOGOS: Record<string, OfficialBrandAsset> = {
   kimi: { src: kimiLogo, lightPlate: true },
   aider: { src: aiderLogo, fullBleed: true },
   dsh: { src: dshLogo, fullBleed: true },
+  'grok-build': { src: grokBuildLogo, fullBleed: true },
   droid: { src: droidLogo, fullBleed: true },
   'windows-terminal': { src: windowsTerminalLogo, lightPlate: true },
 };
@@ -77,6 +79,7 @@ function normalizeClientId(raw: string): string {
   if (s === 'qwen-code') return 'qwen';
   if (s === 'codebuddy-cli') return 'codebuddy';
   if (s === 'dsh-next' || s === 'dsh_next') return 'dsh';
+  if (s === 'grok' || s === 'grokbuild' || s === 'grok_build') return 'grok-build';
   if (s === 'factory-droid' || s === 'factory') return 'droid';
   if (s === 'vs-code') return 'vscode';
   return s;

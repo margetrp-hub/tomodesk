@@ -513,28 +513,76 @@ func buildSkinsStateMap() map[string]any {
 		installedWS = AppendUniqueString(installedWS, diy.InstalledWorkshopID)
 	}
 
+	// Build effective installed lists: Core built-ins + Workshop-installed + active legacy choice (seamless migration)
+	installedPackIDs := append([]string(nil), CoreBuiltinSkinPackIDs...)
+	for _, pid := range st.InstalledSkinPackIDs {
+		if _, ok := FindCraftSkinPack(pid); ok {
+			installedPackIDs = AppendUniqueString(installedPackIDs, pid)
+		}
+	}
+	for _, activeCandidate := range []string{st.ActivePack, diy.PackID} {
+		if activeCandidate != "" {
+			if pk, ok := FindCraftSkinPack(activeCandidate); ok {
+				installedPackIDs = AppendUniqueString(installedPackIDs, pk.ID)
+			}
+		}
+	}
+
+	installedWPIDs := append([]string(nil), CoreBuiltinWallpaperIDs...)
+	for _, wid := range st.InstalledWallpaperIDs {
+		if _, ok := findWallpaperPreset(wid); ok {
+			installedWPIDs = AppendUniqueString(installedWPIDs, wid)
+		}
+	}
+	for _, activeWPCand := range []string{activeWP, diy.WallpaperPreset} {
+		if activeWPCand != "" && activeWPCand != "custom" {
+			if wp, ok := findWallpaperPreset(activeWPCand); ok {
+				installedWPIDs = AppendUniqueString(installedWPIDs, wp.ID)
+			}
+		}
+	}
+
+	installedMascotIDs := append([]string(nil), CoreBuiltinMascotIDs...)
+	for _, mid := range st.InstalledMascotIDs {
+		if _, ok := FindWorkshopMascotMeta(mid); ok || IsCoreBuiltinMascot(mid) {
+			installedMascotIDs = AppendUniqueString(installedMascotIDs, mid)
+		}
+	}
+	if curM := strings.ToLower(strings.TrimSpace(diy.MascotMember)); curM != "" {
+		if _, ok := FindWorkshopMascotMeta(curM); ok {
+			installedMascotIDs = AppendUniqueString(installedMascotIDs, curM)
+		}
+	}
+
 	return map[string]any{
-		"ok":                   true,
-		"activePack":           st.ActivePack,
-		"installedSuiteId":     st.ActiveSuiteID,
-		"activeSuiteId":        st.ActiveSuiteID,
-		"activeWallpaperId":    activeWP,
-		"activeSplashId":       activeSplash,
-		"activeSoundPack":      diy.SoundPack,
-		"activePromptEngine":   diy.PromptEngine,
-		"activeScopes":         st.AppliedScopes,
-		"installedWorkshopIds": installedWS,
-		"includeElectron":      st.IncludeElectron,
-		"suites":               suites,
-		"wallpapers":           wallpapers,
-		"packs":                CraftSkinPacks,
-		"targets":              CollectSkinsTargetsState(),
-		"promptEngines":        collectPromptEnginesState(),
-		"squadHeroes":          squadHeroCatalog,
-		"customMascots":        loadCustomMascotsFromAntigravity(),
-		"cherryCssPath":        cherryPath,
-		"cherryCssSnippet":     cherrySnippet,
-		"diy":                  diy,
+		"ok":                    true,
+		"activePack":            st.ActivePack,
+		"installedSuiteId":      st.ActiveSuiteID,
+		"activeSuiteId":         st.ActiveSuiteID,
+		"activeWallpaperId":     activeWP,
+		"activeSplashId":        activeSplash,
+		"activeSoundPack":       diy.SoundPack,
+		"activePromptEngine":    diy.PromptEngine,
+		"activeScopes":          st.AppliedScopes,
+		"installedWorkshopIds":  installedWS,
+		"corePackIds":           CoreBuiltinSkinPackIDs,
+		"installedPackIds":      installedPackIDs,
+		"coreWallpaperIds":      CoreBuiltinWallpaperIDs,
+		"installedWallpaperIds": installedWPIDs,
+		"coreSuiteIds":          CoreBuiltinSuiteIDs,
+		"coreMascotIds":         CoreBuiltinMascotIDs,
+		"installedMascotIds":    installedMascotIDs,
+		"includeElectron":       st.IncludeElectron,
+		"suites":                suites,
+		"wallpapers":            wallpapers,
+		"packs":                 CraftSkinPacks,
+		"targets":               CollectSkinsTargetsState(),
+		"promptEngines":         collectPromptEnginesState(),
+		"squadHeroes":           squadHeroCatalog,
+		"customMascots":         loadCustomMascotsFromAntigravity(),
+		"cherryCssPath":         cherryPath,
+		"cherryCssSnippet":      cherrySnippet,
+		"diy":                   diy,
 	}
 }
 

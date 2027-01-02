@@ -345,6 +345,23 @@ var PlatformRegistry = []PlatformMeta{
 		CanDirectLaunch: true,
 	},
 	{
+		ID:              "grok-build",
+		Name:            "Grok Build",
+		Group:           "desktop",
+		CategoryLabel:   "图形编程",
+		RequiredGroup:   "openai",
+		BeginnerBadge:   "桌面 IDE · xAI",
+		PlainIntro:      "xAI Grok Build 桌面编程 IDE，支持在 ~/.grok/build-desktop/byok.json 中配置自定义 OpenAI 兼容网关",
+		ShortDesc:       "xAI Grok Build 桌面编程工具",
+		OfficialURL:     "https://x.ai/",
+		DesktopURL:      "https://x.ai/",
+		SupportsProto:   true,
+		DefaultProto:    "openai",
+		InstallHint:     "前往 xAI 官网安装 Grok Build 桌面端后将自动检测 ~/.grok/build-desktop/byok.json",
+		CanAutoInstall:  true,
+		CanDirectLaunch: true,
+	},
+	{
 		ID:              "magpie",
 		Name:            "Magpie",
 		Group:           "cli",
@@ -670,6 +687,8 @@ func PlatformConfigPrimaryPath(id string) string {
 		return aiderConfigPath()
 	case "dsh":
 		return dshPatchPath()
+	case "grok-build":
+		return grokBuildByokPath()
 	default:
 		return ""
 	}
@@ -743,6 +762,8 @@ func DetectPlatformInstalled(id string) bool {
 		return detectAiderInstalled()
 	case "dsh":
 		return detectDSHInstalled()
+	case "grok-build":
+		return detectGrokBuildInstalled()
 	default:
 		return false
 	}
@@ -942,6 +963,8 @@ func DetectPlatformConfigured(id string) (configured bool, hasBak bool, detail s
 		return detectAiderConfigured()
 	case "dsh":
 		return detectDSHConfigured()
+	case "grok-build":
+		return detectGrokBuildConfigured()
 	}
 	return false, false, ""
 }
@@ -951,12 +974,17 @@ func IsOHLAOURL(u string) bool {
 	if lu == "" {
 		return false
 	}
-	s := host.SettingsSnapshot()
-	eps := append([]string{s.Endpoint, host.DefaultEndpoint()}, s.Endpoints...)
-	for _, ep := range eps {
-		ne := strings.ToLower(textutil.NormalizeGatewayURL(ep))
-		if ne != "" && strings.HasPrefix(lu, ne) {
-			return true
+	if host.SettingsSnapshot != nil {
+		s := host.SettingsSnapshot()
+		eps := append([]string{s.Endpoint}, s.Endpoints...)
+		if host.DefaultEndpoint != nil {
+			eps = append(eps, host.DefaultEndpoint())
+		}
+		for _, ep := range eps {
+			ne := strings.ToLower(textutil.NormalizeGatewayURL(ep))
+			if ne != "" && strings.HasPrefix(lu, ne) {
+				return true
+			}
 		}
 	}
 	return strings.Contains(lu, "ohlao") || strings.HasPrefix(lu, "http://127.0.0.1:") || strings.HasPrefix(lu, "http://localhost:")
@@ -1982,6 +2010,8 @@ func ApplyNonAGPlatform(id, ep, apiKey, keyLabel, proto string, models []string)
 		return applyAiderPlatform(ep, apiKey, defModel)
 	case "dsh":
 		return applyDSHPlatform(ep, apiKey, defModel, models)
+	case "grok-build":
+		return applyGrokBuildPlatform(ep, apiKey)
 	}
 	return fmt.Errorf("未知平台: %s", id)
 }
@@ -2053,6 +2083,8 @@ func RestoreNonAGPlatform(id string) error {
 		return restoreAiderPlatform()
 	case "dsh":
 		return restoreDSHPlatform()
+	case "grok-build":
+		return restoreGrokBuildPlatform()
 	case "claude":
 		p := claudeSettingsPath()
 		if !fsutil.Exists(p) {

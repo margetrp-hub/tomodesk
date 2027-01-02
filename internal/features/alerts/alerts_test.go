@@ -267,10 +267,11 @@ func TestDefaultBindingsCoverRegistry(t *testing.T) {
 	}
 	svc := NewService(host, Deps{})
 	sum := svc.Summary(context.Background())
-	if len(sum.Platforms) != len(platforms.PlatformRegistry) || len(sum.Platforms) != 19 {
-		t.Fatalf("platforms=%d want 19", len(sum.Platforms))
+	wantN := len(platforms.PlatformRegistry)
+	if len(sum.Platforms) != wantN || wantN < 19 {
+		t.Fatalf("platforms=%d want %d", len(sum.Platforms), wantN)
 	}
-	if sum.Totals.KnownCount != 19 || sum.Totals.DistinctWallets != 1 {
+	if sum.Totals.KnownCount != wantN || sum.Totals.DistinctWallets != 1 {
 		t.Errorf("known=%d wallets=%d (all ends share current key)", sum.Totals.KnownCount, sum.Totals.DistinctWallets)
 	}
 	// No insights wired → local unknown everywhere, gateway numbers intact.

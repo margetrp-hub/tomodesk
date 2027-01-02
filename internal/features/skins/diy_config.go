@@ -52,6 +52,10 @@ var (
 	safeMediaDataURIRe          = regexp.MustCompile(`(?is)^data:(image/(?:png|jpeg|jpg|webp|gif)|video/(?:mp4|webm));base64,[A-Za-z0-9+/=\s]+$`)
 	skinCustomMascotIDRe        = regexp.MustCompile(`^custom-[a-z0-9_-]{1,64}$`)
 
+	// CoreBuiltinMascotIDs defines the 2 default built-in 3D desktop companions.
+	// Additional AI squad roles are installable/uninstallable via the Workshop.
+	CoreBuiltinMascotIDs = []string{"hajimi", "gmei"}
+
 	squadHeroCatalog = []SquadHeroMeta{
 		{ID: "hajimi", Code: "01", Name: "哈吉米", RoleTitle: "电子猫娘 · 算力助手", Quote: "四色星发夹就绪，算力通道连接正常。", Accent: "#FF70A6"},
 		{ID: "cmei", Code: "02", Name: "C 妹", RoleTitle: "严谨工程 · 架构校核", Quote: "红茶已备妥，架构内核校验 100% 通过。", Accent: "#C97B63"},
@@ -60,7 +64,36 @@ var (
 		{ID: "doubao", Code: "05", Name: "豆包", RoleTitle: "日常协作 · 快速响应", Quote: "日常对话与终端辅助随时待命。", Accent: "#22C55E"},
 		{ID: "kmei", Code: "06", Name: "K 妹", RoleTitle: "长文检索 · 上下文记忆", Quote: "长上下文索引已就绪，随时继续会话。", Accent: "#8B5CF6"},
 	}
+
+	// Full 3D mascot extension catalog available in Workshop (non-core roles).
+	workshopMascotCatalog = []SquadHeroMeta{
+		{ID: "cmei", Code: "02", Name: "C 妹", RoleTitle: "严谨工程 · 架构校核", Quote: "红茶已备妥，架构内核校验 100% 通过。", Accent: "#C97B63"},
+		{ID: "dafeiyu", Code: "04", Name: "大肥鱼", RoleTitle: "轻量并发 · 额度管家", Quote: "流式加速已开启，缓存命中状态良好。", Accent: "#38BDF8"},
+		{ID: "luna-lab", Code: "05", Name: "红后", RoleTitle: "蜂巢主控 · 链路哨兵", Quote: "蜂巢主控上线，工作区链路状态全部正常。", Accent: "#EF4444"},
+		{ID: "doubao", Code: "06", Name: "豆包", RoleTitle: "日常协作 · 快速响应", Quote: "日常对话与终端辅助随时待命。", Accent: "#22C55E"},
+		{ID: "kmei", Code: "07", Name: "K 妹", RoleTitle: "长文检索 · 上下文记忆", Quote: "长上下文索引已就绪，随时继续会话。", Accent: "#8B5CF6"},
+	}
 )
+
+func IsCoreBuiltinMascot(id string) bool {
+	norm := strings.ToLower(strings.TrimSpace(id))
+	for _, cid := range CoreBuiltinMascotIDs {
+		if cid == norm {
+			return true
+		}
+	}
+	return false
+}
+
+func FindWorkshopMascotMeta(id string) (SquadHeroMeta, bool) {
+	norm := strings.ToLower(strings.TrimSpace(id))
+	for _, m := range workshopMascotCatalog {
+		if m.ID == norm {
+			return m, true
+		}
+	}
+	return SquadHeroMeta{}, false
+}
 
 // GetSquadHeroMeta 返回 6 人角色元数据（与 ohlao-workshop squad-assets 双向对齐）。
 func GetSquadHeroMeta(heroID string) (SquadHeroMeta, bool) {
@@ -1227,9 +1260,12 @@ type SkinPersistedState struct {
 	IncludeElectron      bool                `json:"includeElectron"`
 	AppliedTargets       map[string]string   `json:"appliedTargets,omitempty"`
 	AppliedScopes        map[string]bool     `json:"appliedScopes,omitempty"`
-	InstalledWorkshopIDs []string            `json:"installedWorkshopIds,omitempty"`
-	WorkshopItemScopes   map[string][]string `json:"workshopItemScopes,omitempty"`
-	UpdatedAt            string              `json:"updatedAt,omitempty"`
+	InstalledWorkshopIDs  []string            `json:"installedWorkshopIds,omitempty"`
+	InstalledSkinPackIDs  []string            `json:"installedSkinPackIds,omitempty"`
+	InstalledWallpaperIDs []string            `json:"installedWallpaperIds,omitempty"`
+	InstalledMascotIDs    []string            `json:"installedMascotIds,omitempty"`
+	WorkshopItemScopes    map[string][]string `json:"workshopItemScopes,omitempty"`
+	UpdatedAt             string              `json:"updatedAt,omitempty"`
 }
 
 type skinBackupRecord struct {

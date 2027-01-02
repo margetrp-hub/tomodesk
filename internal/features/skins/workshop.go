@@ -194,6 +194,9 @@ type WorkshopItemDTO struct {
 	PackageURL       string         `json:"packageUrl,omitempty"`
 	SHA256           string         `json:"sha256,omitempty"`
 	PluginID         string         `json:"pluginId,omitempty"`
+	PackID           string         `json:"packId,omitempty"`
+	WallpaperID      string         `json:"wallpaperId,omitempty"`
+	MascotID         string         `json:"mascotId,omitempty"`
 	Theme            map[string]any `json:"theme,omitempty"`
 	Payload          map[string]any `json:"payload,omitempty"`
 	DIY              *SkinDIYConfig `json:"diy,omitempty"`
@@ -365,14 +368,134 @@ func BuiltinFeaturedWorkshopItems() []WorkshopItemDTO {
 	}
 }
 
+// CatalogExtensionWorkshopItems exposes all non-core palettes, wallpapers, 3D mascots,
+// and terminal/splash presets as clean, categorized Workshop items for on-demand install/uninstall.
+func CatalogExtensionWorkshopItems() []WorkshopItemDTO {
+	out := make([]WorkshopItemDTO, 0, 32)
+
+	// 1. Non-core client color themes (11 classic Craft & Open-Source palettes)
+	for _, p := range CraftSkinPacks {
+		if IsCoreBuiltinSkinPack(p.ID) {
+			continue
+		}
+		author := p.Author
+		if author == "" {
+			if p.Category == "opensource" {
+				author = "开源经典"
+			} else {
+				author = "Craft Studio"
+			}
+		}
+		tags := []string{"各端配色", p.Mode}
+		if p.Category == "opensource" {
+			tags = append(tags, "开源经典")
+		} else {
+			tags = append(tags, "Craft 扩展")
+		}
+		diy := NormalizeSkinDIYConfig(SkinDIYConfig{PackID: p.ID})
+		out = append(out, WorkshopItemDTO{
+			ID:               "theme-pack:" + p.ID,
+			App:              "ohlao-assistant",
+			Kind:             "theme",
+			Name:             p.Name,
+			Author:           author,
+			Version:          "1.0.0",
+			Mode:             p.Mode,
+			Summary:          FirstNonEmptyStr(p.Desc, p.Subtitle),
+			Tags:             tags,
+			Swatches:         append([]string(nil), p.Swatches...),
+			Featured:         true,
+			DefaultScopes:    []string{"theme"},
+			SupportedClients: append([]string(nil), defaultSuiteSupportedClients...),
+			PackID:           p.ID,
+			DIY:              &diy,
+		})
+	}
+
+	// 2. Non-core 3D desktop companions (5 AI squad roles moved from built-in to Workshop)
+	for _, m := range workshopMascotCatalog {
+		out = append(out, WorkshopItemDTO{
+			ID:            "mascot-pack:" + m.ID,
+			App:           "pet",
+			Kind:          "mascot",
+			Name:          m.Name,
+			Author:        "OHLAO 官方角色",
+			Version:       "1.0.0",
+			Mode:          "dark",
+			Summary:       m.RoleTitle + " — " + m.Quote,
+			Tags:          []string{"3D 桌宠", "官方角色", "按需安装"},
+			Swatches:      []string{"#131722", "#1C2333", m.Accent, "#F8FAFC"},
+			Featured:      true,
+			DefaultScopes: []string{"mascot"},
+			MascotID:      m.ID,
+		})
+	}
+
+	// 3. Non-core wallpapers (6 extended atmospheric wallpapers)
+	for _, wp := range officialWallpaperPresets {
+		if IsCoreBuiltinWallpaper(wp.ID) {
+			continue
+		}
+		diy := NormalizeSkinDIYConfig(SkinDIYConfig{
+			PackID:          wp.PackID,
+			WallpaperPreset: wp.ID,
+			WallpaperFit:    "cover",
+			GlassBlur:       14,
+			BgOpacity:       90,
+		})
+		out = append(out, WorkshopItemDTO{
+			ID:               "wallpaper-pack:" + wp.ID,
+			App:              "ohlao-assistant",
+			Kind:             "wallpaper",
+			Name:             wp.Name,
+			Author:           "Craft Studio",
+			Version:          "1.0.0",
+			Mode:             wp.Mode,
+			Summary:          wp.Subtitle,
+			Tags:             []string{"桌面壁纸", wp.Mode},
+			Swatches:         append([]string(nil), wp.Colors...),
+			Featured:         true,
+			DefaultScopes:    []string{"wallpaper"},
+			SupportedClients: append([]string(nil), defaultSuiteSupportedClients...),
+			WallpaperPreview: wp.PreviewURL,
+			WallpaperID:      wp.ID,
+			DIY:              &diy,
+		})
+	}
+
+	// 4. Modular terminal / splash / sound presets (from BuiltinFeaturedWorkshopItems)
+	for _, it := range BuiltinFeaturedWorkshopItems() {
+		switch it.ID {
+		case "terminal-multi-statusline", "ohlao-arcade-squad-splash", "ohlao-mech-sound-pack", "ohlao-geek-prompt-pack":
+			out = append(out, it)
+		}
+	}
+	return out
+}
+
 func fetchWorkshopItemsOnline(kindFilter, queryFilter string) ([]WorkshopItemDTO, string, bool) {
+	return fetchWorkshopCatalogItems("", kindFilter, queryFilter, false)
+}
+
+func fetchWorkshopCatalogItems(appFilter, kindFilter, queryFilter string, includeExtensions bool) ([]WorkshopItemDTO, string, bool) {
 	origins, _ := getWorkshopOrigins()
 	cli := newWorkshopSafeHTTPClient(5 * time.Second)
+	af := strings.ToLower(strings.TrimSpace(appFilter))
+
 	endpoints := []string{
 		"/assistant-index.json",
 		"/api/v1/index?app=ohlao-assistant",
 		"/workshop-index.json",
 	}
+	if af == "pet" {
+		endpoints = []string{"/api/v1/index?app=pet"}
+	} else if af == "all" {
+		endpoints = []string{"/api/v1/index", "/workshop-index.json"}
+	}
+
+	var onlineItems []WorkshopItemDTO
+	source := "builtin-fallback"
+	offline := true
 
 	for _, origin := range origins {
 		base := strings.TrimRight(origin, "/")
@@ -393,42 +516,122 @@ func fetchWorkshopItemsOnline(kindFilter, queryFilter string) ([]WorkshopItemDTO
 			var parsed struct {
 				Items []WorkshopItemDTO `json:"items"`
 			}
-			if json.Unmarshal(body, &parsed) != nil || len(parsed.Items) == 0 {
+			if json.Unmarshal(body, &parsed) != nil {
 				continue
 			}
-			filtered := filterWorkshopItemsList(parsed.Items, kindFilter, queryFilter)
-			return filtered, origin, false
+			if len(parsed.Items) > 0 || af == "pet" {
+				onlineItems = parsed.Items
+				source = origin
+				offline = false
+				break
+			}
+		}
+		if !offline {
+			break
 		}
 	}
 
-	return filterWorkshopItemsList(BuiltinFeaturedWorkshopItems(), kindFilter, queryFilter), "builtin-fallback", true
+	if offline && !includeExtensions && af == "" {
+		return filterWorkshopItemsWithApp(BuiltinFeaturedWorkshopItems(), af, kindFilter, queryFilter), "builtin-fallback", true
+	}
+
+	merged := make([]WorkshopItemDTO, 0, len(onlineItems)+32)
+	seen := map[string]bool{}
+	for _, it := range onlineItems {
+		if it.ID != "" && !seen[it.ID] {
+			seen[it.ID] = true
+			merged = append(merged, it)
+		}
+	}
+	if includeExtensions || af == "pet" || af == "all" {
+		for _, ext := range CatalogExtensionWorkshopItems() {
+			if !seen[ext.ID] {
+				seen[ext.ID] = true
+				merged = append(merged, ext)
+			}
+		}
+	}
+	return filterWorkshopItemsWithApp(merged, af, kindFilter, queryFilter), source, offline
 }
 
 func filterWorkshopItemsList(items []WorkshopItemDTO, kindFilter, queryFilter string) []WorkshopItemDTO {
+	return filterWorkshopItemsWithApp(items, "", kindFilter, queryFilter)
+}
+
+func filterWorkshopItemsWithApp(items []WorkshopItemDTO, appFilter, kindFilter, queryFilter string) []WorkshopItemDTO {
+	af := strings.ToLower(strings.TrimSpace(appFilter))
 	kf := strings.ToLower(strings.TrimSpace(kindFilter))
 	qf := strings.ToLower(strings.TrimSpace(queryFilter))
 	diy := LoadSkinDIYConfig()
 	st := LoadSkinPersistedState()
-	installedSet := map[string]bool{}
+
+	installedWS := map[string]bool{}
 	if diy.InstalledWorkshopID != "" {
-		installedSet[diy.InstalledWorkshopID] = true
+		installedWS[diy.InstalledWorkshopID] = true
 	}
 	for _, id := range st.InstalledWorkshopIDs {
 		if id != "" {
-			installedSet[id] = true
+			installedWS[id] = true
 		}
+	}
+	installedPacks := map[string]bool{}
+	for _, id := range CoreBuiltinSkinPackIDs {
+		installedPacks[id] = true
+	}
+	for _, id := range st.InstalledSkinPackIDs {
+		installedPacks[id] = true
+	}
+	if st.ActivePack != "" {
+		installedPacks[st.ActivePack] = true
+	}
+	if diy.PackID != "" {
+		installedPacks[diy.PackID] = true
+	}
+	installedWPs := map[string]bool{}
+	for _, id := range CoreBuiltinWallpaperIDs {
+		installedWPs[id] = true
+	}
+	for _, id := range st.InstalledWallpaperIDs {
+		installedWPs[id] = true
+	}
+	if st.ActiveWallpaperID != "" {
+		installedWPs[st.ActiveWallpaperID] = true
+	}
+	installedMascots := map[string]bool{}
+	for _, id := range CoreBuiltinMascotIDs {
+		installedMascots[id] = true
+	}
+	for _, id := range st.InstalledMascotIDs {
+		installedMascots[id] = true
+	}
+	if curM := strings.ToLower(strings.TrimSpace(diy.MascotMember)); curM != "" {
+		installedMascots[curM] = true
 	}
 
 	out := make([]WorkshopItemDTO, 0, len(items))
 	for _, it := range items {
-		// 严格隔离创意工坊三大独立产品专区：排除智能体 (nisoo) 与独立桌宠 (pet/mascot)，仅展示 OHLAO 助手专区资产
 		lapp := strings.ToLower(strings.TrimSpace(it.App))
-		if lapp == "nisoo" || lapp == "erdai" || lapp == "aqi" || lapp == "pet" {
+		lk := strings.ToLower(strings.TrimSpace(it.Kind))
+		isPetItem := lapp == "pet" || lk == "mascot" || lk == "pet-skin" || lk == "pet-motion"
+
+		// Always isolate Nisoo items from assistant workshop
+		if lapp == "nisoo" || lapp == "erdai" || lapp == "aqi" {
 			continue
 		}
-		lk := strings.ToLower(strings.TrimSpace(it.Kind))
+		if af == "pet" {
+			if !isPetItem {
+				continue
+			}
+		} else if af == "" || af == "ohlao-assistant" {
+			// Default assistant query excludes pet items to preserve backward compatibility
+			if isPetItem {
+				continue
+			}
+		}
+		// af == "all" allows both assistant and pet items
+
 		switch lk {
-		case "suite", "wallpaper", "splash", "terminal", "theme", "terminal-diy", "statusline-preset", "opencode-theme", "desktop-skin", "background", "font", "bundle", "sound", "prompt", "profile", "":
+		case "suite", "wallpaper", "splash", "terminal", "theme", "terminal-diy", "statusline-preset", "opencode-theme", "desktop-skin", "background", "font", "bundle", "sound", "prompt", "profile", "mascot", "pet-skin", "pet-motion", "":
 		default:
 			continue
 		}
@@ -437,10 +640,14 @@ func filterWorkshopItemsList(items []WorkshopItemDTO, kindFilter, queryFilter st
 			switch kf {
 			case "suite":
 				matched = lk == "suite" || lk == "desktop-skin" || lk == "bundle"
+			case "theme":
+				matched = lk == "theme"
+			case "mascot", "pet":
+				matched = lk == "mascot" || lk == "pet-skin" || lk == "pet-motion"
 			case "wallpaper":
 				matched = lk == "wallpaper" || lk == "background"
 			case "terminal":
-				matched = lk == "terminal" || lk == "terminal-diy" || lk == "statusline-preset" || lk == "sound" || lk == "prompt"
+				matched = lk == "terminal" || lk == "terminal-diy" || lk == "statusline-preset" || lk == "sound" || lk == "prompt" || lk == "splash"
 			default:
 				matched = lk == kf
 			}
@@ -457,7 +664,17 @@ func filterWorkshopItemsList(items []WorkshopItemDTO, kindFilter, queryFilter st
 		if len(it.DefaultScopes) == 0 {
 			it.DefaultScopes = defaultScopesForWorkshopKind(lk)
 		}
-		it.Installed = installedSet[it.ID]
+		isInst := installedWS[it.ID]
+		if !isInst && it.PackID != "" && installedPacks[it.PackID] {
+			isInst = true
+		}
+		if !isInst && it.WallpaperID != "" && installedWPs[it.WallpaperID] {
+			isInst = true
+		}
+		if !isInst && it.MascotID != "" && installedMascots[it.MascotID] {
+			isInst = true
+		}
+		it.Installed = isInst
 		out = append(out, it)
 	}
 	return out

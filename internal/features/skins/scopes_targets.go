@@ -2282,6 +2282,103 @@ func HandleWorkshopUninstall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Fast-path uninstall for modular catalog extensions (theme-pack:*, wallpaper-pack:*, mascot-pack:*)
+	removeFromSlice := func(xs []string, target string) []string {
+		out := make([]string, 0, len(xs))
+		for _, x := range xs {
+			if x != target {
+				out = append(out, x)
+			}
+		}
+		return out
+	}
+
+	if strings.HasPrefix(wantID, "theme-pack:") {
+		packID := strings.TrimPrefix(wantID, "theme-pack:")
+		SkinMu.Lock()
+		st := LoadSkinPersistedState()
+		st.InstalledSkinPackIDs = removeFromSlice(st.InstalledSkinPackIDs, packID)
+		st.InstalledWorkshopIDs = removeFromSlice(st.InstalledWorkshopIDs, wantID)
+		if st.ActivePack == packID {
+			st.ActivePack = CoreBuiltinSkinPackIDs[0]
+		}
+		_ = saveSkinPersistedState(st)
+		diy := LoadSkinDIYConfig()
+		if diy.PackID == packID {
+			diy.PackID = CoreBuiltinSkinPackIDs[0]
+			diy, _ = SaveSkinDIYConfig(diy)
+		}
+		snap := buildSkinsStateMap()
+		SkinMu.Unlock()
+		host.EmitLog(fmt.Sprintf("已卸载工坊配色主题「%s」", packID), "ok")
+		w.Header().Set("content-type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"ok":            true,
+			"uninstalledId": wantID,
+			"diy":           diy,
+			"state":         snap,
+		})
+		return
+	}
+
+	if strings.HasPrefix(wantID, "wallpaper-pack:") {
+		wpID := strings.TrimPrefix(wantID, "wallpaper-pack:")
+		SkinMu.Lock()
+		st := LoadSkinPersistedState()
+		st.InstalledWallpaperIDs = removeFromSlice(st.InstalledWallpaperIDs, wpID)
+		st.InstalledWorkshopIDs = removeFromSlice(st.InstalledWorkshopIDs, wantID)
+		if st.ActiveWallpaperID == wpID {
+			st.ActiveWallpaperID = ""
+		}
+		_ = saveSkinPersistedState(st)
+		diy := LoadSkinDIYConfig()
+		if diy.WallpaperPreset == wpID {
+			diy.WallpaperPreset = ""
+			diy, _ = SaveSkinDIYConfig(diy)
+		}
+		snap := buildSkinsStateMap()
+		SkinMu.Unlock()
+		host.EmitLog(fmt.Sprintf("已卸载工坊壁纸「%s」", wpID), "ok")
+		w.Header().Set("content-type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"ok":            true,
+			"uninstalledId": wantID,
+			"diy":           diy,
+			"state":         snap,
+		})
+		return
+	}
+
+	if strings.HasPrefix(wantID, "mascot-pack:") {
+		memberID := strings.TrimPrefix(wantID, "mascot-pack:")
+		SkinMu.Lock()
+		st := LoadSkinPersistedState()
+		st.InstalledMascotIDs = removeFromSlice(st.InstalledMascotIDs, memberID)
+		st.InstalledWorkshopIDs = removeFromSlice(st.InstalledWorkshopIDs, wantID)
+		_ = saveSkinPersistedState(st)
+		diy := LoadSkinDIYConfig()
+		switchedFallback := false
+		if strings.EqualFold(diy.MascotMember, memberID) {
+			diy.MascotMember = CoreBuiltinMascotIDs[0]
+			diy, _ = SaveSkinDIYConfig(diy)
+			switchedFallback = true
+		}
+		snap := buildSkinsStateMap()
+		SkinMu.Unlock()
+		if switchedFallback && deps.SyncPetOverlayWithDIY != nil {
+			deps.SyncPetOverlayWithDIY(diy)
+		}
+		host.EmitLog(fmt.Sprintf("已卸载工坊桌宠「%s」", memberID), "ok")
+		w.Header().Set("content-type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"ok":            true,
+			"uninstalledId": wantID,
+			"diy":           diy,
+			"state":         snap,
+		})
+		return
+	}
+
 	SkinMu.Lock()
 	st := LoadSkinPersistedState()
 	effScopes := body.Scopes

@@ -2043,12 +2043,40 @@ const PET_PERSONA_MENU_ITEMS: &[(&str, &str)] = &[
     ("kmei", "K 妹"),
 ];
 
+const CORE_PET_PERSONA_IDS: &[&str] = &["hajimi", "gmei"];
+
 const IDM_PET_POKE: u32 = 1001;
 const IDM_PET_MINI: u32 = 1002;
 const IDM_PET_MAIN: u32 = 1003;
 const IDM_PET_APPEARANCE: u32 = 1004;
-const IDM_PET_HIDE: u32 = 1005;
+const IDM_PET_WORKSHOP: u32 = 1005;
+const IDM_PET_HIDE: u32 = 1006;
 const IDM_PET_PERSONA_BASE: u32 = 2000;
+
+fn installed_pet_personas(current_member: &str) -> Vec<(&'static str, &'static str)> {
+    let mut allowed: Vec<String> = CORE_PET_PERSONA_IDS.iter().map(|s| s.to_string()).collect();
+    if let Some(state_path) = aghub_dir().map(|d| d.join("skin-state.json")) {
+        if let Ok(raw) = std::fs::read_to_string(state_path) {
+            if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
+                if let Some(arr) = val.get("installedMascotIds").and_then(|v| v.as_array()) {
+                    for item in arr {
+                        if let Some(s) = item.as_str() {
+                            allowed.push(s.to_ascii_lowercase());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if !current_member.is_empty() {
+        allowed.push(current_member.to_ascii_lowercase());
+    }
+    PET_PERSONA_MENU_ITEMS
+        .iter()
+        .copied()
+        .filter(|(id, _)| allowed.iter().any(|a| a.eq_ignore_ascii_case(id)))
+        .collect()
+}
 
 fn to_wide_z(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
@@ -2090,8 +2118,9 @@ unsafe fn show_pet_context_menu(hwnd: HWND, ctx: &mut NativePetCtx, pt: POINT) {
 
     let current_member = lock_or_recover(&ctx.pet_state).member_id.clone();
     let in_mini = lock_or_recover(&ctx.shared).mini_mode;
+    let active_personas = installed_pet_personas(&current_member);
 
-    for (idx, (id, label)) in PET_PERSONA_MENU_ITEMS.iter().enumerate() {
+    for (idx, (id, label)) in active_personas.iter().enumerate() {
         let wide = to_wide_z(label);
         let flags = if current_member.eq_ignore_ascii_case(id) {
             MF_STRING | MF_CHECKED
@@ -2105,6 +2134,14 @@ unsafe fn show_pet_context_menu(hwnd: HWND, ctx: &mut NativePetCtx, pt: POINT) {
             PCWSTR(wide.as_ptr()),
         );
     }
+    let w_more_pets = to_wide_z("去工坊获取更多角色…");
+    let _ = AppendMenuW(sub_persona, MF_SEPARATOR, 0, PCWSTR::null());
+    let _ = AppendMenuW(
+        sub_persona,
+        MF_STRING,
+        IDM_PET_WORKSHOP as usize,
+        PCWSTR(w_more_pets.as_ptr()),
+    );
 
     let w_poke = to_wide_z("打个招呼 · 互动一下");
     let w_persona = to_wide_z("切换桌宠角色");
@@ -2181,6 +2218,12 @@ unsafe fn show_pet_context_menu(hwnd: HWND, ctx: &mut NativePetCtx, pt: POINT) {
                 show_main_with_nav(&app2, Some(r#"{"tab":"enhance"}"#.to_string()));
             });
         }
+        IDM_PET_WORKSHOP => {
+            let app2 = ctx.app.clone();
+            let _ = ctx.app.run_on_main_thread(move || {
+                show_main_with_nav(&app2, Some(r#"{"tab":"enhance","diyItem":"workshop"}"#.to_string()));
+            });
+        }
         IDM_PET_HIDE => {
             let app2 = ctx.app.clone();
             let sh2 = ctx.shared.clone();
@@ -2189,10 +2232,10 @@ unsafe fn show_pet_context_menu(hwnd: HWND, ctx: &mut NativePetCtx, pt: POINT) {
             });
         }
         c if c >= IDM_PET_PERSONA_BASE
-            && ((c - IDM_PET_PERSONA_BASE) as usize) < PET_PERSONA_MENU_ITEMS.len() =>
+            && ((c - IDM_PET_PERSONA_BASE) as usize) < active_personas.len() =>
         {
             let idx = (c - IDM_PET_PERSONA_BASE) as usize;
-            let (member_id, label) = PET_PERSONA_MENU_ITEMS[idx];
+            let (member_id, label) = active_personas[idx];
             let meta = persona_meta(member_id);
             ctx.say(
                 format!("{label} · 已切班"),

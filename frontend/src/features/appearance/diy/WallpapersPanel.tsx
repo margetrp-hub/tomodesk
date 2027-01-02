@@ -3,11 +3,15 @@ import { ChevronDown, ChevronUp, Copy, FolderOpen, Image, Sparkles, Trash2, Uplo
 import { UiBadge, UiButton } from '@ai-design-system/react/core';
 import { apiPost, authedUrl } from '@/lib/api';
 import { useApp } from '@/store/AppContext';
-import { type ExtractedPaletteResp, useSkinsStudio } from './diyStore';
+import {
+  type ExtractedPaletteResp,
+  getInstalledWallpaperIdSet,
+  useSkinsStudio,
+} from './diyStore';
 import './DiyPanels.css';
 
 export function WallpapersPanel() {
-  const { pushToast, appendLog, applyLiveWallpaper } = useApp();
+  const { pushToast, appendLog, applyLiveWallpaper, openDiyItem } = useApp();
   const {
     skinsState,
     diy,
@@ -31,7 +35,8 @@ export function WallpapersPanel() {
   const [mainFileName, setMainFileName] = useState<string>('');
   const [chatFileName, setChatFileName] = useState<string>('');
 
-  const wallpapers = skinsState?.wallpapers ?? [];
+  const installedWPSet = getInstalledWallpaperIdSet(skinsState);
+  const wallpapers = (skinsState?.wallpapers ?? []).filter((w) => installedWPSet.has(w.id));
 
   const resolvedMainPreview = (() => {
     if (mainPreviewSrc) return mainPreviewSrc;
@@ -515,7 +520,7 @@ export function WallpapersPanel() {
 
       <div className="diy-disclosure">
         <button type="button" className="diy-disclosure-sum" onClick={() => setPresetsOpen((v) => !v)}>
-          <span>内置示例壁纸 ({wallpapers.length})</span>
+          <span>已安装壁纸 ({wallpapers.length})</span>
           {presetsOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
         </button>
         {presetsOpen && (
@@ -547,6 +552,18 @@ export function WallpapersPanel() {
                   </div>
                 );
               })}
+            </div>
+            <div style={{ marginTop: 10, display: 'flex', justifyContent: 'flex-end' }}>
+              <UiButton
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  openDiyItem('workshop');
+                  window.dispatchEvent(new CustomEvent('ohlao:open-workshop', { detail: { category: 'wallpaper' } }));
+                }}
+              >
+                去创意工坊下载更多壁纸
+              </UiButton>
             </div>
           </div>
         )}

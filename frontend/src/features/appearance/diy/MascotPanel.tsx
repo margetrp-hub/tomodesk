@@ -24,9 +24,11 @@ import {
   type AgThemeCatalogResp,
   type AgThemeCommunityItem,
   type AgThemeInstalledPlugin,
+  CORE_MASCOT_IDS,
   type PetStatusResp,
   type WorkshopItemFull,
   type WorkshopListResp,
+  getInstalledMascotIdSet,
   refreshMascotPack,
   useCustomMascots,
   useMascotPack,
@@ -82,6 +84,15 @@ export function MascotPanel() {
   const [workshopLoading, setWorkshopLoading] = useState(false);
 
   const customMascots = packCustomMascots.length > 0 ? packCustomMascots : (skinsState?.customMascots ?? []);
+  const coreMascotSet = useMemo(
+    () => new Set<string>(skinsState?.coreMascotIds?.length ? skinsState.coreMascotIds : CORE_MASCOT_IDS),
+    [skinsState?.coreMascotIds],
+  );
+  const installedMascotSet = useMemo(() => getInstalledMascotIdSet(skinsState), [skinsState]);
+  const installedSquadPersonas = useMemo(
+    () => AI_SQUAD_PERSONAS.filter((h) => installedMascotSet.has(h.id)),
+    [installedMascotSet],
+  );
   const activePetType = diy.petType || (diy.mascotEnabled ? '3d' : 'off');
   const is3DActive = activePetType === '3d' && Boolean(diy.mascotEnabled);
   const isPixelActive = activePetType === 'pixel';
@@ -364,6 +375,39 @@ export function MascotPanel() {
     }
   };
 
+  const handleUninstallWorkshopMascot = async (id: string, name: string) => {
+    setBusy(true);
+    try {
+      const res = await apiPost<{ ok?: boolean; error?: string }>('/api/workshop/uninstall', {
+        id: `mascot-pack:${id}`,
+      });
+      if (!res.ok) throw new Error(res.error || '卸载失败');
+      await refreshSkins();
+      pushToast({ text: `已卸载桌宠「${name}」（随时可从工坊重新安装）`, tone: 'ok' });
+    } catch (err) {
+      pushToast({ text: err instanceof Error ? err.message : String(err), tone: 'err' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleInstallWorkshopMascot = async (item: WorkshopItemFull) => {
+    setBusy(true);
+    try {
+      const res = await apiPost<{ ok?: boolean; error?: string }>('/api/workshop/install', {
+        id: item.id,
+        applyNow: true,
+      });
+      if (!res.ok) throw new Error(res.error || '安装失败');
+      await Promise.all([refreshMascotPack(), refreshSkins(), loadWorkshopPets()]);
+      pushToast({ text: `已安装并启用桌宠「${item.name}」`, tone: 'ok' });
+    } catch (err) {
+      pushToast({ text: err instanceof Error ? err.message : String(err), tone: 'err' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleDeleteCustomMascot = async (id: string, name: string) => {
     try {
       const res = await apiPost<{ ok?: boolean; error?: string }>('/api/pet/custom-mascot', {
@@ -416,7 +460,7 @@ export function MascotPanel() {
               onClick={() => setPetTab('3d')}
             >
               <Sparkles size={13} strokeWidth={1.9} />
-              <span>AI 天团 ({AI_SQUAD_PERSONAS.length + customMascots.length})</span>
+              <span>已装 3D 桌宠 ({installedSquadPersonas.length + customMascots.length})</span>
             </button>
             <button
               type="button"
@@ -436,7 +480,7 @@ export function MascotPanel() {
               onClick={() => setPetTab('workshop')}
             >
               <Store size={13} strokeWidth={1.9} />
-              <span>工坊</span>
+              <span>桌宠工坊</span>
             </button>
           </div>
 
@@ -480,19 +524,28 @@ export function MascotPanel() {
           </div>
         </div>
 
-        {/* Tab 1: 3D 动态 */}
+        {/* Tab 1: 3D 动态（仅展示内置 2 核心 + 工坊已装 + 自定义） */}
         {petTab === '3d' && (
           <>
             <div className="diy-hero-grid">
-              {AI_SQUAD_PERSONAS.map((h) => {
+              {installedSquadPersonas.map((h) => {
                 const avatarSrc = portraitPack[h.id]?.avatar;
                 const selected = is3DActive && diy.mascotMember === h.id;
+                const canUninstall = !coreMascotSet.has(h.id);
                 return (
-                  <button
+                  <div
                     key={h.id}
-                    type="button"
+                    role="button"
+                    tabIndex={0}
                     className={`diy-hero-card${selected ? ' is-active' : ''}`}
+                    style={{ position: 'relative' }}
                     onClick={() => void handleSelect3DHero(h.id, h.name, h.idle[0])}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        void handleSelect3DHero(h.id, h.name, h.idle[0]);
+                      }
+                    }}
                   >
                     {avatarSrc ? (
                       <img
@@ -515,7 +568,22 @@ export function MascotPanel() {
                         {h.roleTitle}
                       </div>
                     </div>
-                  </button>
+                    {canUninstall && (
+                      <button
+                        type="button"
+                        className="ohlao-icon-btn"
+                        style={{ width: 22, height: 22, flexShrink: 0 }}
+                        title={`卸载 ${h.name}（可随时在工坊重装）`}
+                        aria-label={`卸载 ${h.name}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void handleUninstallWorkshopMascot(h.id, h.name);
+                        }}
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    )}
+                  </div>
                 );
               })}
 
@@ -585,6 +653,22 @@ export function MascotPanel() {
                   </div>
                 );
               })}
+
+              <button
+                type="button"
+                className="diy-hero-card diy-hero-card-add"
+                onClick={() => setPetTab('workshop')}
+              >
+                <span className="diy-hero-add-ico">
+                  <Store size={15} strokeWidth={2} />
+                </span>
+                <div className="diy-hero-info">
+                  <div className="diy-hero-name-row">
+                    <span className="diy-hero-name">从工坊获取更多</span>
+                  </div>
+                  <div className="diy-hero-role">C 妹 / 大肥鱼 / 红后等</div>
+                </div>
+              </button>
 
               <button
                 type="button"
@@ -874,44 +958,95 @@ export function MascotPanel() {
               </UiEmptyState>
             ) : (
               <div className="app-gallery-grid">
-                {workshopPets.map((item) => (
-                  <article key={item.id} className="app-item-card">
-                    <div className="app-card-media">
-                      {item.wallpaperPreview && (
-                        <img src={item.wallpaperPreview} alt={item.name} className="app-real-cover" />
-                      )}
-                      <div className="app-card-media-badges">
-                        <UiBadge variant="compound" prefix="桌宠" tone="info">
-                          {item.kind || '3D'}
-                        </UiBadge>
+                {workshopPets.map((item) => {
+                  const mid = item.mascotId || (item.id.startsWith('mascot-pack:') ? item.id.slice(12) : '');
+                  const pAvatar = mid ? portraitPack[mid]?.avatar : '';
+                  const isInst = Boolean(item.installed) || (mid ? installedMascotSet.has(mid) : false);
+                  const isCur = Boolean(mid && is3DActive && diy.mascotMember === mid);
+                  return (
+                    <article key={item.id} className={`app-item-card${isInst ? ' is-installed' : ''}`}>
+                      <div className="app-card-media">
+                        {pAvatar ? (
+                          <div
+                            className="cz-swatch-fallback"
+                            style={{
+                              background: `linear-gradient(135deg, ${item.swatches?.[0] || '#131722'} 0%, ${item.swatches?.[1] || '#1C2333'} 100%)`,
+                            }}
+                          >
+                            <img
+                              src={pAvatar}
+                              alt={item.name}
+                              className="diy-hero-avatar-img"
+                              style={{ width: 64, height: 64, borderColor: item.swatches?.[2] || 'var(--ui-accent)' }}
+                            />
+                          </div>
+                        ) : item.wallpaperPreview ? (
+                          <img src={item.wallpaperPreview} alt={item.name} className="app-real-cover" />
+                        ) : (
+                          <div
+                            className="cz-swatch-fallback"
+                            style={{
+                              background: `linear-gradient(135deg, ${item.swatches?.[0] || '#131722'} 0%, ${item.swatches?.[2] || '#38BDF8'} 100%)`,
+                            }}
+                          >
+                            <span className="cz-swatch-label">{item.name}</span>
+                          </div>
+                        )}
+                        <div className="app-card-media-badges">
+                          <UiBadge variant="compound" prefix="3D 桌宠" tone="info">
+                            {item.author === 'OHLAO 官方角色' ? '官方角色' : '社区'}
+                          </UiBadge>
+                          {isCur ? (
+                            <UiBadge variant="dot" tone="success">使用中</UiBadge>
+                          ) : isInst ? (
+                            <UiBadge variant="quiet" tone="neutral">已安装</UiBadge>
+                          ) : null}
+                        </div>
                       </div>
-                    </div>
-                    <div className="app-card-body">
-                      <div className="app-card-title-row">
-                        <span className="app-card-name">{item.name}</span>
+                      <div className="app-card-body">
+                        <div className="app-card-title-row">
+                          <span className="app-card-name">{item.name}</span>
+                        </div>
+                        {item.summary && <div className="app-card-summary">{item.summary}</div>}
+                        <div className="app-card-foot">
+                          <span className="app-card-meta">作者：{item.author || '社区创作者'}</span>
+                          <div style={{ display: 'inline-flex', gap: 6 }}>
+                            {isInst && mid && !coreMascotSet.has(mid) && (
+                              <UiButton
+                                variant="ghost"
+                                size="sm"
+                                title="卸载"
+                                disabled={busy}
+                                onClick={() => void handleUninstallWorkshopMascot(mid, item.name)}
+                              >
+                                <Trash2 size={13} />
+                              </UiButton>
+                            )}
+                            {isInst && mid ? (
+                              <UiButton
+                                variant={isCur ? 'outline' : 'primary'}
+                                size="sm"
+                                disabled={busy}
+                                onClick={() => void handleSelect3DHero(mid, item.name, item.summary)}
+                              >
+                                {isCur ? '使用中' : '启用'}
+                              </UiButton>
+                            ) : (
+                              <UiButton
+                                variant="primary"
+                                size="sm"
+                                disabled={busy}
+                                onClick={() => void handleInstallWorkshopMascot(item)}
+                              >
+                                安装并启用
+                              </UiButton>
+                            )}
+                          </div>
+                        </div>
                       </div>
-                      {item.summary && <div className="app-card-summary">{item.summary}</div>}
-                      <div className="app-card-foot">
-                        <span className="app-card-meta">作者：{item.author || '社区创作者'}</span>
-                        <UiButton
-                          variant="primary"
-                          size="sm"
-                          onClick={async () => {
-                            try {
-                              await apiPost('/api/workshop/install', { id: item.id });
-                              await Promise.all([refreshMascotPack(), refreshSkins()]);
-                              pushToast({ text: `已安装桌宠「${item.name}」`, tone: 'ok' });
-                            } catch (err) {
-                              pushToast({ text: err instanceof Error ? err.message : String(err), tone: 'err' });
-                            }
-                          }}
-                        >
-                          安装
-                        </UiButton>
-                      </div>
-                    </div>
-                  </article>
-                ))}
+                    </article>
+                  );
+                })}
               </div>
             )}
           </div>

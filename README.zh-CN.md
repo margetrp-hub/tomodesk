@@ -2,7 +2,7 @@
 
 # TomoDesk · 伴桌
 
-**面向 19 款 AI 编程工具的开源控制中枢与原生桌面伴侣**
+**面向 20 款 AI 编程工具的开源控制中枢与原生桌面伴侣**
 
 Go 核心引擎 + React 19 界面 + 开源 Rust/Tauri 2 原生桌面壳 · 跨端记忆与规则 · MCP 矩阵与本地防泄露扫描 · 多账号配额看板 · 纯 Rust 原生 3D 动态桌宠
 
@@ -18,7 +18,7 @@ Go 核心引擎 + React 19 界面 + 开源 Rust/Tauri 2 原生桌面壳 · 跨�
 
 | 模块 | 路径 | 技术栈 | 职责 |
 | :--- | :--- | :--- | :--- |
-| **核心引擎与 CLI (`tomo`)** | `cmd/tomodesk/`、`internal/` | Go 1.24（本地环回 HTTP + CLI） | 19 款 AI 客户端配置切换、额度与账单同步、记忆库、MCP 矩阵、`tomo guard`、sidecar 协议 |
+| **核心引擎与 CLI (`tomo`)** | `cmd/tomodesk/`、`internal/` | Go 1.24（本地环回 HTTP + CLI） | 20 款 AI 客户端配置切换、额度与账单同步、记忆库、MCP 矩阵、`tomo guard`、sidecar 协议 |
 | **前端控制台** | `frontend/` | React 19 + TypeScript + Craft UI | 构建期打包至 `web/dist` 并嵌入核心（构建产物不提交进 Git） |
 | **原生桌面壳** | `desktop-tauri/` | Rust + Tauri 2 + Win32 Media Foundation | 无边框原生窗、系统托盘快捷面板、轻量常驻模式（关窗仅约 24 MB / 0 WebView2）、全局热键、纯 Rust Win32 3D 视频桌宠 |
 
@@ -28,8 +28,8 @@ Go 核心引擎 + React 19 界面 + 开源 Rust/Tauri 2 原生桌面壳 · 跨�
 
 ## 核心特性
 
-1. **19 款 AI 编程工具工作台与多账号配额**
-   - 统一管理 Antigravity、Claude Code、Codex、Cursor、Gemini CLI、OpenCode、VS Code、Zed、Cline、Roo Code、DSH NEXT、Nisoo、Magpie 等 19 款工具的官方账号与任意 OpenAI / Anthropic / Sub2API / NewAPI 中转接口。
+1. **20 款 AI 编程工具工作台与多账号配额**
+   - 统一管理 Antigravity、Claude Code、Codex、Cursor、Grok Build、Gemini CLI、OpenCode、VS Code、Zed、Cline、Roo Code、DSH NEXT、Nisoo、Magpie 等 20 款工具的官方账号与任意 OpenAI / Anthropic / Sub2API / NewAPI 中转接口。
    - 实时配额条、低余量接力推荐、自动 `.bak` 备份与无损还原，所有删除操作具备内联二次确认与 5 秒 `Ctrl+Z` 撤销。
 2. **跨端记忆、规则同步与知识图谱**
    - 一键同步全局指令（`AGENTS.md` / `CLAUDE.md` / `GEMINI.md`），统一维护跨端 Markdown 记忆库，支持挂载 Obsidian 知识库与交互式知识图谱。

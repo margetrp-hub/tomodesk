@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft,
   Check,
   ChevronDown,
   ChevronUp,
@@ -9,10 +8,10 @@ import {
   GitBranch,
   Image,
   Layers,
+  Monitor,
   MoreHorizontal,
   Palette,
   RefreshCw,
-  RotateCcw,
   Search,
   SlidersHorizontal,
   Sparkles,
@@ -21,9 +20,16 @@ import {
   Trash2,
   Type,
   Upload,
-  X,
 } from 'lucide-react';
-import { UiBadge, UiButton, UiEmptyState } from '@ai-design-system/react/core';
+import {
+  ALL_BUNDLES,
+  DEFAULT_FONTS,
+  UiAppearancePicker,
+  UiBadge,
+  UiButton,
+  UiEmptyState,
+  withThemeTransition,
+} from '@ai-design-system/react/core';
 import { UiDrawer, UiDropdownMenu, UiTabs, type UiMenuItem } from '@ai-design-system/react/primitives';
 import { UiGlowBorder } from '@ai-design-system/react/effects';
 import { apiGet, apiPost, authedUrl, openExternalUrl } from '@/lib/api';
@@ -42,9 +48,17 @@ import {
   type AgThemeCatalogResp,
   type AgThemeCommunityItem,
   type AgThemeInstalledPlugin,
+  CORE_SKIN_PACK_IDS,
   type CraftSkinPack,
   type SkinReceiptItem,
+  type WorkshopItemFull,
+  type WorkshopListResp,
+  getInstalledMascotIdSet,
+  getInstalledPackIdSet,
+  getInstalledWallpaperIdSet,
+  refreshMascotPack,
   useCustomMascots,
+  useMascotPack,
   useSkinsStudio,
 } from './diy/diyStore';
 import { useApp } from '@/store/AppContext';
@@ -52,8 +66,12 @@ import './diy/DiyPanels.css';
 import './DiyStudioPage.css';
 import './AppearancePage.css';
 
-type ThemeSourceTab = 'clients' | 'installed' | 'workshop';
-type WorkshopFilter = 'all' | 'uninstalled';
+type HeroSection = 'app-theme' | 'themes' | 'pet' | 'workshop';
+type ClientThemeSubTab = 'clients' | 'installed';
+type WorkshopCategory = 'all' | 'theme' | 'mascot' | 'wallpaper' | 'terminal';
+type WorkshopInstallFilter = 'all' | 'uninstalled';
+
+const CURATED_APP_PACK_IDS = ['paper', 'liquid', 'frost-gold', 'ink'] as const;
 
 interface AppearanceModuleDef {
   id: string;
@@ -67,28 +85,12 @@ interface AppearanceModuleDef {
 
 const APPEARANCE_MODULES: AppearanceModuleDef[] = [
   {
-    id: 'themes',
-    group: '全端通用',
-    label: '主题',
-    sub: '全端配色与 .agtheme',
-    pickerScope: 'theme',
-    icon: Palette,
-  },
-  {
     id: 'wallpapers',
     group: '全端通用',
     label: '壁纸',
     sub: '主页与对话背景',
     pickerScope: 'wallpaper',
     icon: Image,
-  },
-  {
-    id: 'pet',
-    group: '全端通用',
-    label: '桌宠',
-    sub: '3D 动态 · 像素 · Live2D',
-    scopeBadge: '单只互斥',
-    icon: Sparkles,
   },
   {
     id: 'editor',
@@ -240,6 +242,11 @@ export function AppearancePage() {
     pushToast,
     appendLog,
     setWorkshopPublishOpen,
+    appearance,
+    resolvedMode,
+    setAppearance,
+    applyAppearanceBundle,
+    resetAppearance,
     liveSkinTheme,
     applyLiveSkinTheme,
     liveWallpaper,
@@ -257,38 +264,46 @@ export function AppearancePage() {
     saveDiyScopes,
     restoreScopes,
     readFileAsBase64,
+    workshopRevision,
   } = useSkinsStudio();
   const customMascots = useCustomMascots();
+  const portraitPack = useMascotPack();
 
-  const activeModule = useMemo(
+  const isAdvancedModule =
+    diyItem === 'wallpapers' ||
+    diyItem === 'editor' ||
+    diyItem === 'splash-sound' ||
+    diyItem === 'ag-sidebar' ||
+    diyItem === 'cli-hud';
+
+  const activeAdvancedModule = useMemo(
     () => APPEARANCE_MODULES.find((m) => m.id === diyItem) ?? APPEARANCE_MODULES[0],
     [diyItem],
   );
 
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const [themeTab, setThemeTab] = useState<ThemeSourceTab>('clients');
-  const [workshopFilter, setWorkshopFilter] = useState<WorkshopFilter>('all');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [paletteTuneOpen, setPaletteTuneOpen] = useState(false);
-  const [lastHeroTab, setLastHeroTab] = useState<'pet' | 'themes'>('pet');
-
-  const isAdvancedModule =
-    activeModule.id === 'wallpapers' ||
-    activeModule.id === 'editor' ||
-    activeModule.id === 'splash-sound' ||
-    activeModule.id === 'ag-sidebar' ||
-    activeModule.id === 'cli-hud';
-  const heroTab: 'pet' | 'themes' =
-    activeModule.id === 'pet' ? 'pet' : activeModule.id === 'themes' ? 'themes' : lastHeroTab;
+  const [lastHeroSection, setLastHeroSection] = useState<HeroSection>('themes');
+  const heroSection: HeroSection =
+    diyItem === 'app-theme' || diyItem === 'themes' || diyItem === 'pet' || diyItem === 'workshop'
+      ? diyItem
+      : lastHeroSection;
 
   useEffect(() => {
-    if (activeModule.id === 'pet' || activeModule.id === 'themes') {
-      setLastHeroTab(activeModule.id);
+    if (diyItem === 'app-theme' || diyItem === 'themes' || diyItem === 'pet' || diyItem === 'workshop') {
+      setLastHeroSection(diyItem);
     }
-  }, [activeModule.id]);
+  }, [diyItem]);
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [clientThemeSub, setClientThemeSub] = useState<ClientThemeSubTab>('clients');
+  const [workshopCat, setWorkshopCat] = useState<WorkshopCategory>('all');
+  const [workshopFilter, setWorkshopFilter] = useState<WorkshopInstallFilter>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [paletteTuneOpen, setPaletteTuneOpen] = useState(false);
 
   const [catalog, setCatalog] = useState<AgThemeCatalogResp | null>(null);
   const [catalogLoading, setCatalogLoading] = useState(false);
+  const [workshopItems, setWorkshopItems] = useState<WorkshopItemFull[]>([]);
+  const [workshopLoading, setWorkshopLoading] = useState(false);
   const [refreshingAll, setRefreshingAll] = useState(false);
   const [repoUrl, setRepoUrl] = useState('');
   const [busyId, setBusyId] = useState('');
@@ -299,6 +314,27 @@ export function AppearancePage() {
     variantLabel: string;
     text: string;
   } | null>(null);
+
+  // Listen for cross-panel jump into Workshop with a preselected category
+  useEffect(() => {
+    const onOpenWorkshop = (ev: Event) => {
+      const cat = (ev as CustomEvent<{ category?: WorkshopCategory }>).detail?.category;
+      if (cat && ['all', 'theme', 'mascot', 'wallpaper', 'terminal'].includes(cat)) {
+        setWorkshopCat(cat);
+      }
+      setDiyItem('workshop');
+    };
+    window.addEventListener('ohlao:open-workshop', onOpenWorkshop);
+    return () => window.removeEventListener('ohlao:open-workshop', onOpenWorkshop);
+  }, [setDiyItem]);
+
+  // Curated 4 assistant themes (compatible across CraftUI 27.101.1 & 27.102.2)
+  const curatedAppBundles = useMemo(() => {
+    const list = CURATED_APP_PACK_IDS
+      .map((id) => ALL_BUNDLES.find((b) => b.id === id || b.packId === id))
+      .filter((b): b is (typeof ALL_BUNDLES)[number] => Boolean(b));
+    return list.length > 0 ? list : ALL_BUNDLES.slice(0, 4);
+  }, []);
 
   const loadCatalog = useCallback(async () => {
     setCatalogLoading(true);
@@ -312,9 +348,22 @@ export function AppearancePage() {
     }
   }, [pushToast]);
 
+  const loadWorkshopCatalog = useCallback(async () => {
+    setWorkshopLoading(true);
+    try {
+      const res = await apiGet<WorkshopListResp>('/api/workshop/items?app=all&includeCatalog=1');
+      setWorkshopItems(Array.isArray(res?.items) ? res.items : []);
+    } catch {
+      setWorkshopItems([]);
+    } finally {
+      setWorkshopLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     void loadCatalog();
-  }, [loadCatalog]);
+    void loadWorkshopCatalog();
+  }, [loadCatalog, loadWorkshopCatalog, workshopRevision]);
 
   const userInstalledPlugins = useMemo(
     () => (catalog?.installed ?? []).filter((pl) => !pl.isOhlaoManaged),
@@ -325,7 +374,18 @@ export function AppearancePage() {
     [userInstalledPlugins],
   );
 
-  const builtinPacks = skinsState?.packs ?? [];
+  const corePackSet = useMemo(
+    () => new Set<string>(skinsState?.corePackIds?.length ? skinsState.corePackIds : CORE_SKIN_PACK_IDS),
+    [skinsState?.corePackIds],
+  );
+  const installedPackSet = useMemo(() => getInstalledPackIdSet(skinsState), [skinsState]);
+  const installedWPSet = useMemo(() => getInstalledWallpaperIdSet(skinsState), [skinsState]);
+  const installedMascotSet = useMemo(() => getInstalledMascotIdSet(skinsState), [skinsState]);
+
+  const installedBuiltinPacks = useMemo(
+    () => (skinsState?.packs ?? []).filter((p) => installedPackSet.has(p.id)),
+    [skinsState?.packs, installedPackSet],
+  );
   const activePackId = diy.packId || skinsState?.activePack || '';
 
   const filteredInstalledPlugins = useMemo(() => {
@@ -337,35 +397,128 @@ export function AppearancePage() {
     });
   }, [userInstalledPlugins, searchQuery]);
 
-  const filteredBuiltinPacks = useMemo(() => {
+  const filteredInstalledPacks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return builtinPacks.filter((p) => {
+    return installedBuiltinPacks.filter((p) => {
       if (!q) return true;
       const hay = `${p.name} ${p.subtitle || ''} ${p.desc || ''} ${p.author || ''} ${p.id}`.toLowerCase();
       return hay.includes(q);
     });
-  }, [builtinPacks, searchQuery]);
+  }, [installedBuiltinPacks, searchQuery]);
 
-  const allCommunityItems = catalog?.community ?? [];
-  const uninstalledCount = useMemo(
-    () => allCommunityItems.filter((it) => !installedPluginIds.has(it.pluginId)).length,
-    [allCommunityItems, installedPluginIds],
+  // Split unified Workshop catalog into clean categories (avoiding duplicate .agtheme cards)
+  const communityAgThemes = catalog?.community ?? [];
+  const workshopThemePacks = useMemo(
+    () => workshopItems.filter((it) => it.kind === 'theme' || it.id.startsWith('theme-pack:')),
+    [workshopItems],
+  );
+  const workshopMascotItems = useMemo(
+    () =>
+      workshopItems.filter(
+        (it) =>
+          it.kind === 'mascot' ||
+          it.kind === 'pet-skin' ||
+          it.kind === 'pet-motion' ||
+          it.id.startsWith('mascot-pack:'),
+      ),
+    [workshopItems],
+  );
+  const workshopWallpaperItems = useMemo(
+    () =>
+      workshopItems.filter(
+        (it) => it.kind === 'wallpaper' || it.kind === 'background' || it.id.startsWith('wallpaper-pack:'),
+      ),
+    [workshopItems],
+  );
+  const workshopTerminalItems = useMemo(
+    () =>
+      workshopItems.filter((it) =>
+        ['terminal', 'terminal-diy', 'statusline-preset', 'splash', 'sound', 'prompt'].includes(it.kind),
+      ),
+    [workshopItems],
   );
 
-  const filteredWorkshopItems = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return allCommunityItems.filter((item) => {
-      const isInst = installedPluginIds.has(item.pluginId);
-      if (workshopFilter === 'uninstalled' && isInst) return false;
+  const isWorkshopItemInstalled = useCallback(
+    (item: WorkshopItemFull): boolean => {
+      if (item.packId && installedPackSet.has(item.packId)) return true;
+      if (item.wallpaperId && installedWPSet.has(item.wallpaperId)) return true;
+      if (item.mascotId && installedMascotSet.has(item.mascotId)) return true;
+      if (item.installed) return true;
+      return Boolean(skinsState?.installedWorkshopIds?.includes(item.id));
+    },
+    [installedPackSet, installedWPSet, installedMascotSet, skinsState?.installedWorkshopIds],
+  );
+
+  const matchesSearch = useCallback(
+    (hay: string) => {
+      const q = searchQuery.trim().toLowerCase();
       if (!q) return true;
-      const hay = `${item.displayName || ''} ${item.name || ''} ${item.authorName || ''} ${item.description || ''}`.toLowerCase();
-      return hay.includes(q);
+      return hay.toLowerCase().includes(q);
+    },
+    [searchQuery],
+  );
+
+  const visibleAgThemes = useMemo(() => {
+    if (workshopCat !== 'all' && workshopCat !== 'theme') return [];
+    return communityAgThemes.filter((it) => {
+      const inst = installedPluginIds.has(it.pluginId);
+      if (workshopFilter === 'uninstalled' && inst) return false;
+      return matchesSearch(`${it.displayName || ''} ${it.name || ''} ${it.authorName || ''} ${it.description || ''}`);
     });
-  }, [allCommunityItems, installedPluginIds, workshopFilter, searchQuery]);
+  }, [workshopCat, communityAgThemes, installedPluginIds, workshopFilter, matchesSearch]);
+
+  const visibleWsThemes = useMemo(() => {
+    if (workshopCat !== 'all' && workshopCat !== 'theme') return [];
+    return workshopThemePacks.filter((it) => {
+      if (workshopFilter === 'uninstalled' && isWorkshopItemInstalled(it)) return false;
+      return matchesSearch(`${it.name} ${it.summary || ''} ${it.author || ''} ${(it.tags ?? []).join(' ')}`);
+    });
+  }, [workshopCat, workshopThemePacks, workshopFilter, isWorkshopItemInstalled, matchesSearch]);
+
+  const visibleWsMascots = useMemo(() => {
+    if (workshopCat !== 'all' && workshopCat !== 'mascot') return [];
+    return workshopMascotItems.filter((it) => {
+      if (workshopFilter === 'uninstalled' && isWorkshopItemInstalled(it)) return false;
+      return matchesSearch(`${it.name} ${it.summary || ''} ${it.author || ''} ${(it.tags ?? []).join(' ')}`);
+    });
+  }, [workshopCat, workshopMascotItems, workshopFilter, isWorkshopItemInstalled, matchesSearch]);
+
+  const visibleWsWallpapers = useMemo(() => {
+    if (workshopCat !== 'all' && workshopCat !== 'wallpaper') return [];
+    return workshopWallpaperItems.filter((it) => {
+      if (workshopFilter === 'uninstalled' && isWorkshopItemInstalled(it)) return false;
+      return matchesSearch(`${it.name} ${it.summary || ''} ${it.author || ''} ${(it.tags ?? []).join(' ')}`);
+    });
+  }, [workshopCat, workshopWallpaperItems, workshopFilter, isWorkshopItemInstalled, matchesSearch]);
+
+  const visibleWsTerminal = useMemo(() => {
+    if (workshopCat !== 'all' && workshopCat !== 'terminal') return [];
+    return workshopTerminalItems.filter((it) => {
+      if (workshopFilter === 'uninstalled' && isWorkshopItemInstalled(it)) return false;
+      return matchesSearch(`${it.name} ${it.summary || ''} ${it.author || ''} ${(it.tags ?? []).join(' ')}`);
+    });
+  }, [workshopCat, workshopTerminalItems, workshopFilter, isWorkshopItemInstalled, matchesSearch]);
+
+  const totalWorkshopCount =
+    communityAgThemes.length +
+    workshopThemePacks.length +
+    workshopMascotItems.length +
+    workshopWallpaperItems.length +
+    workshopTerminalItems.length;
+
+  const visibleWorkshopTotal =
+    visibleAgThemes.length +
+    visibleWsThemes.length +
+    visibleWsMascots.length +
+    visibleWsWallpapers.length +
+    visibleWsTerminal.length;
 
   const equippedDotMap = useMemo<Record<string, boolean>>(() => {
     const scopes = skinsState?.activeScopes ?? {};
-    const hasPet = (diy.petType === '3d' && Boolean(diy.mascotEnabled)) || diy.petType === 'pixel' || (diy.petType === 'codex' && Boolean(diy.mascotEnabled));
+    const hasPet =
+      (diy.petType === '3d' && Boolean(diy.mascotEnabled)) ||
+      diy.petType === 'pixel' ||
+      (diy.petType === 'codex' && Boolean(diy.mascotEnabled));
     return {
       themes: Boolean(liveSkinTheme || scopes.theme || skinsState?.activePack),
       wallpapers: Boolean(liveWallpaper?.src || skinsState?.activeWallpaperId || diy.wallpaperUrl),
@@ -377,14 +530,13 @@ export function AppearancePage() {
     };
   }, [skinsState, hooksState, diy, liveSkinTheme, liveWallpaper]);
 
-  // Equipped orthogonal slot summary
   const activeThemeLabel = useMemo(() => {
     if (liveSkinTheme?.name) return liveSkinTheme.name;
-    const foundPack = builtinPacks.find((p) => p.id === activePackId);
+    const foundPack = (skinsState?.packs ?? []).find((p) => p.id === activePackId);
     if (foundPack) return foundPack.name;
     const foundPlug = userInstalledPlugins.find((p) => p.pluginId === catalog?.activePluginId);
     return foundPlug?.displayName || activePackId || '默认';
-  }, [liveSkinTheme?.name, builtinPacks, activePackId, userInstalledPlugins, catalog?.activePluginId]);
+  }, [liveSkinTheme?.name, skinsState?.packs, activePackId, userInstalledPlugins, catalog?.activePluginId]);
 
   const activeWallpaperLabel = useMemo(() => {
     if (liveWallpaper?.label) return liveWallpaper.label;
@@ -402,9 +554,7 @@ export function AppearancePage() {
         diy.mascotMember;
       return `3D · ${name}`;
     }
-    if (pt === 'codex' && diy.mascotEnabled) {
-      return `Codex · ${diy.codexPetId || '精灵宠'}`;
-    }
+    if (pt === 'codex' && diy.mascotEnabled) return `Codex · ${diy.codexPetId || '精灵宠'}`;
     if (pt === 'pixel') {
       const name =
         userInstalledPlugins.find((p) => p.pluginId === diy.pixelPetPluginId)?.displayName ||
@@ -414,27 +564,6 @@ export function AppearancePage() {
     }
     return '';
   }, [diy.petType, diy.mascotEnabled, diy.mascotMember, diy.pixelPetPluginId, diy.codexPetId, customMascots, userInstalledPlugins]);
-
-  const activeEditorLabel = useMemo(() => {
-    if (diy.fontFamily) return diy.fontFamily.split(',')[0].replace(/['"]/g, '');
-    if (diy.smoothCursor) return '丝滑光标';
-    return '';
-  }, [diy.fontFamily, diy.smoothCursor]);
-
-  const activeSplashSoundLabel = useMemo(() => {
-    const parts: string[] = [];
-    if (diy.splashEnabled) parts.push(diy.splashVideoFile ? '1080p开屏' : diy.splashPreset || '开屏');
-    if (diy.soundEnabled && diy.soundPack && diy.soundPack !== 'off') parts.push(diy.soundPack);
-    return parts.join(' + ');
-  }, [diy.splashEnabled, diy.splashVideoFile, diy.splashPreset, diy.soundEnabled, diy.soundPack]);
-
-  const activeTerminalLabel = useMemo(() => {
-    const parts: string[] = [];
-    if (diy.chatColumnStyle && diy.chatColumnStyle !== 'none') parts.push('动态侧栏');
-    if (hooksState?.statusline?.enabled) parts.push('HUD');
-    if (diy.promptEngine && diy.promptEngine !== 'off') parts.push(diy.promptEngine);
-    return parts.join(' + ');
-  }, [diy.chatColumnStyle, hooksState?.statusline?.enabled, diy.promptEngine]);
 
   const handleUnequipSlot = async (slotId: string) => {
     try {
@@ -450,15 +579,22 @@ export function AppearancePage() {
           scopes: ['wallpaper'],
           applyNow: true,
         });
-        pushToast({ text: '已卸下壁纸（保留其他模块）', tone: 'ok' });
+        pushToast({ text: '已卸下壁纸', tone: 'ok' });
         return;
       }
       if (slotId === 'pet') {
         await saveDiyScopes({
-          diyPatch: { petType: 'off', mascotEnabled: false, desktopOverlay: false, composerPetDisabled: true, pixelPetPluginId: '', codexPetId: '' },
+          diyPatch: {
+            petType: 'off',
+            mascotEnabled: false,
+            desktopOverlay: false,
+            composerPetDisabled: true,
+            pixelPetPluginId: '',
+            codexPetId: '',
+          },
           applyNow: true,
         });
-        pushToast({ text: '已关闭桌宠（保留其他模块）', tone: 'ok' });
+        pushToast({ text: '已关闭桌宠', tone: 'ok' });
         return;
       }
       if (slotId === 'editor') {
@@ -544,12 +680,11 @@ export function AppearancePage() {
       pushToast({
         text:
           syncedN > 0
-            ? `已启用「${chosen.label}」（助手已实时变色，已同步其他 ${syncedN} 端）`
-            : `已启用「${chosen.label}」（助手已实时变色）`,
+            ? `已启用「${chosen.label}」（已同步其他 ${syncedN} 端）`
+            : `已启用「${chosen.label}」`,
         tone: 'ok',
-        durationMs: 5200,
+        durationMs: 4200,
       });
-      // Mascot reacts to the new look (appearance <-> pet linkage).
       window.dispatchEvent(new CustomEvent('ohlao:mascot-say', {
         detail: { line: `新主题「${chosen.label}」上身啦，好看吗？` },
       }));
@@ -560,7 +695,7 @@ export function AppearancePage() {
     }
   };
 
-  const handleInstallCommunity = async (item: AgThemeCommunityItem) => {
+  const handleInstallCommunityAgTheme = async (item: AgThemeCommunityItem) => {
     setBusyId(`inst:${item.id}`);
     try {
       const nonAgTargets = selectedTargets.filter((t) => t !== 'antigravity');
@@ -582,6 +717,56 @@ export function AppearancePage() {
         await refreshSkins();
         pushToast({ text: `已安装「${item.displayName || item.name}」`, tone: 'ok' });
       }
+    } catch (err) {
+      pushToast({ text: err instanceof Error ? err.message : String(err), tone: 'err' });
+    } finally {
+      setBusyId('');
+    }
+  };
+
+  const handleInstallWorkshopItem = async (item: WorkshopItemFull, applyNow = true) => {
+    setBusyId(`ws:${item.id}`);
+    try {
+      const targets =
+        applyNow && !item.id.startsWith('mascot-pack:') && selectedTargets.length > 0
+          ? selectedTargets
+          : undefined;
+      const res = await apiPost<{ ok?: boolean; error?: string }>('/api/workshop/install', {
+        id: item.id,
+        applyNow,
+        ...(targets ? { targets } : {}),
+      });
+      if (res && res.ok === false) throw new Error(res.error || '安装失败');
+      await Promise.all([refreshSkins(), loadWorkshopCatalog(), item.id.startsWith('mascot-pack:') ? refreshMascotPack() : Promise.resolve()]);
+      if (applyNow && item.wallpaperId) {
+        applyLiveWallpaper({
+          src: authedUrl(`/api/skins/wallpaper-preview?id=${encodeURIComponent(item.wallpaperId)}`),
+          opacity: diy.bgOpacity ?? 84,
+          fit: diy.wallpaperFit || 'cover',
+          label: item.name,
+        });
+      }
+      pushToast({
+        text: applyNow ? `已安装并启用「${item.name}」` : `已安装「${item.name}」到本地素材库`,
+        tone: 'ok',
+      });
+    } catch (err) {
+      pushToast({ text: err instanceof Error ? err.message : String(err), tone: 'err' });
+    } finally {
+      setBusyId('');
+    }
+  };
+
+  const handleUninstallWorkshopItem = async (id: string, name: string) => {
+    setBusyId(`wsrm:${id}`);
+    try {
+      const res = await apiPost<{ ok?: boolean; error?: string }>('/api/workshop/uninstall', { id });
+      if (res && res.ok === false) throw new Error(res.error || '卸载失败');
+      if (id.startsWith('theme-pack:') && liveSkinTheme?.id === id.slice(11)) {
+        applyLiveSkinTheme(null);
+      }
+      await Promise.all([refreshSkins(), loadWorkshopCatalog()]);
+      pushToast({ text: `已卸载「${name}」（可随时在工坊重装）`, tone: 'ok' });
     } catch (err) {
       pushToast({ text: err instanceof Error ? err.message : String(err), tone: 'err' });
     } finally {
@@ -612,7 +797,8 @@ export function AppearancePage() {
       const installed = fresh.installed?.find((p) => p.pluginId === res.pluginId);
       if (installed) {
         await handleActivatePlugin(installed);
-        setThemeTab('installed');
+        setDiyItem('themes');
+        setClientThemeSub('installed');
       } else {
         await refreshSkins();
         pushToast({ text: `已安装「${res.plugin?.displayName || trimmed}」`, tone: 'ok' });
@@ -640,7 +826,8 @@ export function AppearancePage() {
       const installed = fresh.installed?.find((p) => p.pluginId === res.pluginId);
       if (installed) {
         await handleActivatePlugin(installed);
-        setThemeTab('installed');
+        setDiyItem('themes');
+        setClientThemeSub('installed');
       }
     } catch (err) {
       pushToast({ text: err instanceof Error ? err.message : String(err), tone: 'err' });
@@ -696,9 +883,9 @@ export function AppearancePage() {
       const count = res.applied?.length ?? 0;
       appendLog(`已启用主题「${pack.name}」并同步 ${count} 端`, 'ok');
       pushToast({
-        text: `已启用「${pack.name}」（助手已实时变色，已同步 ${count} 端）`,
+        text: `已启用「${pack.name}」（已同步 ${count} 端）`,
         tone: 'ok',
-        durationMs: 4800,
+        durationMs: 4200,
       });
     } catch (err) {
       pushToast({ text: err instanceof Error ? err.message : String(err), tone: 'err' });
@@ -719,35 +906,22 @@ export function AppearancePage() {
   const handleRefreshAll = async () => {
     setRefreshingAll(true);
     try {
-      await Promise.all([refreshAll(), loadCatalog()]);
+      await Promise.all([refreshAll(), loadCatalog(), loadWorkshopCatalog()]);
     } finally {
       setRefreshingAll(false);
     }
   };
 
-  const totalInstalledThemes = userInstalledPlugins.length + builtinPacks.length;
+  const totalInstalledThemes = userInstalledPlugins.length + installedBuiltinPacks.length;
 
-  const equippedSlots = [
-    { id: 'themes', label: '主题', val: activeThemeLabel, equipped: Boolean(activeThemeLabel) },
-    { id: 'wallpapers', label: '壁纸', val: activeWallpaperLabel || '未选', equipped: Boolean(activeWallpaperLabel) },
-    { id: 'pet', label: '桌宠', val: activePetLabel || '关闭', equipped: Boolean(activePetLabel) },
-    { id: 'editor', label: '字体光标', val: activeEditorLabel || '默认', equipped: Boolean(activeEditorLabel) },
-    { id: 'splash-sound', label: '开屏音效', val: activeSplashSoundLabel || '关闭', equipped: Boolean(activeSplashSoundLabel) },
-    { id: 'cli-hud', label: '终端扩展', val: activeTerminalLabel || '未配', equipped: Boolean(activeTerminalLabel) },
-  ];
-
-  const slotTitleById = useMemo(
-    () => new Map(equippedSlots.map((s) => [s.id, `${s.label}：${s.val}`])),
-    [equippedSlots],
-  );
-  const advancedModules = useMemo(
-    () => APPEARANCE_MODULES.filter((m) => m.id !== 'pet' && m.id !== 'themes'),
-    [],
-  );
-  const equippedRemovable = equippedSlots.filter((s) => s.equipped);
+  const equippedRemovable = [
+    { id: 'themes', label: '各端主题预览', val: activeThemeLabel, equipped: Boolean(liveSkinTheme) },
+    { id: 'wallpapers', label: '壁纸', val: activeWallpaperLabel, equipped: Boolean(activeWallpaperLabel) },
+    { id: 'pet', label: '桌宠', val: activePetLabel, equipped: Boolean(activePetLabel) },
+  ].filter((s) => s.equipped);
 
   const moreMenuItems: UiMenuItem[] = [
-    ...advancedModules.map((m) => ({
+    ...APPEARANCE_MODULES.map((m) => ({
       id: `adv:${m.id}`,
       label: equippedDotMap[m.id] ? `${m.label} · 已启用` : m.label,
     })),
@@ -775,7 +949,7 @@ export function AppearancePage() {
 
   return (
     <main className="ohlao-inset-pane" aria-label="外观与桌宠">
-      {/* Streamlined 2-stage hero bar (桌宠 | 主题与工坊) + 高级外观 drawer trigger */}
+      {/* Clean 4-Category Hero Bar: 助手主题 | 各端主题 | 桌宠 | 创意工坊 */}
       <div className="hub-topbar">
         <div className="hub-topbar-title">
           <Sparkles size={16} strokeWidth={1.9} />
@@ -786,12 +960,14 @@ export function AppearancePage() {
           variant="segment"
           size="sm"
           hidePanels
-          label="桌宠与主题切换"
-          value={heroTab}
+          label="外观分类切换"
+          value={heroSection}
           onValueChange={(v) => setDiyItem(v)}
           items={[
+            { value: 'app-theme', label: '助手主题' },
+            { value: 'themes', label: '各端主题' },
             { value: 'pet', label: '桌宠' },
-            { value: 'themes', label: '主题' },
+            { value: 'workshop', label: '创意工坊', badge: totalWorkshopCount },
           ]}
         />
 
@@ -800,16 +976,16 @@ export function AppearancePage() {
             variant={isAdvancedModule ? 'primary' : 'outline'}
             size="sm"
             title="壁纸、字体光标、开机音效、Antigravity 侧栏与 CLI 状态栏"
-            onClick={() => setDiyItem(isAdvancedModule ? heroTab : 'wallpapers')}
+            onClick={() => setDiyItem(isAdvancedModule ? heroSection : 'wallpapers')}
           >
             <SlidersHorizontal size={13} strokeWidth={1.9} />
-            <span>高级外观</span>
+            <span>高级微调</span>
           </UiButton>
           <UiButton
             variant="ghost"
             size="sm"
             loading={refreshingAll}
-            title="刷新主题目录与同步状态"
+            title="刷新目录与同步状态"
             aria-label="刷新"
             onClick={() => void handleRefreshAll()}
           >
@@ -818,18 +994,18 @@ export function AppearancePage() {
           <UiButton
             variant="outline"
             size="sm"
-            title="将主题、壁纸、桌宠或终端配置投稿至创意工坊"
+            title="投稿主题、壁纸、桌宠或终端配置至创意工坊"
             onClick={() => setWorkshopPublishOpen(true)}
           >
             <Upload size={13} strokeWidth={1.9} />
-            <span>投稿工坊</span>
+            <span>投稿</span>
           </UiButton>
           <UiDropdownMenu
             label="外观更多操作"
             items={moreMenuItems}
             onSelect={handleMoreMenuSelect}
             trigger={
-              <UiButton variant="ghost" size="sm" title="已装扮管理与还原默认" aria-label="已装扮管理与还原默认">
+              <UiButton variant="ghost" size="sm" title="高级模块与恢复默认" aria-label="高级模块与恢复默认">
                 <MoreHorizontal size={14} strokeWidth={2} />
               </UiButton>
             }
@@ -837,285 +1013,425 @@ export function AppearancePage() {
         </div>
       </div>
 
-      {/* 按端 DIY 为主段：适用端勾选器退役，点端进详情换装；素材在素材库 tab */}
       <SkinApplyReceiptBar items={lastReceipt} />
 
       <div className="diy-stage-body">
-          {/* Persistent Theme Stage Header — ONE mounted UiTabs keeps dual-spring sliding animation across all 3 sub-views */}
-          {heroTab === 'themes' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12, paddingBottom: 14 }}>
-              <div className="app-toolbar">
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', flex: 1 }}>
-                  <UiTabs
-                    variant="segment"
-                    size="sm"
-                    hidePanels
-                    label="外观组织方式"
-                    value={themeTab}
-                    onValueChange={(v) => setThemeTab(v as ThemeSourceTab)}
-                    items={[
-                      { value: 'clients', label: '按端装扮' },
-                      { value: 'installed', label: '已安装', badge: totalInstalledThemes },
-                      { value: 'workshop', label: '工坊', badge: allCommunityItems.length },
-                    ]}
-                  />
-                  {themeTab !== 'clients' && (
-                    <div className="app-search-wrap">
-                      <Search size={14} className="app-search-icon" />
-                      <input
-                        type="text"
-                        className="app-search-inp"
-                        value={searchQuery}
-                        placeholder={themeTab === 'installed' ? '搜索已装主题…' : '搜索工坊素材或作者…'}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                      />
-                    </div>
-                  )}
-                  {themeTab === 'workshop' && (
-                    <UiTabs
-                      variant="segment"
-                      size="sm"
-                      hidePanels
-                      label="工坊主题筛选"
-                      value={workshopFilter}
-                      onValueChange={(v) => setWorkshopFilter(v as WorkshopFilter)}
-                      items={[
-                        { value: 'all', label: '全部', badge: allCommunityItems.length },
-                        { value: 'uninstalled', label: '未安装', badge: uninstalledCount },
-                      ]}
-                    />
-                  )}
-                </div>
-                {themeTab === 'workshop' && (
-                  <UiButton variant="ghost" size="sm" loading={catalogLoading} onClick={() => void loadCatalog()}>
-                    {!catalogLoading && <RefreshCw size={13} strokeWidth={1.9} />}
-                    <span>刷新素材</span>
-                  </UiButton>
-                )}
+        {/* Category 1: 助手本体主题（精选 4 款：温润纸墨 / 液态玻璃 / 黑金奢曜 / 极简工程） */}
+        {heroSection === 'app-theme' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 920 }}>
+            <div className="app-effect-strip">
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                <Monitor size={14} strokeWidth={1.9} />
+                <span>
+                  仅作用于 <strong>OHLAO 助手</strong> 界面本身；精选 4 套核心风格，保持纯净轻盈。
+                </span>
               </div>
-
-              {/* Hero Stage 1a: 按端 DIY */}
-              {themeTab === 'clients' && <ClientDiyWall />}
-
-              {/* Hero Stage 1b: 素材库 · 已安装 */}
-              {themeTab === 'installed' && (
-                <>
-
-              <div className="app-gallery-grid">
-                {/* 1A. Installed community .agtheme themes — unified card format */}
-                {filteredInstalledPlugins.map((pl) => {
-                  const selVar = getSelectedVariant(pl);
-                  const isPluginActive =
-                    catalog?.activePluginId === pl.pluginId ||
-                    Boolean(liveSkinTheme?.id.startsWith(`${pl.pluginId}:`));
-                  const vars = pl.variants ?? [];
-                  const guideForThis = lastGuide?.pluginId === pl.pluginId ? lastGuide : null;
-
-                  const card = (
-                    <article
-                      key={isPluginActive ? undefined : pl.pluginId}
-                      className={`app-item-card${isPluginActive ? ' is-installed' : ''}`}
-                    >
-                      <div className="app-card-media">
-                        <ThemeArtworkCover
-                          coverUrl={selVar?.coverUrl || pl.coverUrl}
-                          coverRendering={selVar?.coverRendering || pl.coverRendering}
-                          alt={pl.displayName || pl.name}
-                          swatches={selVar?.swatches}
-                          mode={selVar?.mode}
-                          badgeText=".agtheme"
-                        />
-                        <div className="app-card-media-badges">
-                          <UiBadge variant="compound" prefix=".agtheme" tone="info">
-                            {selVar?.mode === 'light' ? '浅色' : '深色'}
-                          </UiBadge>
-                          {vars.length > 1 && (
-                            <UiBadge variant="quiet" tone="neutral">{vars.length} 变体</UiBadge>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="app-card-body">
-                        <div className="app-card-title-row">
-                          <span className="app-card-name" title={pl.displayName || pl.name}>
-                            {pl.displayName || pl.name}
-                          </span>
-                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
-                            {isPluginActive && <UiBadge variant="dot" tone="success">使用中</UiBadge>}
-                            {pl.version && <UiBadge variant="quiet" mono tone="neutral">v{pl.version}</UiBadge>}
-                          </div>
-                        </div>
-
-                        {pl.description && <div className="app-card-summary">{pl.description}</div>}
-
-                        {vars.length > 1 && (
-                          <div className="app-card-variants" role="radiogroup" aria-label={`${pl.displayName} 变体`}>
-                            {vars.map((v) => {
-                              const selected = selVar?.id === v.id;
-                              return (
-                                <button
-                                  key={v.id}
-                                  type="button"
-                                  role="radio"
-                                  aria-checked={selected}
-                                  className={`app-card-var-pill${selected ? ' is-selected' : ''}`}
-                                  onClick={() => setPickedVariants((prev) => ({ ...prev, [pl.pluginId]: v.id }))}
-                                >
-                                  {v.swatches?.[2] && (
-                                    <span className="app-card-var-dot" style={{ background: v.swatches[2] }} />
-                                  )}
-                                  <span>{v.label}</span>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        )}
-
-                        {(guideForThis || (isPluginActive && selVar)) && (
-                          <div className="app-card-guide-inline">
-                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                              AG 预设：{guideForThis?.variantLabel || selVar?.label}
-                            </span>
-                            <button
-                              type="button"
-                              className="ohlao-icon-btn"
-                              style={{ width: 22, height: 22 }}
-                              title="复制 Antigravity 预设名"
-                              onClick={() => void handleCopyPresetName(guideForThis?.variantLabel || selVar?.label || '')}
-                            >
-                              <Copy size={11} />
-                            </button>
-                          </div>
-                        )}
-
-                        <div className="app-card-foot">
-                          <span className="app-card-meta">{pl.authorName || '开源主题'}</span>
-                          <div style={{ display: 'inline-flex', gap: 6 }}>
-                            <UiButton
-                              variant="ghost"
-                              size="sm"
-                              title="卸载此主题"
-                              loading={busyId === `rm:${pl.pluginId}`}
-                              onClick={() => void handleUninstallPlugin(pl)}
-                            >
-                              {busyId !== `rm:${pl.pluginId}` && <Trash2 size={13} strokeWidth={1.9} />}
-                            </UiButton>
-                            {selVar && (
-                              <UiButton
-                                variant={isPluginActive ? 'outline' : 'primary'}
-                                size="sm"
-                                loading={busyId === `act:${pl.pluginId}`}
-                                onClick={() => void handleActivatePlugin(pl, selVar.id)}
-                              >
-                                {busyId !== `act:${pl.pluginId}` && isPluginActive && <Check size={12} strokeWidth={2.2} />}
-                                <span>{isPluginActive && catalog?.activeVariantId === selVar.id ? '重新应用' : '立即启用'}</span>
-                              </UiButton>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    </article>
-                  );
-
-                  return isPluginActive ? (
-                    <UiGlowBorder
-                      key={pl.pluginId}
-                      intensity="subtle"
-                      trigger="hover"
-                      frame="flush"
-                      className="app-card-glow"
-                    >
-                      {card}
-                    </UiGlowBorder>
-                  ) : (
-                    card
-                  );
-                })}
-
-                {/* 1B. All built-in OHLAO Craft & Open-Source Classic themes — IDENTICAL card layout */}
-                {filteredBuiltinPacks.map((pack) => {
-                  const isActive = liveSkinTheme?.id === pack.id || (!liveSkinTheme && activePackId === pack.id);
-                  const card = (
-                    <article key={isActive ? undefined : pack.id} className={`app-item-card${isActive ? ' is-installed' : ''}`}>
-                      <div className="app-card-media">
-                        <ThemeMiniPreview
-                          swatches={[pack.background, pack.surface, pack.accent, pack.foreground]}
-                          mode={pack.mode}
-                        />
-                        <div className="app-card-media-badges">
-                          <UiBadge
-                            variant="compound"
-                            prefix={pack.category === 'opensource' ? '开源经典' : '内置经典'}
-                            tone="neutral"
-                          >
-                            {pack.mode === 'dark' ? '深色' : '浅色'}
-                          </UiBadge>
-                        </div>
-                      </div>
-
-                      <div className="app-card-body">
-                        <div className="app-card-title-row">
-                          <span className="app-card-name">{pack.name}</span>
-                          {isActive && <UiBadge variant="dot" tone="success">使用中</UiBadge>}
-                        </div>
-                        <div className="app-card-summary">{pack.desc || pack.subtitle}</div>
-                        <div className="app-card-foot">
-                          <span className="app-card-meta">{pack.author || 'Craft Studio'}</span>
-                          <UiButton
-                            variant={isActive ? 'outline' : 'primary'}
-                            size="sm"
-                            loading={busyId === `pack:${pack.id}`}
-                            onClick={() => void handleApplyPack(pack)}
-                          >
-                            {isActive ? '重新应用' : '立即启用'}
-                          </UiButton>
-                        </div>
-                      </div>
-                    </article>
-                  );
-
-                  return isActive ? (
-                    <UiGlowBorder
-                      key={pack.id}
-                      intensity="subtle"
-                      trigger="hover"
-                      frame="flush"
-                      className="app-card-glow"
-                    >
-                      {card}
-                    </UiGlowBorder>
-                  ) : (
-                    card
-                  );
-                })}
-              </div>
-
-              {/* Inline Palette Fine-Tune Disclosure (keeps all existing custom accent & eyedropper features) */}
-              <div className="diy-disclosure">
-                <button
-                  type="button"
-                  className="diy-disclosure-sum"
-                  aria-expanded={paletteTuneOpen}
-                  onClick={() => setPaletteTuneOpen((v) => !v)}
+              {liveSkinTheme && (
+                <UiButton
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    applyLiveSkinTheme(null);
+                    pushToast({ text: '已退出外端主题预览，恢复助手原生风格', tone: 'ok' });
+                  }}
                 >
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                    <SlidersHorizontal size={14} strokeWidth={1.9} />
-                    <span>微调当前主题强调色 / 按图吸色（进阶）</span>
-                  </span>
-                  {paletteTuneOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
-                </button>
-                {paletteTuneOpen && (
-                  <div className="diy-disclosure-body">
-                    <PalettesPanel />
+                  退出「{liveSkinTheme.name}」预览
+                </UiButton>
+              )}
+            </div>
+
+            <UiAppearancePicker
+              inline
+              locale="zh-CN"
+              allowSystemMode
+              adaptivePreview
+              showReset
+              mode={resolvedMode}
+              modePreference={appearance.modePreference}
+              design={appearance.design}
+              palette={appearance.palette}
+              pack={appearance.pack}
+              glassVariant={appearance.glassVariant}
+              transparency={appearance.transparency}
+              decoration={appearance.decoration}
+              font={appearance.font}
+              fontSize={appearance.fontSize}
+              density={appearance.density}
+              bundles={curatedAppBundles}
+              fonts={DEFAULT_FONTS}
+              title="助手界面主题与通透度"
+              className="cm-appearance-picker"
+              onModePreferenceChange={(nextPref) => {
+                applyLiveSkinTheme(null);
+                setAppearance({ modePreference: nextPref, mode: nextPref });
+              }}
+              onModeChange={(nextMode) => {
+                applyLiveSkinTheme(null);
+                setAppearance({ mode: nextMode });
+              }}
+              onBundleSelect={(bundle) => {
+                applyLiveSkinTheme(null);
+                withThemeTransition(() => {
+                  applyAppearanceBundle(bundle);
+                });
+              }}
+              onDesignChange={(nextDesign) => {
+                applyLiveSkinTheme(null);
+                setAppearance({ design: nextDesign as typeof appearance.design });
+              }}
+              onPaletteChange={(nextPalette) => {
+                applyLiveSkinTheme(null);
+                setAppearance({ palette: nextPalette });
+              }}
+              onGlassVariantChange={(nextVariant) => setAppearance({ glassVariant: nextVariant })}
+              onTransparencyChange={(nextTransparency) => setAppearance({ transparency: nextTransparency })}
+              onDecorationChange={(nextDecoration) => setAppearance({ decoration: nextDecoration })}
+              onFontChange={(nextFont) => setAppearance({ font: nextFont })}
+              onFontSizeChange={(nextSize) => setAppearance({ fontSize: nextSize })}
+              onDensityChange={(nextDensity) => {
+                withThemeTransition(() => {
+                  setAppearance({ density: nextDensity });
+                });
+              }}
+              onReset={() => {
+                applyLiveSkinTheme(null);
+                withThemeTransition(() => resetAppearance());
+                pushToast({ text: '已恢复助手默认外观', tone: 'ok' });
+              }}
+            />
+          </div>
+        )}
+
+        {/* Category 2: 各端主题（按端装扮 + 已装主题库：仅 4 核心 + 工坊已装） */}
+        {heroSection === 'themes' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12, paddingBottom: 14 }}>
+            <div className="app-toolbar">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', flex: 1 }}>
+                <UiTabs
+                  variant="segment"
+                  size="sm"
+                  hidePanels
+                  label="各端主题视图"
+                  value={clientThemeSub}
+                  onValueChange={(v) => setClientThemeSub(v as ClientThemeSubTab)}
+                  items={[
+                    { value: 'clients', label: '按端装扮' },
+                    { value: 'installed', label: '已装主题库', badge: totalInstalledThemes },
+                  ]}
+                />
+                {clientThemeSub === 'installed' && (
+                  <div className="app-search-wrap">
+                    <Search size={14} className="app-search-icon" />
+                    <input
+                      type="text"
+                      className="app-search-inp"
+                      value={searchQuery}
+                      placeholder="搜索已安装主题…"
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                    />
                   </div>
                 )}
               </div>
-                </>
-              )}
+              <UiButton
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setWorkshopCat('theme');
+                  setDiyItem('workshop');
+                }}
+              >
+                <Store size={13} strokeWidth={1.9} />
+                <span>去工坊安装更多主题</span>
+              </UiButton>
+            </div>
 
-              {/* Hero Stage 1c: 创意工坊 */}
-              {themeTab === 'workshop' && (
-                <>
+            {clientThemeSub === 'clients' && <ClientDiyWall />}
+
+            {clientThemeSub === 'installed' && (
+              <>
+                <div className="app-gallery-grid">
+                  {filteredInstalledPlugins.map((pl) => {
+                    const selVar = getSelectedVariant(pl);
+                    const isPluginActive =
+                      catalog?.activePluginId === pl.pluginId ||
+                      Boolean(liveSkinTheme?.id.startsWith(`${pl.pluginId}:`));
+                    const vars = pl.variants ?? [];
+                    const guideForThis = lastGuide?.pluginId === pl.pluginId ? lastGuide : null;
+
+                    const card = (
+                      <article
+                        key={isPluginActive ? undefined : pl.pluginId}
+                        className={`app-item-card${isPluginActive ? ' is-installed' : ''}`}
+                      >
+                        <div className="app-card-media">
+                          <ThemeArtworkCover
+                            coverUrl={selVar?.coverUrl || pl.coverUrl}
+                            coverRendering={selVar?.coverRendering || pl.coverRendering}
+                            alt={pl.displayName || pl.name}
+                            swatches={selVar?.swatches}
+                            mode={selVar?.mode}
+                            badgeText=".agtheme"
+                          />
+                          <div className="app-card-media-badges">
+                            <UiBadge variant="compound" prefix=".agtheme" tone="info">
+                              {selVar?.mode === 'light' ? '浅色' : '深色'}
+                            </UiBadge>
+                            {vars.length > 1 && (
+                              <UiBadge variant="quiet" tone="neutral">{vars.length} 变体</UiBadge>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="app-card-body">
+                          <div className="app-card-title-row">
+                            <span className="app-card-name" title={pl.displayName || pl.name}>
+                              {pl.displayName || pl.name}
+                            </span>
+                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
+                              {isPluginActive && <UiBadge variant="dot" tone="success">使用中</UiBadge>}
+                              {pl.version && <UiBadge variant="quiet" mono tone="neutral">v{pl.version}</UiBadge>}
+                            </div>
+                          </div>
+
+                          {pl.description && <div className="app-card-summary">{pl.description}</div>}
+
+                          {vars.length > 1 && (
+                            <div className="app-card-variants" role="radiogroup" aria-label={`${pl.displayName} 变体`}>
+                              {vars.map((v) => {
+                                const selected = selVar?.id === v.id;
+                                return (
+                                  <button
+                                    key={v.id}
+                                    type="button"
+                                    role="radio"
+                                    aria-checked={selected}
+                                    className={`app-card-var-pill${selected ? ' is-selected' : ''}`}
+                                    onClick={() => setPickedVariants((prev) => ({ ...prev, [pl.pluginId]: v.id }))}
+                                  >
+                                    {v.swatches?.[2] && (
+                                      <span className="app-card-var-dot" style={{ background: v.swatches[2] }} />
+                                    )}
+                                    <span>{v.label}</span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+
+                          {(guideForThis || (isPluginActive && selVar)) && (
+                            <div className="app-card-guide-inline">
+                              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                AG 预设：{guideForThis?.variantLabel || selVar?.label}
+                              </span>
+                              <button
+                                type="button"
+                                className="ohlao-icon-btn"
+                                style={{ width: 22, height: 22 }}
+                                title="复制 Antigravity 预设名"
+                                onClick={() => void handleCopyPresetName(guideForThis?.variantLabel || selVar?.label || '')}
+                              >
+                                <Copy size={11} />
+                              </button>
+                            </div>
+                          )}
+
+                          <div className="app-card-foot">
+                            <span className="app-card-meta">{pl.authorName || '工坊主题'}</span>
+                            <div style={{ display: 'inline-flex', gap: 6 }}>
+                              <UiButton
+                                variant="ghost"
+                                size="sm"
+                                title="卸载此主题"
+                                loading={busyId === `rm:${pl.pluginId}`}
+                                onClick={() => void handleUninstallPlugin(pl)}
+                              >
+                                {busyId !== `rm:${pl.pluginId}` && <Trash2 size={13} strokeWidth={1.9} />}
+                              </UiButton>
+                              {selVar && (
+                                <UiButton
+                                  variant={isPluginActive ? 'outline' : 'primary'}
+                                  size="sm"
+                                  loading={busyId === `act:${pl.pluginId}`}
+                                  onClick={() => void handleActivatePlugin(pl, selVar.id)}
+                                >
+                                  {busyId !== `act:${pl.pluginId}` && isPluginActive && <Check size={12} strokeWidth={2.2} />}
+                                  <span>{isPluginActive && catalog?.activeVariantId === selVar.id ? '重新应用' : '立即启用'}</span>
+                                </UiButton>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      </article>
+                    );
+
+                    return isPluginActive ? (
+                      <UiGlowBorder
+                        key={pl.pluginId}
+                        intensity="subtle"
+                        trigger="hover"
+                        frame="flush"
+                        className="app-card-glow"
+                      >
+                        {card}
+                      </UiGlowBorder>
+                    ) : (
+                      card
+                    );
+                  })}
+
+                  {filteredInstalledPacks.map((pack) => {
+                    const isActive = liveSkinTheme?.id === pack.id || (!liveSkinTheme && activePackId === pack.id);
+                    const isCore = corePackSet.has(pack.id);
+                    const card = (
+                      <article key={isActive ? undefined : pack.id} className={`app-item-card${isActive ? ' is-installed' : ''}`}>
+                        <div className="app-card-media">
+                          <ThemeMiniPreview
+                            swatches={[pack.background, pack.surface, pack.accent, pack.foreground]}
+                            mode={pack.mode}
+                          />
+                          <div className="app-card-media-badges">
+                            <UiBadge
+                              variant="compound"
+                              prefix={isCore ? '内置精选' : '工坊已装'}
+                              tone={isCore ? 'neutral' : 'info'}
+                            >
+                              {pack.mode === 'dark' ? '深色' : '浅色'}
+                            </UiBadge>
+                          </div>
+                        </div>
+
+                        <div className="app-card-body">
+                          <div className="app-card-title-row">
+                            <span className="app-card-name">{pack.name}</span>
+                            {isActive && <UiBadge variant="dot" tone="success">使用中</UiBadge>}
+                          </div>
+                          <div className="app-card-summary">{pack.desc || pack.subtitle}</div>
+                          <div className="app-card-foot">
+                            <span className="app-card-meta">{pack.author || 'Craft Studio'}</span>
+                            <div style={{ display: 'inline-flex', gap: 6 }}>
+                              {!isCore && (
+                                <UiButton
+                                  variant="ghost"
+                                  size="sm"
+                                  title="卸载（可随时从工坊重新安装）"
+                                  loading={busyId === `wsrm:theme-pack:${pack.id}`}
+                                  onClick={() => void handleUninstallWorkshopItem(`theme-pack:${pack.id}`, pack.name)}
+                                >
+                                  {busyId !== `wsrm:theme-pack:${pack.id}` && <Trash2 size={13} strokeWidth={1.9} />}
+                                </UiButton>
+                              )}
+                              <UiButton
+                                variant={isActive ? 'outline' : 'primary'}
+                                size="sm"
+                                loading={busyId === `pack:${pack.id}`}
+                                onClick={() => void handleApplyPack(pack)}
+                              >
+                                {isActive ? '重新应用' : '立即启用'}
+                              </UiButton>
+                            </div>
+                          </div>
+                        </div>
+                      </article>
+                    );
+
+                    return isActive ? (
+                      <UiGlowBorder
+                        key={pack.id}
+                        intensity="subtle"
+                        trigger="hover"
+                        frame="flush"
+                        className="app-card-glow"
+                      >
+                        {card}
+                      </UiGlowBorder>
+                    ) : (
+                      card
+                    );
+                  })}
+                </div>
+
+                <div className="diy-disclosure">
+                  <button
+                    type="button"
+                    className="diy-disclosure-sum"
+                    aria-expanded={paletteTuneOpen}
+                    onClick={() => setPaletteTuneOpen((v) => !v)}
+                  >
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                      <SlidersHorizontal size={14} strokeWidth={1.9} />
+                      <span>微调当前主题强调色 / 按图吸色（进阶）</span>
+                    </span>
+                    {paletteTuneOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+                  </button>
+                  {paletteTuneOpen && (
+                    <div className="diy-disclosure-body">
+                      <PalettesPanel />
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        )}
+
+        {/* Category 3: 桌宠（仅内置 2 核心 + 工坊按需装卸 + 像素宠） */}
+        {heroSection === 'pet' && <MascotPanel />}
+
+        {/* Category 4: 统一创意工坊（各端主题 / 3D 桌宠 / 壁纸 / 终端组件 一站下载安装与卸载） */}
+        {heroSection === 'workshop' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12, paddingBottom: 14 }}>
+            <div className="app-toolbar">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', flex: 1 }}>
+                <UiTabs
+                  variant="segment"
+                  size="sm"
+                  hidePanels
+                  label="工坊分类"
+                  value={workshopCat}
+                  onValueChange={(v) => setWorkshopCat(v as WorkshopCategory)}
+                  items={[
+                    { value: 'all', label: '全部', badge: totalWorkshopCount },
+                    { value: 'theme', label: '各端主题', badge: communityAgThemes.length + workshopThemePacks.length },
+                    { value: 'mascot', label: '3D 桌宠', badge: workshopMascotItems.length },
+                    { value: 'wallpaper', label: '壁纸', badge: workshopWallpaperItems.length },
+                    { value: 'terminal', label: '终端组件', badge: workshopTerminalItems.length },
+                  ]}
+                />
+                <div className="app-search-wrap">
+                  <Search size={14} className="app-search-icon" />
+                  <input
+                    type="text"
+                    className="app-search-inp"
+                    value={searchQuery}
+                    placeholder="搜索主题、桌宠、壁纸或作者…"
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                  />
+                </div>
+                <UiTabs
+                  variant="segment"
+                  size="sm"
+                  hidePanels
+                  label="安装状态筛选"
+                  value={workshopFilter}
+                  onValueChange={(v) => setWorkshopFilter(v as WorkshopInstallFilter)}
+                  items={[
+                    { value: 'all', label: '全部' },
+                    { value: 'uninstalled', label: '未安装' },
+                  ]}
+                />
+              </div>
+              <UiButton
+                variant="ghost"
+                size="sm"
+                loading={catalogLoading || workshopLoading}
+                onClick={() => void Promise.all([loadCatalog(), loadWorkshopCatalog()])}
+              >
+                {!(catalogLoading || workshopLoading) && <RefreshCw size={13} strokeWidth={1.9} />}
+                <span>刷新工坊</span>
+              </UiButton>
+            </div>
+
+            {(workshopCat === 'all' || workshopCat === 'theme') && (
               <div className="diy-actions-row" style={{ width: '100%' }}>
                 <input
                   ref={fileInputRef}
@@ -1161,60 +1477,70 @@ export function AppearancePage() {
                   </UiButton>
                 </div>
               </div>
+            )}
 
-              {filteredWorkshopItems.length === 0 && !catalogLoading ? (
-                <UiEmptyState title="未找到匹配的工坊素材" illustration="search" />
-              ) : (
-                <div className="app-gallery-grid">
-                  {filteredWorkshopItems.map((item) => {
-                    const matchedInstalled = userInstalledPlugins.find((p) => p.pluginId === item.pluginId);
-                    const isActive =
-                      catalog?.activePluginId === item.pluginId ||
-                      Boolean(liveSkinTheme?.id.startsWith(`${item.pluginId}:`));
-                    return (
-                      <article key={item.id} className={`app-item-card${matchedInstalled ? ' is-installed' : ''}`}>
-                        <div className="app-card-media">
-                          <ThemeArtworkCover
-                            coverUrl={item.coverUrl || item.coverDarkUrl || item.coverLightUrl}
-                            coverRendering={item.coverRendering}
-                            alt={item.displayName || item.name}
-                            swatches={item.variants?.[0]?.swatches || item.swatches}
-                            mode={item.variants?.[0]?.mode || 'dark'}
-                            badgeText=".agtheme"
-                          />
-                          <div className="app-card-media-badges">
-                            <UiBadge variant="compound" prefix=".agtheme" tone="neutral">
-                              {(item.variants?.length ?? 1) > 1 ? `${item.variants?.length} 变体` : '单模式'}
-                            </UiBadge>
+            {visibleWorkshopTotal === 0 && !catalogLoading && !workshopLoading ? (
+              <UiEmptyState title="未找到匹配的工坊素材" illustration="search" />
+            ) : (
+              <div className="app-gallery-grid">
+                {/* A. Community .agtheme Themes */}
+                {visibleAgThemes.map((item) => {
+                  const matchedInstalled = userInstalledPlugins.find((p) => p.pluginId === item.pluginId);
+                  const isActive =
+                    catalog?.activePluginId === item.pluginId ||
+                    Boolean(liveSkinTheme?.id.startsWith(`${item.pluginId}:`));
+                  return (
+                    <article key={`ag:${item.id}`} className={`app-item-card${matchedInstalled ? ' is-installed' : ''}`}>
+                      <div className="app-card-media">
+                        <ThemeArtworkCover
+                          coverUrl={item.coverUrl || item.coverDarkUrl || item.coverLightUrl}
+                          coverRendering={item.coverRendering}
+                          alt={item.displayName || item.name}
+                          swatches={item.variants?.[0]?.swatches || item.swatches}
+                          mode={item.variants?.[0]?.mode || 'dark'}
+                          badgeText=".agtheme"
+                        />
+                        <div className="app-card-media-badges">
+                          <UiBadge variant="compound" prefix="AG 主题" tone="info">
+                            {(item.variants?.length ?? 1) > 1 ? `${item.variants?.length} 变体` : '单模式'}
+                          </UiBadge>
+                        </div>
+                      </div>
+
+                      <div className="app-card-body">
+                        <div className="app-card-title-row">
+                          <span className="app-card-name" title={item.displayName || item.name}>
+                            {item.displayName || item.name}
+                          </span>
+                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
+                            {isActive ? (
+                              <UiBadge variant="dot" tone="success">使用中</UiBadge>
+                            ) : matchedInstalled ? (
+                              <UiBadge variant="dot" tone="success">已安装</UiBadge>
+                            ) : null}
+                            {item.version && <UiBadge variant="quiet" mono tone="neutral">v{item.version}</UiBadge>}
                           </div>
                         </div>
-
-                        <div className="app-card-body">
-                          <div className="app-card-title-row">
-                            <span className="app-card-name" title={item.displayName || item.name}>
-                              {item.displayName || item.name}
-                            </span>
-                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
-                              {isActive ? (
-                                <UiBadge variant="dot" tone="success">使用中</UiBadge>
-                              ) : matchedInstalled ? (
-                                <UiBadge variant="dot" tone="success">已安装</UiBadge>
-                              ) : null}
-                              {item.version && (
-                                <UiBadge variant="quiet" mono tone="neutral">v{item.version}</UiBadge>
-                              )}
-                            </div>
-                          </div>
-                          {item.description && <div className="app-card-summary">{item.description}</div>}
-                          <div className="app-card-foot">
-                            <span className="app-card-meta">作者：{item.authorName || '开源社区'}</span>
-                            <div style={{ display: 'inline-flex', gap: 6 }}>
-                              {item.homepage && (
-                                <UiButton variant="ghost" size="sm" onClick={() => openExternalUrl(item.homepage!)}>
-                                  原仓
+                        {item.description && <div className="app-card-summary">{item.description}</div>}
+                        <div className="app-card-foot">
+                          <span className="app-card-meta">作者：{item.authorName || '开源社区'}</span>
+                          <div style={{ display: 'inline-flex', gap: 6 }}>
+                            {item.homepage && (
+                              <UiButton variant="ghost" size="sm" onClick={() => openExternalUrl(item.homepage!)}>
+                                原仓
+                              </UiButton>
+                            )}
+                            {matchedInstalled ? (
+                              <>
+                                <UiButton
+                                  variant="ghost"
+                                  size="sm"
+                                  title="卸载"
+                                  loading={busyId === `rm:${matchedInstalled.pluginId}`}
+                                  onClick={() => void handleUninstallPlugin(matchedInstalled)}
+                                >
+                                  {busyId !== `rm:${matchedInstalled.pluginId}` && <Trash2 size={13} />}
                                 </UiButton>
-                              )}
-                              {matchedInstalled ? (
                                 <UiButton
                                   variant="outline"
                                   size="sm"
@@ -1223,38 +1549,307 @@ export function AppearancePage() {
                                 >
                                   {isActive ? '重新应用' : '启用'}
                                 </UiButton>
-                              ) : (
-                                <UiButton
-                                  variant="primary"
-                                  size="sm"
-                                  loading={busyId === `inst:${item.id}`}
-                                  onClick={() => void handleInstallCommunity(item)}
-                                >
-                                  安装并启用
-                                </UiButton>
-                              )}
-                            </div>
+                              </>
+                            ) : (
+                              <UiButton
+                                variant="primary"
+                                size="sm"
+                                loading={busyId === `inst:${item.id}`}
+                                onClick={() => void handleInstallCommunityAgTheme(item)}
+                              >
+                                安装并启用
+                              </UiButton>
+                            )}
                           </div>
                         </div>
-                      </article>
-                    );
-                  })}
-                </div>
-              )}
-                </>
-              )}
-            </div>
-          )}
+                      </div>
+                    </article>
+                  );
+                })}
 
-          {/* Hero Stage 2: 桌宠（3D 动态 · 像素 · Live2D · 创意工坊） */}
-          {heroTab === 'pet' && <MascotPanel />}
-        </div>
+                {/* B. Extended Multi-Client Theme Packs (Tokyo Night, Dracula, Catppuccin, Nord, Bento, Obsidian...) */}
+                {visibleWsThemes.map((item) => {
+                  const isInst = isWorkshopItemInstalled(item);
+                  const isActive = Boolean(item.packId && (liveSkinTheme?.id === item.packId || activePackId === item.packId));
+                  return (
+                    <article key={item.id} className={`app-item-card${isInst ? ' is-installed' : ''}`}>
+                      <div className="app-card-media">
+                        <ThemeMiniPreview swatches={item.swatches} mode={item.mode} />
+                        <div className="app-card-media-badges">
+                          <UiBadge variant="compound" prefix="各端配色" tone="neutral">
+                            {item.mode === 'light' ? '浅色' : '深色'}
+                          </UiBadge>
+                        </div>
+                      </div>
+                      <div className="app-card-body">
+                        <div className="app-card-title-row">
+                          <span className="app-card-name">{item.name}</span>
+                          {isActive ? (
+                            <UiBadge variant="dot" tone="success">使用中</UiBadge>
+                          ) : isInst ? (
+                            <UiBadge variant="quiet" tone="info">已安装</UiBadge>
+                          ) : null}
+                        </div>
+                        {item.summary && <div className="app-card-summary">{item.summary}</div>}
+                        <div className="app-card-foot">
+                          <span className="app-card-meta">{item.author || '开源经典'}</span>
+                          <div style={{ display: 'inline-flex', gap: 6 }}>
+                            {isInst ? (
+                              <>
+                                <UiButton
+                                  variant="ghost"
+                                  size="sm"
+                                  title="卸载"
+                                  loading={busyId === `wsrm:${item.id}`}
+                                  onClick={() => void handleUninstallWorkshopItem(item.id, item.name)}
+                                >
+                                  {busyId !== `wsrm:${item.id}` && <Trash2 size={13} />}
+                                </UiButton>
+                                <UiButton
+                                  variant="outline"
+                                  size="sm"
+                                  loading={busyId === `ws:${item.id}`}
+                                  onClick={() => void handleInstallWorkshopItem(item, true)}
+                                >
+                                  {isActive ? '重新应用' : '启用'}
+                                </UiButton>
+                              </>
+                            ) : (
+                              <UiButton
+                                variant="primary"
+                                size="sm"
+                                loading={busyId === `ws:${item.id}`}
+                                onClick={() => void handleInstallWorkshopItem(item, false)}
+                              >
+                                下载安装
+                              </UiButton>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+
+                {/* C. 3D Mascot Roles */}
+                {visibleWsMascots.map((item) => {
+                  const mid = item.mascotId || (item.id.startsWith('mascot-pack:') ? item.id.slice(12) : '');
+                  const pAvatar = mid ? portraitPack[mid]?.avatar : '';
+                  const isInst = isWorkshopItemInstalled(item);
+                  const isActive = Boolean(mid && diy.mascotEnabled && diy.mascotMember === mid);
+                  return (
+                    <article key={item.id} className={`app-item-card${isInst ? ' is-installed' : ''}`}>
+                      <div className="app-card-media">
+                        {pAvatar ? (
+                          <div
+                            className="cz-swatch-fallback"
+                            style={{
+                              background: `linear-gradient(135deg, ${item.swatches?.[0] || '#131722'} 0%, ${item.swatches?.[1] || '#1C2333'} 100%)`,
+                            }}
+                          >
+                            <img
+                              src={pAvatar}
+                              alt={item.name}
+                              className="diy-hero-avatar-img"
+                              style={{ width: 64, height: 64, borderColor: item.swatches?.[2] || 'var(--ui-accent)' }}
+                            />
+                          </div>
+                        ) : (
+                          <div
+                            className="cz-swatch-fallback"
+                            style={{
+                              background: `linear-gradient(135deg, ${item.swatches?.[0] || '#131722'} 0%, ${item.swatches?.[2] || '#38BDF8'} 100%)`,
+                            }}
+                          >
+                            <span className="cz-swatch-label">{item.name}</span>
+                          </div>
+                        )}
+                        <div className="app-card-media-badges">
+                          <UiBadge variant="compound" prefix="3D 桌宠" tone="info">
+                            {item.author === 'OHLAO 官方角色' ? '官方角色' : '社区'}
+                          </UiBadge>
+                        </div>
+                      </div>
+                      <div className="app-card-body">
+                        <div className="app-card-title-row">
+                          <span className="app-card-name">{item.name}</span>
+                          {isActive ? (
+                            <UiBadge variant="dot" tone="success">值班中</UiBadge>
+                          ) : isInst ? (
+                            <UiBadge variant="quiet" tone="info">已安装</UiBadge>
+                          ) : null}
+                        </div>
+                        {item.summary && <div className="app-card-summary">{item.summary}</div>}
+                        <div className="app-card-foot">
+                          <span className="app-card-meta">{item.author || '官方角色'}</span>
+                          <div style={{ display: 'inline-flex', gap: 6 }}>
+                            {isInst ? (
+                              <>
+                                <UiButton
+                                  variant="ghost"
+                                  size="sm"
+                                  title="卸载"
+                                  loading={busyId === `wsrm:${item.id}`}
+                                  onClick={() => void handleUninstallWorkshopItem(item.id, item.name)}
+                                >
+                                  {busyId !== `wsrm:${item.id}` && <Trash2 size={13} />}
+                                </UiButton>
+                                <UiButton
+                                  variant="outline"
+                                  size="sm"
+                                  loading={busyId === `ws:${item.id}`}
+                                  onClick={() => void handleInstallWorkshopItem(item, true)}
+                                >
+                                  {isActive ? '当前值班' : '启用'}
+                                </UiButton>
+                              </>
+                            ) : (
+                              <UiButton
+                                variant="primary"
+                                size="sm"
+                                loading={busyId === `ws:${item.id}`}
+                                onClick={() => void handleInstallWorkshopItem(item, true)}
+                              >
+                                安装并启用
+                              </UiButton>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+
+                {/* D. Extended Wallpapers */}
+                {visibleWsWallpapers.map((item) => {
+                  const isInst = isWorkshopItemInstalled(item);
+                  const isActive = Boolean(
+                    item.wallpaperId &&
+                      (skinsState?.activeWallpaperId === item.wallpaperId || diy.wallpaperPreset === item.wallpaperId),
+                  );
+                  return (
+                    <article key={item.id} className={`app-item-card${isInst ? ' is-installed' : ''}`}>
+                      <div className="app-card-media">
+                        <ThemeArtworkCover
+                          coverUrl={item.wallpaperPreview}
+                          alt={item.name}
+                          swatches={item.swatches}
+                          mode={item.mode}
+                        />
+                        <div className="app-card-media-badges">
+                          <UiBadge variant="compound" prefix="壁纸" tone="neutral">
+                            {item.mode === 'light' ? '浅色' : '深色'}
+                          </UiBadge>
+                        </div>
+                      </div>
+                      <div className="app-card-body">
+                        <div className="app-card-title-row">
+                          <span className="app-card-name">{item.name}</span>
+                          {isActive ? (
+                            <UiBadge variant="dot" tone="success">使用中</UiBadge>
+                          ) : isInst ? (
+                            <UiBadge variant="quiet" tone="info">已安装</UiBadge>
+                          ) : null}
+                        </div>
+                        {item.summary && <div className="app-card-summary">{item.summary}</div>}
+                        <div className="app-card-foot">
+                          <span className="app-card-meta">{item.author || 'Craft Studio'}</span>
+                          <div style={{ display: 'inline-flex', gap: 6 }}>
+                            {isInst ? (
+                              <>
+                                <UiButton
+                                  variant="ghost"
+                                  size="sm"
+                                  title="卸载"
+                                  loading={busyId === `wsrm:${item.id}`}
+                                  onClick={() => void handleUninstallWorkshopItem(item.id, item.name)}
+                                >
+                                  {busyId !== `wsrm:${item.id}` && <Trash2 size={13} />}
+                                </UiButton>
+                                <UiButton
+                                  variant="outline"
+                                  size="sm"
+                                  loading={busyId === `ws:${item.id}`}
+                                  onClick={() => void handleInstallWorkshopItem(item, true)}
+                                >
+                                  {isActive ? '重新应用' : '应用壁纸'}
+                                </UiButton>
+                              </>
+                            ) : (
+                              <UiButton
+                                variant="primary"
+                                size="sm"
+                                loading={busyId === `ws:${item.id}`}
+                                onClick={() => void handleInstallWorkshopItem(item, true)}
+                              >
+                                安装并应用
+                              </UiButton>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+
+                {/* E. Terminal / Splash / Sound Presets */}
+                {visibleWsTerminal.map((item) => {
+                  const isInst = isWorkshopItemInstalled(item);
+                  return (
+                    <article key={item.id} className={`app-item-card${isInst ? ' is-installed' : ''}`}>
+                      <div className="app-card-media">
+                        <ThemeMiniPreview swatches={item.swatches} mode={item.mode} badgeText={item.kind} />
+                        <div className="app-card-media-badges">
+                          <UiBadge variant="compound" prefix="终端组件" tone="neutral">
+                            {item.kind === 'splash' ? '开屏' : item.kind === 'sound' ? '音效' : '状态栏/提示符'}
+                          </UiBadge>
+                        </div>
+                      </div>
+                      <div className="app-card-body">
+                        <div className="app-card-title-row">
+                          <span className="app-card-name">{item.name}</span>
+                          {isInst && <UiBadge variant="dot" tone="success">已安装</UiBadge>}
+                        </div>
+                        {item.summary && <div className="app-card-summary">{item.summary}</div>}
+                        <div className="app-card-foot">
+                          <span className="app-card-meta">{item.author || '官方精选'}</span>
+                          <div style={{ display: 'inline-flex', gap: 6 }}>
+                            {isInst ? (
+                              <UiButton
+                                variant="outline"
+                                size="sm"
+                                loading={busyId === `wsrm:${item.id}`}
+                                onClick={() => void handleUninstallWorkshopItem(item.id, item.name)}
+                              >
+                                卸载
+                              </UiButton>
+                            ) : (
+                              <UiButton
+                                variant="primary"
+                                size="sm"
+                                loading={busyId === `ws:${item.id}`}
+                                onClick={() => void handleInstallWorkshopItem(item, true)}
+                              >
+                                安装并启用
+                              </UiButton>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
 
       {/* Right-side Advanced Appearance Drawer (壁纸 / 字体光标 / 开机音效 / AG 侧栏 / CLI HUD) */}
       <UiDrawer
         open={isAdvancedModule}
         onOpenChange={(nextOpen) => {
-          if (!nextOpen) setDiyItem(heroTab);
+          if (!nextOpen) setDiyItem(heroSection);
         }}
         side="right"
         title="高级外观微调"
@@ -1267,24 +1862,24 @@ export function AppearancePage() {
             hidePanels
             edgeFade
             label="高级外观模块"
-            value={activeModule.id}
+            value={activeAdvancedModule.id}
             onValueChange={(v) => setDiyItem(v)}
-            items={advancedModules.map((m) => ({ value: m.id, label: m.label }))}
+            items={APPEARANCE_MODULES.map((m) => ({ value: m.id, label: m.label }))}
           />
         </div>
 
         <div className="app-adv-body">
-          {activeModule.pickerScope && <CompactTargetPicker scopeFilter={activeModule.pickerScope} />}
-          {activeModule.id === 'wallpapers' && <WallpapersPanel />}
-          {activeModule.id === 'editor' && <EditorFeelPanel />}
-          {activeModule.id === 'splash-sound' && (
+          {activeAdvancedModule.pickerScope && <CompactTargetPicker scopeFilter={activeAdvancedModule.pickerScope} />}
+          {activeAdvancedModule.id === 'wallpapers' && <WallpapersPanel />}
+          {activeAdvancedModule.id === 'editor' && <EditorFeelPanel />}
+          {activeAdvancedModule.id === 'splash-sound' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               <SplashPanel />
               <StatuslineSoundPanel mode="sound" />
             </div>
           )}
-          {activeModule.id === 'ag-sidebar' && <AgThemePanel />}
-          {activeModule.id === 'cli-hud' && <StatuslineSoundPanel mode="cli" />}
+          {activeAdvancedModule.id === 'ag-sidebar' && <AgThemePanel />}
+          {activeAdvancedModule.id === 'cli-hud' && <StatuslineSoundPanel mode="cli" />}
         </div>
       </UiDrawer>
     </main>

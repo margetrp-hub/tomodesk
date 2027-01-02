@@ -628,6 +628,25 @@ var CraftSkinPacks = []CraftSkinPack{
 	},
 }
 
+// CoreBuiltinSkinPackIDs defines the 4 curated core theme packs pre-installed locally.
+// All other palettes remain available for 1-click install/uninstall via the Workshop.
+var CoreBuiltinSkinPackIDs = []string{
+	"muse",
+	"carbon-element",
+	"liquid",
+	"frost-gold",
+}
+
+func IsCoreBuiltinSkinPack(id string) bool {
+	norm := strings.ToLower(strings.TrimSpace(id))
+	for _, coreID := range CoreBuiltinSkinPackIDs {
+		if coreID == norm {
+			return true
+		}
+	}
+	return false
+}
+
 func FindCraftSkinPack(id string) (CraftSkinPack, bool) {
 	norm := strings.ToLower(strings.TrimSpace(id))
 	norm = strings.TrimPrefix(norm, "ohlao-")

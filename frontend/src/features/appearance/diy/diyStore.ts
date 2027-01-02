@@ -219,6 +219,13 @@ export interface SkinsStateFull {
   activePromptEngine?: string;
   activeScopes?: Record<string, boolean>;
   installedWorkshopIds?: string[];
+  corePackIds?: string[];
+  installedPackIds?: string[];
+  coreWallpaperIds?: string[];
+  installedWallpaperIds?: string[];
+  coreSuiteIds?: string[];
+  coreMascotIds?: string[];
+  installedMascotIds?: string[];
   includeElectron?: boolean;
   suites?: CraftSuiteItem[];
   wallpapers?: WallpaperPresetItem[];
@@ -283,6 +290,9 @@ export interface WorkshopItemFull {
   packageUrl?: string;
   sha256?: string;
   pluginId?: string;
+  packId?: string;
+  wallpaperId?: string;
+  mascotId?: string;
   diy?: Partial<SkinDIYConfig>;
 }
 
@@ -294,6 +304,44 @@ export interface WorkshopListResp {
   installedIds?: string[];
   count?: number;
   items?: WorkshopItemFull[];
+}
+
+export const CORE_SKIN_PACK_IDS = ['muse', 'carbon-element', 'liquid', 'frost-gold'] as const;
+export const CORE_WALLPAPER_IDS = [
+  'muse-porcelain-mist',
+  'carbon-orbital-glow',
+  'liquid-ice-aurora',
+  'frost-gold-atelier',
+] as const;
+export const CORE_SUITE_IDS = [
+  'suite-muse-porcelain',
+  'suite-carbon-element',
+  'suite-liquid-ice',
+  'suite-frost-gold',
+] as const;
+export const CORE_MASCOT_IDS = ['hajimi', 'gmei'] as const;
+
+export function getInstalledPackIdSet(st?: SkinsStateFull | null): Set<string> {
+  const s = new Set<string>(st?.corePackIds?.length ? st.corePackIds : CORE_SKIN_PACK_IDS);
+  for (const id of st?.installedPackIds ?? []) if (id) s.add(id);
+  if (st?.activePack) s.add(st.activePack);
+  if (st?.diy?.packId) s.add(st.diy.packId);
+  return s;
+}
+
+export function getInstalledWallpaperIdSet(st?: SkinsStateFull | null): Set<string> {
+  const s = new Set<string>(st?.coreWallpaperIds?.length ? st.coreWallpaperIds : CORE_WALLPAPER_IDS);
+  for (const id of st?.installedWallpaperIds ?? []) if (id) s.add(id);
+  if (st?.activeWallpaperId && st.activeWallpaperId !== 'custom') s.add(st.activeWallpaperId);
+  if (st?.diy?.wallpaperPreset && st.diy.wallpaperPreset !== 'custom') s.add(st.diy.wallpaperPreset);
+  return s;
+}
+
+export function getInstalledMascotIdSet(st?: SkinsStateFull | null): Set<string> {
+  const s = new Set<string>(st?.coreMascotIds?.length ? st.coreMascotIds : CORE_MASCOT_IDS);
+  for (const id of st?.installedMascotIds ?? []) if (id) s.add(id);
+  if (st?.diy?.mascotMember) s.add(st.diy.mascotMember);
+  return s;
 }
 
 export interface AgThemeVariantDTO {

@@ -2,7 +2,7 @@
 
 # TomoDesk (伴桌)
 
-**Open-source control plane & native desktop companion for 19 AI coding tools.**
+**Open-source control plane & native desktop companion for 20 AI coding tools.**
 
 Go Core + React 19 UI + Open-Source Rust/Tauri 2 Desktop Shell · Cross-Client Memory & Rules · MCP Hub & Local Secret Guard · Multi-Account Quota · Native Win32 3D Video Pet
 
@@ -18,7 +18,7 @@ Everything needed to run either the standalone core/CLI or the full native deskt
 
 | Component | Path | Tech Stack | Role |
 | :--- | :--- | :--- | :--- |
-| **Core Engine & CLI (`tomo`)** | `cmd/tomodesk/`, `internal/` | Go 1.24 (loopback HTTP + CLI) | Config switching for 19 AI tools, quota & billing sync, memory vault, MCP matrix, `tomo guard`, sidecar protocol |
+| **Core Engine & CLI (`tomo`)** | `cmd/tomodesk/`, `internal/` | Go 1.24 (loopback HTTP + CLI) | Config switching for 20 AI tools, quota & billing sync, memory vault, MCP matrix, `tomo guard`, sidecar protocol |
 | **Frontend UI** | `frontend/` | React 19 + TypeScript + Craft UI | Embedded into Go core (`web/dist`, built at compile time — not committed as minified blobs) |
 | **Native Desktop Shell** | `desktop-tauri/` | Rust + Tauri 2 + Win32 Media Foundation | Frameless window, system tray popover, lightweight resident mode (~24 MB idle, 0 WebView2), global hotkey, pure-Rust native Win32 layered 3D video pet |
 
@@ -28,8 +28,8 @@ Everything needed to run either the standalone core/CLI or the full native deskt
 
 ## Core Capabilities
 
-1. **Unified Workbench & Multi-Account Quota (19 AI Coding Tools)**
-   - Manage official accounts and OpenAI / Anthropic / Sub2API / NewAPI compatible endpoints across Antigravity, Claude Code, Codex, Cursor, Gemini CLI, OpenCode, VS Code, Zed, Cline, Roo Code, DSH NEXT, Nisoo, Magpie, and more.
+1. **Unified Workbench & Multi-Account Quota (20 AI Coding Tools)**
+   - Manage official accounts and OpenAI / Anthropic / Sub2API / NewAPI compatible endpoints across Antigravity, Claude Code, Codex, Cursor, Grok Build, Gemini CLI, OpenCode, VS Code, Zed, Cline, Roo Code, DSH NEXT, Nisoo, Magpie, and more.
    - Real-time quota bars, low-quota relay recommendations, automatic `.bak` backups, and safe rollback.
 2. **Cross-Client Memory, Rules & Knowledge Graph**
    - Sync global system rules (`AGENTS.md` / `CLAUDE.md` / `GEMINI.md`) across installed clients.

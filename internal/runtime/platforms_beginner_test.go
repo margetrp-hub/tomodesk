@@ -63,7 +63,7 @@ func TestBeginnerAll11PlatformsMetadataAndGroups(t *testing.T) {
 
 	wantIDs := []string{
 		"nisoo", "cherry", "chatbox",
-		"antigravity", "codex", "opencode", "zed", "roo-code",
+		"antigravity", "codex", "opencode", "zed", "roo-code", "grok-build",
 		"claude", "gemini", "openclaw", "droid", "qwen", "codebuddy", "kimi", "aider", "dsh", "magpie", "pi",
 	}
 	if len(platformRegistry) != len(wantIDs) {
@@ -131,7 +131,7 @@ func TestBeginnerAll11PlatformsMetadataAndGroups(t *testing.T) {
 			t.Fatalf("missing required platform ID %q", id)
 		}
 	}
-	if groupCount["chat"] != 3 || groupCount["desktop"] != 5 || groupCount["cli"] != 11 {
+	if groupCount["chat"] != 3 || groupCount["desktop"] != 6 || groupCount["cli"] != 11 {
 		t.Fatalf("unexpected group distribution: %+v", groupCount)
 	}
 	if !seen["dsh"] {

@@ -79,6 +79,8 @@ func NormalizePlatformAlias(raw string) string {
 		return "aider"
 	case "dsh-next", "dsh-desktop", "deepseek-harness":
 		return "dsh"
+	case "grok", "grokbuild", "grok-build", "grok-desktop":
+		return "grok-build"
 	default:
 		return id
 	}
@@ -1032,6 +1034,8 @@ func DetectPlatformExecutable(platformID string) string {
 		return detectAiderExecutable()
 	case "dsh":
 		return detectDSHExecutable()
+	case "grok-build":
+		return detectGrokBuildExecutable()
 	default:
 		return ""
 	}

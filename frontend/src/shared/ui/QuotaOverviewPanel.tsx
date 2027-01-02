@@ -44,7 +44,7 @@ function toLocalIsoDate(d: Date): string {
   return `${yyyy}-${mm}-${dd}`;
 }
 
-function formatResetShort(unixSec?: number, fallback?: string): string {
+export function formatResetShort(unixSec?: number, fallback?: string): string {
   if (unixSec && unixSec > 0) {
     const diffSec = Math.max(0, unixSec - Math.floor(Date.now() / 1000));
     if (diffSec <= 60) return '即将重置';
@@ -68,7 +68,11 @@ function formatResetClock(unixSec: number): string {
   return `${m}/${day} ${hh}:${mi}`;
 }
 
-function pickPrimaryPair(platform: string, buckets: OfficialQuotaBucket[]): Array<{ label: string; bucket: OfficialQuotaBucket }> {
+export function pickPrimaryPair(
+  platform: string,
+  buckets: OfficialQuotaBucket[],
+  family?: 'gemini' | 'claude',
+): Array<{ label: string; bucket: OfficialQuotaBucket }> {
   if (!buckets.length) return [];
   const byKey = new Map<string, OfficialQuotaBucket>();
   for (const b of buckets) byKey.set((b.key || '').toLowerCase(), b);
@@ -76,14 +80,20 @@ function pickPrimaryPair(platform: string, buckets: OfficialQuotaBucket[]): Arra
   if (platform === 'antigravity') {
     const g5 = byKey.get('gemini-5h') ?? buckets.find((b) => /gemini.*5h/i.test(b.label));
     const gw = byKey.get('gemini-weekly') ?? buckets.find((b) => /gemini.*(周|week|7d)/i.test(b.label));
+    const c5 = byKey.get('3p-5h') ?? buckets.find((b) => /(claude|3p).*5h/i.test(b.label));
+    const cw = byKey.get('3p-weekly') ?? buckets.find((b) => /(claude|3p).*(周|week|7d)/i.test(b.label));
+    if (family === 'claude' && (c5 || cw)) {
+      return [
+        ...(c5 ? [{ label: '5h', bucket: c5 }] : []),
+        ...(cw ? [{ label: '7d', bucket: cw }] : []),
+      ];
+    }
     if (g5 || gw) {
       return [
         ...(g5 ? [{ label: '5h', bucket: g5 }] : []),
         ...(gw ? [{ label: '7d', bucket: gw }] : []),
       ];
     }
-    const c5 = byKey.get('3p-5h') ?? buckets.find((b) => /(claude|3p).*5h/i.test(b.label));
-    const cw = byKey.get('3p-weekly') ?? buckets.find((b) => /(claude|3p).*(周|week|7d)/i.test(b.label));
     if (c5 || cw) {
       return [
         ...(c5 ? [{ label: '5h', bucket: c5 }] : []),
@@ -130,6 +140,36 @@ function pickPrimaryPair(platform: string, buckets: OfficialQuotaBucket[]): Arra
   return buckets.slice(0, 2).map((b) => ({ label: b.label || b.key, bucket: b }));
 }
 
+export function resolveSplitArcTone(
+  platform: string,
+  value: number,
+  idx: number,
+): SplitArcItem['tone'] {
+  if (value < 20) return 'danger';
+  if (value < 50) return 'warning';
+  if (platform === 'antigravity') return idx === 0 ? 'violet' : 'blue';
+  return 'success';
+}
+
+export function buildOfficialSplitArcs(
+  accountId: string,
+  platform: string,
+  buckets: OfficialQuotaBucket[],
+  family?: 'gemini' | 'claude',
+): SplitArcItem[] {
+  const pair = pickPrimaryPair(platform, buckets, family);
+  return pair.map(({ label, bucket }, idx) => {
+    const val = Math.max(0, Math.min(100, Math.round(Number(bucket.remainingPct ?? 0))));
+    return {
+      id: `${accountId}-${family || 'primary'}-${bucket.key || idx}`,
+      label,
+      value: val,
+      meta: formatResetShort(bucket.resetAt, bucket.resetLabel) || '有效',
+      tone: resolveSplitArcTone(platform, val, idx),
+    };
+  });
+}
+
 function isLongWindowBucket(b: OfficialQuotaBucket): boolean {
   const s = `${b.key || ''} ${b.label || ''}`.toLowerCase();
   return /week|weekly|7d|seven_day|secondary/.test(s);
@@ -174,15 +214,8 @@ export function QuotaOverviewPanel({ accounts, activeIds, onSelectAccount }: Quo
 
     return chosen
       .map((acc) => {
-        const pair = pickPrimaryPair(acc.platform, acc.quota?.buckets ?? []);
-        if (!pair.length) return null;
-        const arcs: SplitArcItem[] = pair.map(({ label, bucket }, idx) => ({
-          id: `${acc.id}-${bucket.key || idx}`,
-          label,
-          value: Math.max(0, Math.min(100, Math.round(Number(bucket.remainingPct ?? 0)))),
-          meta: formatResetShort(bucket.resetAt, bucket.resetLabel) || '有效',
-          tone: 'auto',
-        }));
+        const arcs = buildOfficialSplitArcs(acc.id, acc.platform, acc.quota?.buckets ?? []);
+        if (!arcs.length) return null;
         const seriesKey = multiPlatform ? acc.platform : acc.id;
         return {
           account: acc,

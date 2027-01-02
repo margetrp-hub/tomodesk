@@ -304,6 +304,7 @@ var relaunchGUIProcessNames = map[string][]string{
 	"zed":              {"Zed"},
 	"magpie":           {"Magpie"},
 	"dsh":              {"DSH NEXT"},
+	"grok-build":       {"Grok Build", "Cursor"},
 }
 
 func companionDesktopAppID(appID string) string {

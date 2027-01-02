@@ -95,7 +95,9 @@ function normalizeAppearanceModule(raw: string): string {
     case 'sound': return 'splash-sound';
     case 'statusline': return 'cli-hud';
     case 'agtheme': return 'ag-sidebar';
+    case 'app-theme':
     case 'themes':
+    case 'workshop':
     case 'wallpapers':
     case 'pet':
     case 'editor':

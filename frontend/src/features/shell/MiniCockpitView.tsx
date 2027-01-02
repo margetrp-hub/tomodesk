@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { UiSwitch } from '@ai-design-system/react/core';
+import { UiSplitArcChart } from '@ai-design-system/react/charts';
 import {
   apiGet,
   apiPost,
@@ -40,6 +41,7 @@ import {
   resolveOfficialTierInfo,
 } from '@/shared/ui/AccountCards';
 import { PlatformLogo } from '@/shared/ui/PlatformLogo';
+import { buildOfficialSplitArcs } from '@/shared/ui/QuotaOverviewPanel';
 import { useApp } from '@/store/AppContext';
 import type { BillingResponse, KeyEntry, OfficialAccount, PlatformInfo } from '@/shared/types';
 import './MiniCockpitView.css';
@@ -217,6 +219,7 @@ export function MiniCockpitView() {
   const inDesktop = isTauriShell();
 
   const [tab, setTab] = useState<MiniTab>('account');
+  const [agRingFamily, setAgRingFamily] = useState<'gemini' | 'claude'>('gemini');
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [range, setRange] = useState<RangePreset>('7d');
   const [usageScope, setUsageScope] = useState<'platform' | 'all'>('platform');
@@ -369,8 +372,11 @@ export function MiniCockpitView() {
     if (!activePlat || activePlat.mode !== 'official') return null;
     const activeOffId =
       state?.activeOfficialAccounts?.[activePlat.id] || activePlat.activeOfficialAccountId || '';
+    const matched = platOfficials.find((a) => (activeOffId ? a.id === activeOffId : Boolean(a.active)));
+    if (matched) return matched;
+    // Fallback: if platform is in official mode with synced accounts but active flag wasn't stamped, show the best synced official account
     return (
-      platOfficials.find((a) => (activeOffId ? a.id === activeOffId : Boolean(a.active))) ??
+      platOfficials.find((a) => a.quota?.status === 'ok' && (a.quota.buckets?.length ?? 0) > 0) ??
       null
     );
   }, [activePlat, platOfficials, state?.activeOfficialAccounts]);
@@ -569,24 +575,60 @@ export function MiniCockpitView() {
     }
   };
 
-  // Antigravity gateway mode toggle (when !localProxyEnabled)
-  const agPlat = useMemo(
-    () => (state?.platforms ?? []).find((p) => p.id === 'antigravity') ?? null,
-    [state?.platforms],
+  // Current selected platform mode (follows activePlat dynamically — NEVER hardcoded to Antigravity!)
+  const activeIsGateway = Boolean(
+    activePlat &&
+      (activePlat.id === 'antigravity'
+        ? activePlat.mode !== 'official'
+        : activePlat.mode !== 'official' && Boolean(activeKey || activePlat.configured)),
   );
-  const agIsGateway = Boolean(agPlat && agPlat.mode !== 'official');
 
-  const handleSetAgMode = async (mode: 'official' | 'gateway') => {
-    if (busyId) return;
-    setBusyId(`agmode:${mode}`);
+  const handleSetActivePlatMode = async (mode: 'official' | 'gateway') => {
+    if (!activePlat || busyId) return;
+    setBusyId(`platmode:${mode}`);
     try {
-      await apiPost('/api/mode', { mode });
-      await refreshState();
-      pushToast({
-        text: mode === 'gateway' ? 'Antigravity 已切换为网关模式' : 'Antigravity 已切换为官方模式',
-        tone: 'ok',
-        durationMs: 2000,
-      });
+      if (activePlat.id === 'antigravity') {
+        await apiPost('/api/mode', { mode });
+        if (mode === 'gateway' && !activeKey && platKeys[0]) {
+          await apiPost('/api/platform/bind-key', { platform: 'antigravity', keyId: platKeys[0].id });
+        }
+        await refreshState();
+        pushToast({
+          text: mode === 'gateway' ? 'Antigravity 已切换为网关模式' : 'Antigravity 已切换为官方模式',
+          tone: 'ok',
+          durationMs: 2000,
+        });
+      } else if (mode === 'official') {
+        await apiPost('/api/platform/restore', { platform: activePlat.id, sync: true });
+        await refreshState();
+        pushToast({ text: `${activePlat.name} 已切换为官方直连`, tone: 'ok', durationMs: 2000 });
+      } else {
+        const targetKey = activeKey || platKeys[0];
+        if (!targetKey) {
+          pushToast({
+            text: `${activePlat.name} 尚未配置专属 API Key，请展开主窗口添加`,
+            tone: 'warn',
+            durationMs: 2600,
+          });
+          return;
+        }
+        const payload: Record<string, unknown> = {
+          platform: activePlat.id,
+          keyId: targetKey.id,
+          sync: true,
+        };
+        if (activePlat.id === 'magpie') {
+          payload.magpieMode = 'deeplink';
+          payload.includeKey = true;
+        }
+        await apiPost('/api/platform/apply', payload);
+        await refreshState();
+        pushToast({
+          text: `${activePlat.name} 已切换为网关模式（${targetKey.label || cleanHost(targetKey.baseUrl) || targetKey.mask}）`,
+          tone: 'ok',
+          durationMs: 2000,
+        });
+      }
     } catch (err) {
       pushToast({ text: err instanceof Error ? err.message : '切换模式失败', tone: 'err' });
     } finally {
@@ -683,6 +725,24 @@ export function MiniCockpitView() {
     return groupBucketsIntoFamilies(activePlat.id, activeOfficial.quota?.buckets ?? []);
   }, [activeOfficial, activePlat]);
 
+  const hasAgDualFamilies = useMemo(() => {
+    if (!activeOfficial || activePlat?.id !== 'antigravity') return false;
+    const bs = activeOfficial.quota?.buckets ?? [];
+    const hasG = bs.some((b) => /gemini/i.test(`${b.key} ${b.label}`));
+    const hasC = bs.some((b) => /(claude|3p)/i.test(`${b.key} ${b.label}`));
+    return hasG && hasC;
+  }, [activeOfficial, activePlat]);
+
+  const activeSplitArcs = useMemo(() => {
+    if (!activeOfficial || !activePlat) return [];
+    return buildOfficialSplitArcs(
+      activeOfficial.id,
+      activePlat.id,
+      activeOfficial.quota?.buckets ?? [],
+      hasAgDualFamilies ? agRingFamily : undefined,
+    );
+  }, [activeOfficial, activePlat, hasAgDualFamilies, agRingFamily]);
+
   const activeKeyBilling = activeKey ? billingMap[activeKey.id] : null;
   const activeKeyPlanBadge = useMemo(() => {
     const p = (activeKeyBilling?.planName || '').trim();
@@ -701,7 +761,7 @@ export function MiniCockpitView() {
     return [...set];
   }, [state?.endpoint, state?.endpoints, state?.officialSites, state?.customSites]);
 
-  const gatewayActiveDot = localProxyEnabled ? Boolean(proxyStatus?.running) : agIsGateway || Boolean(state?.endpoint);
+  const gatewayActiveDot = localProxyEnabled ? Boolean(proxyStatus?.running) : activeIsGateway;
 
   return (
     <div className="mc-shell" data-testid="mini-cockpit-shell">
@@ -893,6 +953,52 @@ export function MiniCockpitView() {
                     >
                       重新授权
                     </button>
+                  </div>
+                ) : activeSplitArcs.length > 0 ? (
+                  <div className="mc-arc-hero">
+                    {hasAgDualFamilies && (
+                      <div className="mc-arc-fam-pills" role="tablist" aria-label="模型家族配额">
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={agRingFamily === 'gemini'}
+                          className={`mc-arc-fam-pill${agRingFamily === 'gemini' ? ' is-active' : ''}`}
+                          onClick={() => setAgRingFamily('gemini')}
+                        >
+                          <PlatformLogo id="gemini" size={12} plain />
+                          <span>Gemini</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={agRingFamily === 'claude'}
+                          className={`mc-arc-fam-pill${agRingFamily === 'claude' ? ' is-active' : ''}`}
+                          onClick={() => setAgRingFamily('claude')}
+                        >
+                          <PlatformLogo id="claude" size={12} plain />
+                          <span>Claude</span>
+                        </button>
+                      </div>
+                    )}
+                    <UiSplitArcChart
+                      className="mc-split-arc"
+                      variant="bare"
+                      arcs={activeSplitArcs}
+                      size={108}
+                      strokeWidth={9}
+                      thresholdMode="remaining"
+                      center={
+                        <PlatformLogo
+                          id={
+                            hasAgDualFamilies && agRingFamily === 'claude'
+                              ? 'claude'
+                              : activePlat?.id || 'antigravity'
+                          }
+                          size={24}
+                          plain
+                        />
+                      }
+                    />
                   </div>
                 ) : activeQuotaRows.length > 0 ? (
                   <div className="mc-quota-list">
@@ -1110,17 +1216,17 @@ export function MiniCockpitView() {
                     />
                   </div>
                 ) : (
-                  agPlat && (
+                  activePlat && (
                     <div className="mc-sw-cell">
                       <span className="mc-sw-lbl">
                         <Globe size={13.5} />
-                        <span>AG 网关模式</span>
+                        <span>网关模式</span>
                       </span>
                       <UiSwitch
-                        label="AG 网关模式"
+                        label={`${activePlat.name} 网关模式`}
                         hideLabel
-                        checked={agIsGateway}
-                        onCheckedChange={(v) => void handleSetAgMode(v ? 'gateway' : 'official')}
+                        checked={activeIsGateway}
+                        onCheckedChange={(v) => void handleSetActivePlatMode(v ? 'gateway' : 'official')}
                       />
                     </div>
                   )
@@ -1291,41 +1397,76 @@ export function MiniCockpitView() {
               </>
             ) : (
               <>
-                {/* OHLAO Commercial Edition: Antigravity Mode Switch + Relay Nodes */}
-                {agPlat && (
+                {/* Dynamic per-platform Official vs Gateway switch + per-platform API keys + relay nodes */}
+                {activePlat && (
                   <section className="mc-card mc-gw-card">
                     <div className="mc-gw-head">
-                      <div>
-                        <div className="mc-gw-title">Antigravity 接入模式</div>
-                        <div className="mc-gw-sub">
-                          {agIsGateway ? '当前走中转网关线路' : '当前走官方 OAuth 订阅'}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                        <PlatformLogo id={activePlat.id} size={18} plain />
+                        <div style={{ minWidth: 0 }}>
+                          <div className="mc-gw-title">{activePlat.name} 接入模式</div>
+                          <div className="mc-gw-sub">
+                            {activeIsGateway
+                              ? `当前走网关线路${activeKeyTitle ? ` · ${activeKeyTitle}` : ''}`
+                              : '当前走官方直连 / 官方订阅'}
+                          </div>
                         </div>
                       </div>
                     </div>
                     <div className="mc-seg-2">
                       <button
                         type="button"
-                        className={`mc-seg-btn${!agIsGateway ? ' is-active' : ''}`}
+                        className={`mc-seg-btn${!activeIsGateway ? ' is-active' : ''}`}
                         disabled={Boolean(busyId)}
-                        onClick={() => void handleSetAgMode('official')}
+                        onClick={() => void handleSetActivePlatMode('official')}
                       >
                         官方模式
                       </button>
                       <button
                         type="button"
-                        className={`mc-seg-btn${agIsGateway ? ' is-active' : ''}`}
+                        className={`mc-seg-btn${activeIsGateway ? ' is-active' : ''}`}
                         disabled={Boolean(busyId)}
-                        onClick={() => void handleSetAgMode('gateway')}
+                        onClick={() => void handleSetActivePlatMode('gateway')}
                       >
                         网关模式
                       </button>
                     </div>
+
+                    {platKeys.length > 0 && (
+                      <div className="mc-node-list" style={{ marginTop: 10 }}>
+                        {platKeys.map((k) => {
+                          const isAct = activeKey?.id === k.id && activeIsGateway;
+                          const kb = billingMap[k.id];
+                          const title =
+                            (k.label && k.label !== '未命名 API Key' && k.label !== k.mask
+                              ? k.label
+                              : cleanHost(k.baseUrl)) || k.mask;
+                          return (
+                            <div key={k.id} className={`mc-node-row${isAct ? ' is-active' : ''}`}>
+                              <span className={`mc-status-dot ${isAct ? 'is-ok' : 'is-idle'}`} />
+                              <span className="mc-node-host" title={k.baseUrl || k.mask}>
+                                {title}
+                              </span>
+                              {kb?.ok && <span className="mc-node-ms is-ok">{kb.fullText}</span>}
+                              <button
+                                type="button"
+                                className={`mc-pin-btn${isAct ? ' is-pinned' : ''}`}
+                                disabled={Boolean(busyId)}
+                                onClick={() => void handleSwitchKey(k)}
+                              >
+                                {isAct ? '使用中' : '切换'}
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </section>
                 )}
 
                 <section className="mc-card mc-gw-card">
                   <div className="mc-sec-head">
-                    <span className="mc-sec-title">网关线路优选</span>
+                    <span className="mc-sec-title">全局中转节点优选</span>
                     <button
                       type="button"
                       className="mc-mini-btn"

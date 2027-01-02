@@ -194,6 +194,43 @@ var officialWallpaperPresets = []WallpaperPresetDTO{
 	},
 }
 
+// CoreBuiltinWallpaperIDs defines the 4 curated core wallpapers pre-installed locally.
+// Additional wallpapers are offered on-demand via the Workshop.
+var CoreBuiltinWallpaperIDs = []string{
+	"muse-porcelain-mist",
+	"carbon-orbital-glow",
+	"liquid-ice-aurora",
+	"frost-gold-atelier",
+}
+
+// CoreBuiltinSuiteIDs defines the 4 curated core full-client suites matching CoreBuiltinSkinPackIDs.
+var CoreBuiltinSuiteIDs = []string{
+	"suite-muse-porcelain",
+	"suite-carbon-element",
+	"suite-liquid-ice",
+	"suite-frost-gold",
+}
+
+func IsCoreBuiltinWallpaper(id string) bool {
+	norm := strings.ToLower(strings.TrimSpace(id))
+	for _, cid := range CoreBuiltinWallpaperIDs {
+		if cid == norm {
+			return true
+		}
+	}
+	return false
+}
+
+func IsCoreBuiltinSuite(id string) bool {
+	norm := strings.ToLower(strings.TrimSpace(id))
+	for _, cid := range CoreBuiltinSuiteIDs {
+		if cid == norm {
+			return true
+		}
+	}
+	return false
+}
+
 func BuiltinWallpaperPresets() []WallpaperPresetDTO {
 	out := make([]WallpaperPresetDTO, len(officialWallpaperPresets))
 	for i, p := range officialWallpaperPresets {

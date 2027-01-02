@@ -121,6 +121,58 @@
   background: color-mix(in srgb, var(--ui-danger-soft) 78%, var(--ui-surface));
 }
 
+/* Iconic Dual-Arc Glowing Quota Rings Section */
+.ah-quota-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ah-quota-rings-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(228px, 276px));
+  gap: 12px;
+  align-items: stretch;
+}
+
+.ah-quota-ring-card.ui-split-arc {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  border-radius: 14px;
+  transition: transform 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.ah-quota-ring-card.ui-split-arc:hover {
+  transform: translateY(-1px);
+}
+
+.ah-quota-ring-card .ui-split-arc-head {
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.ah-quota-ring-card .ui-split-arc-title,
+.ah-quota-ring-card .ui-split-arc-sub {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ah-quota-ring-card .ui-split-arc-tray {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+@media (max-width: 560px) {
+  .ah-quota-rings-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .ah-tool-row-top {
   display: flex;
   align-items: center;

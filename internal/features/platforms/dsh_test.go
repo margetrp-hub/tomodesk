@@ -13,8 +13,8 @@ import (
 )
 
 func TestClientCountMatchesReadmeCopy(t *testing.T) {
-	if ClientCount() != 19 {
-		t.Fatalf("ClientCount() = %d, want 19 (含 DSH NEXT)", ClientCount())
+	if ClientCount() != 20 {
+		t.Fatalf("ClientCount() = %d, want 20 (含 DSH NEXT + Grok Build)", ClientCount())
 	}
 	if _, ok := FindPlatformMeta("dsh-next"); !ok {
 		t.Fatalf("dsh-next alias must resolve to dsh platform")
