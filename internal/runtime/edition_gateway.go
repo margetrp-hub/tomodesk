@@ -64,6 +64,7 @@ func registerGatewayPlatformRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/platform/sync-all", apiPlatformSyncAll)
 	mux.HandleFunc("/api/platform/open-config", apiPlatformOpenConfig)
 	mux.HandleFunc("/api/platform/relaunch", apiPlatformRelaunch)
+	mux.HandleFunc("/api/platform/launch-config", apiPlatformLaunchConfig)
 }
 
 func appendGatewayPlatformState(resp map[string]any) {

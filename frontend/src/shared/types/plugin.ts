@@ -49,6 +49,8 @@ export interface McpServerItem {
   envMasked?: Record<string, string>;
   envHints?: string[];
   clients?: Record<string, boolean>;
+  driftClients?: string[];
+  hasDrift?: boolean;
   enabledClients?: string[];
   lastEnabledClients?: string[];
   anyEnabled?: boolean;
@@ -128,6 +130,47 @@ export interface SkillDiscoverResponse {
   sources?: DiscoverSourceStatus[];
   cachedAt?: number;
   error?: string;
+}
+
+export interface SkillMatrixClient {
+  id: string;
+  name: string;
+  shortName: string;
+  dir: string;
+  installed: boolean;
+  skillCount: number;
+}
+
+export interface SkillMatrixRow {
+  name: string;
+  title: string;
+  desc: string;
+  sourceUrl?: string;
+  clients: Record<string, boolean>;
+  sharedClients?: Record<string, boolean>;
+  driftClients?: string[];
+  hasDrift?: boolean;
+  syncedCount: number;
+  installed: boolean;
+}
+
+export interface SkillMatrixResponse {
+  ok?: boolean;
+  clients?: SkillMatrixClient[];
+  skills?: SkillMatrixRow[];
+  driftCount?: number;
+  error?: string;
+}
+
+export interface SkillsShItem {
+  id: string;
+  name: string;
+  source: string;
+  skillId: string;
+  installs: number;
+  installUrl: string;
+  repoUrl: string;
+  installed?: boolean;
 }
 
 export interface GuardRule {

@@ -212,3 +212,7 @@ func apiPlatformOpenConfig(w http.ResponseWriter, r *http.Request) {
 	ensurePlatformsConfigured()
 	platforms.HandlePlatformOpenConfig(w, r)
 }
+func apiPlatformLaunchConfig(w http.ResponseWriter, r *http.Request) {
+	ensurePlatformsConfigured()
+	platforms.HandlePlatformLaunchConfig(w, r)
+}

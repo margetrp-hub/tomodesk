@@ -5,6 +5,8 @@ import {
   Check,
   ExternalLink,
   FolderOpen,
+  FolderSync,
+  GitCompare,
   Github,
   GripVertical,
   Pencil,
@@ -23,6 +25,7 @@ import { UiButton, UiEmptyState, UiSwitch } from '@ai-design-system/react/core';
 import { UiPopover, UiSelect, UiTabs } from '@ai-design-system/react/primitives';
 import { ConfirmDeleteButton } from '@/shared/ui/ConfirmDeleteButton';
 import { PlatformLogo } from '@/shared/ui/PlatformLogo';
+import { AddSkillModal } from './AddSkillModal';
 import { apiGet, apiPost, openExternalUrl } from '@/lib/api';
 import { describeMcpServer, loadSavedOrder, moveIdBefore, saveOrder } from '@/lib/mcpFriendly';
 import { useApp } from '@/store/AppContext';
@@ -45,6 +48,9 @@ import type {
   PluginSectionId,
   SkillDiscoverItem,
   SkillDiscoverResponse,
+  SkillMatrixClient,
+  SkillMatrixResponse,
+  SkillMatrixRow,
 } from '@/shared/types';
 import './PluginsPage.css';
 
@@ -207,6 +213,8 @@ export function PluginsPage() {
   const [mcpViewTab, setMcpViewTab] = useState<SubPageMode>('installed');
   const [mcpInstalledSearch, setMcpInstalledSearch] = useState('');
   const [mcpStatusFilter, setMcpStatusFilter] = useState<'all' | 'enabled' | 'disabled'>('all');
+  const [mcpClientFilter, setMcpClientFilter] = useState<string>('all');
+  const [mcpDriftOnly, setMcpDriftOnly] = useState(false);
   const [mcpSort, setMcpSort] = useState<McpSortMode>(() =>
     loadSavedOrder(MCP_ORDER_STORAGE).length > 0 ? 'custom' : 'enabled',
   );
@@ -217,6 +225,11 @@ export function PluginsPage() {
   const [skillViewTab, setSkillViewTab] = useState<'installed' | 'market'>('installed');
   const [skillInstalledSearch, setSkillInstalledSearch] = useState('');
   const [skillInstalledKind, setSkillInstalledKind] = useState<'all' | 'builtin' | 'local'>('all');
+  const [skillMatrixData, setSkillMatrixData] = useState<SkillMatrixResponse | null>(null);
+  const [skillMatrixLoading, setSkillMatrixLoading] = useState(false);
+  const [skillClientFilter, setSkillClientFilter] = useState<string>('all');
+  const [skillDriftOnly, setSkillDriftOnly] = useState(false);
+  const [addSkillOpen, setAddSkillOpen] = useState(false);
   const [skillSort, setSkillSort] = useState<SkillSortMode>(() =>
     loadSavedOrder(SKILL_ORDER_STORAGE).length > 0 ? 'custom' : 'kind',
   );
@@ -281,6 +294,66 @@ export function PluginsPage() {
     }
   }, []);
 
+  const loadSkillMatrix = useCallback(async (quiet = false) => {
+    if (!quiet) setSkillMatrixLoading(true);
+    try {
+      const res = await apiGet<SkillMatrixResponse>('/api/skills/matrix');
+      if (res?.ok) setSkillMatrixData(res);
+    } catch {
+      // non-blocking fallback to state.customSkills
+    } finally {
+      if (!quiet) setSkillMatrixLoading(false);
+    }
+  }, []);
+
+  const handleToggleSkillClient = async (skill: SkillMatrixRow, clientId: string) => {
+    const currentlyOn = Boolean(skill.clients?.[clientId]);
+    const key = `sktog:${skill.name}:${clientId}`;
+    setBusyKey(key);
+    try {
+      const res = await apiPost<SkillMatrixResponse & { error?: string }>('/api/skills/toggle', {
+        name: skill.name,
+        client: clientId,
+        enabled: !currentlyOn,
+      });
+      if (res.ok === false) throw new Error(res.error || '切换失败');
+      if (res.skills) setSkillMatrixData(res);
+      else await loadSkillMatrix(true);
+      await refreshState();
+      pushToast({
+        text: !currentlyOn ? `已同步技能「${skill.title || skill.name}」至 ${clientId}` : `已从 ${clientId} 移出技能「${skill.title || skill.name}」`,
+        tone: 'ok',
+        durationMs: 2000,
+      });
+    } catch (err) {
+      pushToast({ text: err instanceof Error ? err.message : '切换失败', tone: 'err' });
+    } finally {
+      setBusyKey('');
+    }
+  };
+
+  const handleSyncMcpDrift = async (srv: McpServerItem) => {
+    const activeIds = mcpClients.filter((c) => serverHasClient(srv, c.id)).map((c) => c.id);
+    if (!activeIds.length) return;
+    setBusyKey(`drift:${srv.name}`);
+    try {
+      await apiPost('/api/mcp/upsert', {
+        name: srv.name,
+        transport: srv.transport || (srv.url ? 'http' : 'stdio'),
+        command: srv.command || '',
+        args: srv.args ?? [],
+        url: srv.url || '',
+        clients: activeIds,
+      });
+      await loadMcpState(true);
+      pushToast({ text: `已将「${srv.name}」标准配置对齐至 ${activeIds.length} 个客户端`, tone: 'ok', durationMs: 2200 });
+    } catch (err) {
+      pushToast({ text: err instanceof Error ? err.message : '对齐失败', tone: 'err' });
+    } finally {
+      setBusyKey('');
+    }
+  };
+
   const loadGuardState = useCallback(async (quiet = false) => {
     if (!quiet) setGuardLoading(true);
     setGuardError(null);
@@ -298,7 +371,14 @@ export function PluginsPage() {
   useEffect(() => {
     void loadMcpState(false);
     void loadGuardState(true);
-  }, [loadMcpState, loadGuardState, mcpVersion]);
+    void loadSkillMatrix(true);
+  }, [loadMcpState, loadGuardState, loadSkillMatrix, mcpVersion]);
+
+  useEffect(() => {
+    if (pluginSection === 'skills') {
+      void loadSkillMatrix(false);
+    }
+  }, [pluginSection, loadSkillMatrix]);
 
   useEffect(() => {
     if (pluginSection === 'guard') {
@@ -431,6 +511,11 @@ export function PluginsPage() {
     return map;
   }, [presets]);
 
+  const mcpDriftCount = useMemo(
+    () => servers.filter((s) => Boolean(s.hasDrift)).length,
+    [servers],
+  );
+
   const filteredInstalledServers: McpServerItem[] = useMemo(() => {
     const q = mcpInstalledSearch.trim().toLowerCase();
     const orderIdx = new Map(mcpOrder.map((id, i) => [id, i]));
@@ -438,6 +523,8 @@ export function PluginsPage() {
       const anyOn = mcpClients.some((c) => serverHasClient(srv, c.id));
       if (mcpStatusFilter === 'enabled' && !anyOn) return false;
       if (mcpStatusFilter === 'disabled' && anyOn) return false;
+      if (mcpDriftOnly && !srv.hasDrift) return false;
+      if (mcpClientFilter !== 'all' && !serverHasClient(srv, mcpClientFilter)) return false;
       if (!q) return true;
       const friendly = describeMcpServer(srv, presetByName.get(srv.name.toLowerCase()));
       const hay = `${srv.name} ${friendly.title} ${friendly.desc} ${serverSummary(srv)}`.toLowerCase();
@@ -461,7 +548,31 @@ export function PluginsPage() {
       }
       return a.name.localeCompare(b.name);
     });
-  }, [servers, mcpClients, mcpInstalledSearch, mcpStatusFilter, mcpSort, mcpOrder, presetByName]);
+  }, [servers, mcpClients, mcpInstalledSearch, mcpStatusFilter, mcpDriftOnly, mcpClientFilter, mcpSort, mcpOrder, presetByName]);
+
+  const skillMatrixClients: SkillMatrixClient[] = useMemo(
+    () => skillMatrixData?.clients ?? [],
+    [skillMatrixData?.clients],
+  );
+  const skillMatrixRows: SkillMatrixRow[] = useMemo(
+    () => skillMatrixData?.skills ?? [],
+    [skillMatrixData?.skills],
+  );
+  const skillDriftCount = useMemo(
+    () => skillMatrixData?.driftCount ?? skillMatrixRows.filter((r) => r.hasDrift).length,
+    [skillMatrixData?.driftCount, skillMatrixRows],
+  );
+  const filteredSkillMatrixRows = useMemo(() => {
+    const q = skillInstalledSearch.trim().toLowerCase();
+    return skillMatrixRows.filter((sk) => {
+      if (skillDriftOnly && !sk.hasDrift) return false;
+      if (skillClientFilter !== 'all' && !sk.clients?.[skillClientFilter] && !sk.sharedClients?.[skillClientFilter]) {
+        return false;
+      }
+      if (!q) return true;
+      return `${sk.name} ${sk.title} ${sk.desc}`.toLowerCase().includes(q);
+    });
+  }, [skillMatrixRows, skillDriftOnly, skillClientFilter, skillInstalledSearch]);
 
   const handleDropMcpCard = (targetName: string) => {
     if (!dragMcpName || dragMcpName === targetName) {
@@ -516,7 +627,8 @@ export function PluginsPage() {
     [state?.customSkills],
   );
 
-  const realInstalledSkillsCount = installedBuiltinSkills.length + customSkills.length;
+  const realInstalledSkillsCount =
+    skillMatrixRows.length > 0 ? skillMatrixRows.length : installedBuiltinSkills.length + customSkills.length;
 
   const filteredInstalledBuiltinSkills = useMemo(() => {
     if (skillInstalledKind === 'local') return [];
@@ -1179,6 +1291,29 @@ export function PluginsPage() {
                     </div>
                     <div className="plg-cat-select-wrap">
                       <UiSelect
+                        label="按平台筛选 MCP"
+                        hideLabel
+                        portal
+                        className="plg-cat-select"
+                        value={mcpClientFilter}
+                        onValueChange={setMcpClientFilter}
+                        options={[
+                          { value: 'all', label: '全部平台' },
+                          ...mcpClients.map((c) => ({ value: c.id, label: c.name })),
+                        ]}
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      className={`plg-drift-filter-btn${mcpDriftOnly ? ' is-active' : ''}${mcpDriftCount > 0 ? ' has-drift' : ''}`}
+                      title="仅显示在多个客户端之间存在配置差异的 MCP 服务"
+                      onClick={() => setMcpDriftOnly((v) => !v)}
+                    >
+                      <GitCompare size={12.5} />
+                      <span>差异 {mcpDriftCount}</span>
+                    </button>
+                    <div className="plg-cat-select-wrap">
+                      <UiSelect
                         label="MCP 排序方式"
                         hideLabel
                         portal
@@ -1411,25 +1546,46 @@ export function PluginsPage() {
                                 </div>
                                 <div className="plg-matrix-cmd-row">
                                   <span className="plg-transport-tag">{transportBadge(srv.transport)}</span>
-                                  <span className="plg-matrix-cmd plg-mono">{cleanEndpoint}</span>
+                                  {srv.hasDrift ? (
+                                    <button
+                                      type="button"
+                                      className="plg-drift-inline-btn"
+                                      disabled={busyKey === `drift:${srv.name}`}
+                                      title="检测到不同客户端的配置存在差异，点击一键对齐为标准配置"
+                                      onClick={() => void handleSyncMcpDrift(srv)}
+                                    >
+                                      <GitCompare size={11} />
+                                      <span>差异 · {activeCount} 个平台 · 对齐</span>
+                                    </button>
+                                  ) : (
+                                    <span className="plg-matrix-cmd plg-mono">{cleanEndpoint}</span>
+                                  )}
                                 </div>
                               </div>
                             </div>
 
                             {mcpClients.map((client) => {
                               const on = serverHasClient(srv, client.id);
+                              const drifted = on && Boolean(srv.driftClients?.includes(client.id));
                               return (
                                 <div key={client.id} className="plg-matrix-check-cell">
                                   <button
                                     type="button"
-                                    role="checkbox"
+                                    role="switch"
                                     aria-checked={on}
                                     aria-label={`${client.name} ${on ? '关闭' : '开启'} ${friendly.title}`}
-                                    title={`${client.name}：${on ? '已启用' : '未启用'}`}
-                                    className={`plg-matrix-chk${on ? ' checked' : ''}`}
+                                    title={`${client.name}：${on ? (drifted ? '已启用（与其他端配置存在差异）' : '已启用') : '未同步，点击一键接入'}`}
+                                    className={`plg-cell-toggle${on ? ' is-on' : ''}${drifted ? ' is-drifted' : ''}`}
                                     onClick={() => void handleToggleMcpClient(srv, client.id)}
                                   >
-                                    {on && <Check size={12} strokeWidth={2.8} />}
+                                    {on ? (
+                                      <span className="plg-cell-switch-track">
+                                        <span className="plg-cell-switch-thumb" />
+                                      </span>
+                                    ) : (
+                                      <Plus size={13} strokeWidth={2.1} />
+                                    )}
+                                    {drifted && <span className="plg-drift-dot" aria-hidden="true" />}
                                   </button>
                                 </div>
                               );
@@ -1725,34 +1881,30 @@ export function PluginsPage() {
                   <>
                     <div className="plg-cat-select-wrap">
                       <UiSelect
-                        label="筛选已装技能来源"
+                        label="按平台筛选技能"
                         hideLabel
                         portal
                         className="plg-cat-select"
-                        value={skillInstalledKind}
-                        onValueChange={(v) => setSkillInstalledKind(v as 'all' | 'builtin' | 'local')}
+                        value={skillClientFilter}
+                        onValueChange={setSkillClientFilter}
                         options={[
-                          { value: 'all', label: `全部来源 (${realInstalledSkillsCount})` },
-                          { value: 'builtin', label: `内置精选 (${installedBuiltinSkills.length})` },
-                          { value: 'local', label: `本机技能 (${customSkills.length})` },
+                          { value: 'all', label: '全部平台' },
+                          ...skillMatrixClients.map((c) => ({
+                            value: c.id,
+                            label: `${c.name} (${c.skillCount})`,
+                          })),
                         ]}
                       />
                     </div>
-                    <div className="plg-cat-select-wrap">
-                      <UiSelect
-                        label="技能排序方式"
-                        hideLabel
-                        portal
-                        className="plg-cat-select"
-                        value={skillSort}
-                        onValueChange={(v) => setSkillSort(v as SkillSortMode)}
-                        options={[
-                          { value: 'kind', label: '默认顺序' },
-                          { value: 'name', label: '名称 A–Z' },
-                          { value: 'custom', label: '手动拖拽' },
-                        ]}
-                      />
-                    </div>
+                    <button
+                      type="button"
+                      className={`plg-drift-filter-btn${skillDriftOnly ? ' is-active' : ''}${skillDriftCount > 0 ? ' has-drift' : ''}`}
+                      title="仅显示在多个客户端之间内容存在差异的技能"
+                      onClick={() => setSkillDriftOnly((v) => !v)}
+                    >
+                      <GitCompare size={12.5} />
+                      <span>差异 {skillDriftCount}</span>
+                    </button>
                   </>
                 ) : (
                   <div className="plg-cat-select-wrap">
@@ -1832,66 +1984,29 @@ export function PluginsPage() {
                   </div>
                 )}
 
-                <UiPopover
-                  label="从 GitHub 安装技能"
-                  side="bottom"
-                  align="end"
-                  open={ghBarOpen}
-                  onOpenChange={setGhBarOpen}
-                  className="plg-gh-popover"
-                  trigger={
-                    <UiButton variant={ghBarOpen ? 'secondary' : 'outline'} size="sm">
-                      <Github size={13} />
-                      <span>GitHub 安装</span>
-                    </UiButton>
-                  }
+                <UiButton
+                  variant="primary"
+                  size="sm"
+                  onClick={() => setAddSkillOpen(true)}
                 >
-                  <div className="plg-gh-popover-body">
-                    <div className="plg-gh-popover-title">从 GitHub 仓库或 SKILL.md 直装</div>
-                    <div className="plg-gh-bar">
-                      <Github size={15} strokeWidth={1.9} style={{ color: 'var(--ui-muted)', flexShrink: 0 }} />
-                      <input
-                        type="url"
-                        className="plg-gh-inp"
-                        value={ghUrl}
-                        onChange={(e) => setGhUrl(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') void handleInstallGithubSkill();
-                        }}
-                        placeholder="https://github.com/owner/repo/..."
-                        aria-label="GitHub 技能链接"
-                      />
-                      <UiButton
-                        variant="primary"
-                        size="sm"
-                        loading={ghInstalling}
-                        disabled={!ghUrl.trim()}
-                        onClick={() => void handleInstallGithubSkill()}
-                      >
-                        安装
-                      </UiButton>
-                    </div>
-                    {ghFeedback && (
-                      <div className={`plg-feedback ${ghFeedback.tone}`} role="status">
-                        {ghFeedback.text}
-                      </div>
-                    )}
-                  </div>
-                </UiPopover>
+                  <Plus size={13} />
+                  <span>添加技能</span>
+                </UiButton>
 
                 <UiButton
                   variant="outline"
                   size="sm"
-                  loading={skillViewTab === 'installed' ? stateRefreshing : skillDiscoverLoading}
+                  loading={skillViewTab === 'installed' ? (stateRefreshing || skillMatrixLoading) : skillDiscoverLoading}
                   onClick={() => {
                     if (skillViewTab === 'installed') {
                       void handleRefreshAppState();
+                      void loadSkillMatrix(false);
                     } else if (skillSource !== 'featured') {
                       void fetchSkillsDiscover(skillSource, skillSearchInput.trim(), true);
                     }
                   }}
                 >
-                  {!(skillViewTab === 'installed' ? stateRefreshing : skillDiscoverLoading) && (
+                  {!(skillViewTab === 'installed' ? (stateRefreshing || skillMatrixLoading) : skillDiscoverLoading) && (
                     <RefreshCw size={13} />
                   )}
                   <span>刷新</span>
@@ -1900,7 +2015,143 @@ export function PluginsPage() {
             </div>
 
             {skillViewTab === 'installed' ? (
-              realInstalledSkillsCount === 0 ? (
+              skillMatrixRows.length > 0 ? (
+                filteredSkillMatrixRows.length === 0 ? (
+                  <div className="plg-empty-box">
+                    未找到匹配的本机技能
+                    <div style={{ marginTop: 8 }}>
+                      <UiButton
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setSkillInstalledSearch('');
+                          setSkillClientFilter('all');
+                          setSkillDriftOnly(false);
+                        }}
+                      >
+                        重置筛选
+                      </UiButton>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="plg-matrix-wrap">
+                    <div
+                      className="plg-matrix-head"
+                      style={{
+                        gridTemplateColumns: `minmax(220px, 1fr) repeat(${skillMatrixClients.length}, 66px) 52px`,
+                      }}
+                    >
+                      <div className="plg-matrix-th plg-matrix-th-name">技能 ({filteredSkillMatrixRows.length})</div>
+                      {skillMatrixClients.map((client) => (
+                        <div
+                          key={client.id}
+                          className="plg-matrix-th plg-matrix-th-client"
+                          title={`${client.name}（${client.dir}）`}
+                        >
+                          <div className="plg-matrix-th-client-top">
+                            <PlatformLogo id={client.id} size={16} plain />
+                            <span className="plg-matrix-col-cnt">{client.skillCount}</span>
+                          </div>
+                          <span className="plg-matrix-col-lbl">{client.shortName || client.name}</span>
+                        </div>
+                      ))}
+                      <div className="plg-matrix-th plg-matrix-th-acts">操作</div>
+                    </div>
+
+                    <div className="plg-matrix-body" role="list" aria-label="跨端技能同步矩阵">
+                      {filteredSkillMatrixRows.map((sk) => {
+                        const sharedCnt = Object.keys(sk.sharedClients ?? {}).length;
+                        const totalPlats = sk.syncedCount + sharedCnt;
+                        return (
+                          <div
+                            key={sk.name}
+                            className={`plg-matrix-row${sk.installed ? ' is-active' : ''}`}
+                            style={{
+                              gridTemplateColumns: `minmax(220px, 1fr) repeat(${skillMatrixClients.length}, 66px) 52px`,
+                            }}
+                            role="listitem"
+                            data-skill-row={sk.name}
+                          >
+                            <div className="plg-matrix-name-cell" title={`${sk.title || sk.name}\n${sk.desc || ''}`}>
+                              <div className="plg-matrix-name-stack">
+                                <div className="plg-matrix-name-top">
+                                  <BookOpen size={13} style={{ color: 'var(--ui-accent)', flexShrink: 0 }} />
+                                  <span className="plg-row-title">{sk.title || sk.name}</span>
+                                </div>
+                                <div className="plg-matrix-cmd-row">
+                                  {sk.hasDrift ? (
+                                    <span className="plg-drift-pill-mini">
+                                      <GitCompare size={10.5} />
+                                      <span>差异 · {totalPlats} 个平台</span>
+                                    </span>
+                                  ) : (
+                                    <span className="plg-matrix-cmd">
+                                      {totalPlats > 0 ? `已同步 · ${totalPlats} 个平台` : '未分发'}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+
+                            {skillMatrixClients.map((client) => {
+                              const on = Boolean(sk.clients?.[client.id]);
+                              const shared = !on && Boolean(sk.sharedClients?.[client.id]);
+                              const drifted = on && Boolean(sk.driftClients?.includes(client.id));
+                              const isBusy = busyKey === `sktog:${sk.name}:${client.id}`;
+                              return (
+                                <div key={client.id} className="plg-matrix-check-cell">
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    aria-label={`${client.name} ${on ? '移除' : '同步'} ${sk.name}`}
+                                    title={
+                                      on
+                                        ? drifted
+                                          ? `${client.name}：已同步（内容与其他端存在差异，点击可移除）`
+                                          : `${client.name}：已独立同步，点击移出`
+                                        : shared
+                                          ? `${client.name}：通过 ~/.agents/skills 共享生效，点击独立复制`
+                                          : `${client.name}：未同步，点击一键复制`
+                                    }
+                                    className={`plg-skill-cell-btn${on ? ' is-synced' : shared ? ' is-shared' : ''}${drifted ? ' is-drifted' : ''}`}
+                                    onClick={() => void handleToggleSkillClient(sk, client.id)}
+                                  >
+                                    {on ? (
+                                      <Check size={14} strokeWidth={2.5} />
+                                    ) : shared ? (
+                                      <FolderSync size={13.5} strokeWidth={2} />
+                                    ) : (
+                                      <Plus size={13} strokeWidth={2} />
+                                    )}
+                                    {drifted && <span className="plg-drift-dot" aria-hidden="true" />}
+                                  </button>
+                                </div>
+                              );
+                            })}
+
+                            <div className="plg-matrix-acts-cell">
+                              <ConfirmDeleteButton
+                                size="xs"
+                                disabled={busyKey === `cskill:${sk.name}`}
+                                confirmLabel="确认?"
+                                title="从所有客户端卸载此技能"
+                                ariaLabel={`卸载 ${sk.name}`}
+                                onConfirm={() =>
+                                  void handleUninstallCustomSkill({
+                                    name: sk.name,
+                                    title: sk.title,
+                                    desc: sk.desc,
+                                  }).then(() => loadSkillMatrix(true))
+                                }
+                              />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )
+              ) : realInstalledSkillsCount === 0 ? (
                 <div className="plg-empty-box" style={{ padding: 28 }}>
                   <UiEmptyState title="尚未安装任何技能">
                     <UiButton variant="primary" size="sm" onClick={() => setSkillViewTab('market')}>
@@ -2190,6 +2441,16 @@ export function PluginsPage() {
           </>
         )}
 
+        <AddSkillModal
+          open={addSkillOpen}
+          onOpenChange={setAddSkillOpen}
+          clients={skillMatrixClients}
+          onInstalled={() => {
+            void refreshState();
+            void loadSkillMatrix(true);
+          }}
+          onToast={pushToast}
+        />
     </main>
   );
 }

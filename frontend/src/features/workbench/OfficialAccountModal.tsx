@@ -69,6 +69,18 @@ interface OAuthStatusResp {
   error?: string;
 }
 
+interface ExitIPResp {
+  ok?: boolean;
+  ip?: string;
+  loc?: string;
+  colo?: string;
+  warp?: string;
+  tls?: string;
+  host?: string;
+  latencyMs?: number;
+  error?: string;
+}
+
 export function OfficialAccountModal() {
   const { state, officialModal, closeOfficialModal, refreshState, pushToast } = useApp();
 
@@ -84,6 +96,8 @@ export function OfficialAccountModal() {
   const [feedback, setFeedback] = useState<{ text: string; tone: 'ok' | 'err' } | null>(null);
   const [extSources, setExtSources] = useState<Array<{ id: string; name: string; newCount: number; officialCount: number; keyCount: number }>>([]);
   const [extTotalNew, setExtTotalNew] = useState(0);
+  const [exitIp, setExitIp] = useState<ExitIPResp | null>(null);
+  const [checkingIp, setCheckingIp] = useState(false);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const activeOAuthRef = useRef<{ sessionId: string; platform: string } | null>(null);
@@ -131,6 +145,8 @@ export function OfficialAccountModal() {
     setOauthListening(false);
     setOauthCodeInput('');
     setFeedback(null);
+    setExitIp(null);
+    setCheckingIp(false);
     void apiGet<{
       ok?: boolean;
       sources?: Array<{ id: string; name: string; newCount: number; officialCount: number; keyCount: number }>;
@@ -227,12 +243,32 @@ export function OfficialAccountModal() {
     setOauthListening(false);
     setOauthCodeInput('');
     setFeedback(null);
+    setExitIp(null);
+    setCheckingIp(false);
   };
 
   const handleClose = () => {
     stopPolling();
     cancelActiveOAuth();
     closeOfficialModal();
+  };
+
+  const handleCheckExitIp = async () => {
+    if (checkingIp) return;
+    setCheckingIp(true);
+    try {
+      const res = await apiGet<ExitIPResp>(
+        `/api/official-accounts/exit-ip?platform=${encodeURIComponent(platId)}`,
+      );
+      setExitIp(res);
+    } catch (err) {
+      setExitIp({
+        ok: false,
+        error: err instanceof Error ? err.message : '出口 IP 探测失败',
+      });
+    } finally {
+      setCheckingIp(false);
+    }
   };
 
   const triggerAutoQuota = (platform: string, newId?: string) => {
@@ -530,6 +566,47 @@ export function OfficialAccountModal() {
                 </button>
               </div>
             </>
+          )}
+
+          {/* Privacy-safe Cloudflare Exit IP Probe Bar (zero credentials sent) */}
+          {(mode === 'oauth' || mode === 'import') && (
+            <div className="cm-exit-ip-bar">
+              <UiButton
+                variant="outline"
+                size="sm"
+                loading={checkingIp}
+                onClick={() => void handleCheckExitIp()}
+              >
+                {!checkingIp && <Globe size={13} />}
+                <span>查看出口 IP</span>
+              </UiButton>
+              <div className="cm-exit-ip-copy">
+                {exitIp ? (
+                  exitIp.ok && exitIp.ip ? (
+                    <div className="cm-exit-ip-result">
+                      <span className="cm-exit-ip-addr">{exitIp.ip}</span>
+                      {(exitIp.loc || exitIp.colo) && (
+                        <span className="cm-exit-ip-pill">
+                          {[exitIp.loc, exitIp.colo].filter(Boolean).join(' · ')}
+                        </span>
+                      )}
+                      {exitIp.warp && exitIp.warp !== 'off' && (
+                        <span className="cm-exit-ip-pill">WARP {exitIp.warp}</span>
+                      )}
+                      {typeof exitIp.latencyMs === 'number' && (
+                        <span className="cm-exit-ip-meta">{exitIp.latencyMs}ms</span>
+                      )}
+                    </div>
+                  ) : (
+                    <span className="cm-exit-ip-err">{exitIp.error || '出口探测失败，请检查网络代理'}</span>
+                  )
+                ) : (
+                  <span>
+                    点击后向 claude.ai（Cloudflare）查询，不发送账号信息、Cookie 或授权凭据。结果仅代表本次检测。
+                  </span>
+                )}
+              </div>
+            </div>
           )}
 
           {/* Tab 1: Unified Browser OAuth for ALL 4 Clients */}

@@ -69,3 +69,19 @@ func apiSkillsDiscover(w http.ResponseWriter, r *http.Request) {
 	ensureAddonsConfigured()
 	addons.HandleSkillsDiscover(w, r)
 }
+func apiSkillsMatrix(w http.ResponseWriter, r *http.Request) {
+	ensureAddonsConfigured()
+	addons.HandleSkillsMatrix(w, r)
+}
+func apiSkillsToggle(w http.ResponseWriter, r *http.Request) {
+	ensureAddonsConfigured()
+	addons.HandleSkillsToggle(w, r)
+}
+func apiSkillsMarketSearch(w http.ResponseWriter, r *http.Request) {
+	ensureAddonsConfigured()
+	addons.HandleSkillsMarketSearch(w, r)
+}
+func apiAddonInstallLocal(w http.ResponseWriter, r *http.Request) {
+	ensureAddonsConfigured()
+	addons.HandleAddonInstallLocal(w, r)
+}

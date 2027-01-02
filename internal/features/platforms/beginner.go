@@ -918,8 +918,15 @@ func restoreChatboxPlatform() error {
 
 // ---------- 4. 供装机中枢与一键启动复用的导出接口 ----------
 
-// DetectPlatformExecutable 探测指定平台的本机可执行程序绝对路径（兼容桌面程序与便携托管 npm-global CLI）。
+// DetectPlatformExecutable 探测指定平台的本机可执行程序绝对路径（优先返回用户自定义的启动路径）。
 func DetectPlatformExecutable(platformID string) string {
+	if custom := CustomPlatformExecutable(platformID); custom != "" {
+		return custom
+	}
+	return detectPlatformExecutableAuto(platformID)
+}
+
+func detectPlatformExecutableAuto(platformID string) string {
 	id := NormalizePlatformAlias(platformID)
 	switch id {
 	case "nisoo":

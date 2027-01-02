@@ -48,6 +48,8 @@ import {
   ClientZoneMcpPanel,
   ClientZoneRulesPanel,
 } from './zone/ClientZonePanels';
+import { SwitchClientModal } from './SwitchClientModal';
+import { LaunchPreviewModal } from './LaunchPreviewModal';
 import { apiGet, apiPost, cleanHost, openExternalUrl } from '@/lib/api';
 import { loadSavedOrder, moveIdBefore, saveOrder } from '@/lib/mcpFriendly';
 import { getClientCapabilities, sortPlatformsByTier } from '@/lib/platformOrder';
@@ -226,6 +228,8 @@ export function WorkbenchPage() {
   const [editingOfficialLabel, setEditingOfficialLabel] = useState<string>('');
   const [externalTools, setExternalTools] = useState<ExternalToolsScanResponse | null>(null);
   const [importingExternal, setImportingExternal] = useState<'none' | 'all' | 'plat'>('none');
+  const [switchModalAcc, setSwitchModalAcc] = useState<OfficialAccount | null>(null);
+  const [launchPreviewKey, setLaunchPreviewKey] = useState<KeyEntry | null>(null);
   const [switchProgress, setSwitchProgress] = useState<{
     title: string;
     step: string;
@@ -650,7 +654,7 @@ export function WorkbenchPage() {
     }
   };
 
-  const handleApplyKey = async (p: PlatformInfo, k: KeyEntry) => {
+  const handleApplyKey = async (p: PlatformInfo, k: KeyEntry, opts?: { relaunch?: boolean }) => {
     setBusyId(k.id);
     const keyName =
       (k.label && k.label !== '未命名 API Key' ? k.label : '') ||
@@ -672,7 +676,9 @@ export function WorkbenchPage() {
       }
       setSwitchProgress({ title: progTitle, step: '正在刷新卡片状态…', pct: 68, status: 'running' });
       await refreshState();
-      if (p.installed || p.id === 'antigravity') {
+      const wantRelaunch =
+        opts?.relaunch !== undefined ? opts.relaunch : Boolean(p.installed || p.id === 'antigravity');
+      if (wantRelaunch) {
         setSwitchProgress({ title: progTitle, step: `正在平滑重载 ${p.name}…`, pct: 88, status: 'running' });
         const relaunchMsg = await handleRelaunchClient(p, true);
         finishSwitchProgress(
@@ -784,13 +790,19 @@ export function WorkbenchPage() {
     }
   };
 
-  const handleSwitchOfficialAcc = async (acc: OfficialAccount) => {
+  const handleSwitchOfficialAcc = async (
+    acc: OfficialAccount,
+    opts?: { relaunch?: boolean; targetPlatform?: string },
+  ) => {
     setBusyId(`sw:${acc.id}`);
     const accName = acc.label || acc.email || formatPlatformName(acc.platform);
     const progTitle = `${formatPlatformName(acc.platform)} → ${accName}`;
     beginSwitchProgress(progTitle, '正在切换官方账号凭据…', 30);
     try {
-      const wantRelaunch = Boolean(activePlat?.installed || acc.platform === 'antigravity');
+      const wantRelaunch =
+        opts?.relaunch !== undefined
+          ? opts.relaunch
+          : Boolean(activePlat?.installed || acc.platform === 'antigravity');
       const res = await apiPost<{ ok?: boolean; message?: string }>('/api/official-accounts/switch', {
         platform: acc.platform,
         id: acc.id,
@@ -963,9 +975,10 @@ export function WorkbenchPage() {
     }
   };
 
-  const handleTestConnectivity = async (p: PlatformInfo) => {
+  const handleTestConnectivity = async (p: PlatformInfo, keyOverride?: KeyEntry) => {
     if (testing) return;
     setTesting(true);
+    const effectiveKeyId = keyOverride?.id || p.keyId;
     try {
       const res = await apiPost<{
         ok?: boolean;
@@ -977,7 +990,7 @@ export function WorkbenchPage() {
         error?: string;
       }>('/api/platform/test', {
         platform: p.id,
-        ...(p.keyId ? { keyId: p.keyId } : {}),
+        ...(effectiveKeyId ? { keyId: effectiveKeyId } : {}),
       });
       const latency = res.latencyMs ?? res.ms;
       const count = res.modelCount ?? res.modelsCount;
@@ -1604,6 +1617,7 @@ export function WorkbenchPage() {
                     </UiButton>
 
                     {/* Consolidated "+ 添加" Dropdown Menu (strictly for adding/importing credentials) */}
+                    <span data-guide-target="wb-add-btn" style={{ display: 'inline-flex' }}>
                     <UiDropdownMenu
                       label="添加凭证"
                       items={
@@ -1646,6 +1660,7 @@ export function WorkbenchPage() {
                         </UiButton>
                       }
                     />
+                    </span>
                   </div>
                 </div>
 
@@ -1758,7 +1773,8 @@ export function WorkbenchPage() {
                           }}
                           onSaveEdit={() => void handleSaveOfficialRename(acc)}
                           onCancelEdit={() => setEditingOfficialId('')}
-                          onSwitch={() => void handleSwitchOfficialAcc(acc)}
+                          onSwitch={() => setSwitchModalAcc(acc)}
+                          onRelaunch={() => setSwitchModalAcc(acc)}
                           onUpdatePlan={(plan) => void handleUpdateOfficialPlan(acc, plan)}
                           onRefresh={() => void handleRefreshOneOfficial(acc)}
                           onReauth={() =>
@@ -1829,6 +1845,8 @@ export function WorkbenchPage() {
                             showActivate
                             draggableHandle={filteredProviderKeys.length > 1}
                             onActivate={() => void handleApplyKey(activePlat, k)}
+                            onRelaunch={() => setLaunchPreviewKey(k)}
+                            onLaunchPreview={() => setLaunchPreviewKey(k)}
                             onCheckBalance={() => void handleCheckBalance(k)}
                             onOpenAudit={() => openCostAuditModal({ keyId: k.id, platformId: activePlat.id })}
                             onEdit={() => openCcsKeyModal({ mode: 'edit', keyId: k.id, platformId: activePlat.id })}
@@ -1897,6 +1915,34 @@ export function WorkbenchPage() {
           </>
         )}
       </div>
+
+      <SwitchClientModal
+        open={Boolean(switchModalAcc)}
+        account={switchModalAcc}
+        platform={activePlat ?? null}
+        onOpenChange={(next) => {
+          if (!next) setSwitchModalAcc(null);
+        }}
+        onSwitchAccount={(acc, opts) => handleSwitchOfficialAcc(acc, opts)}
+      />
+
+      <LaunchPreviewModal
+        open={Boolean(launchPreviewKey && activePlat)}
+        platform={activePlat ?? null}
+        entry={launchPreviewKey}
+        fallbackEndpoint={state?.endpoint}
+        linkedOfficial={
+          officialAccountsForPlat.find((a) => isOfficialAccActive(a)) ??
+          officialAccountsForPlat[0] ??
+          null
+        }
+        onOpenChange={(next) => {
+          if (!next) setLaunchPreviewKey(null);
+        }}
+        onBindOAuth={(pid) => openOfficialModal(pid)}
+        onApplyKey={(p, k, opts) => handleApplyKey(p, k, opts)}
+        onTestConnectivity={(p, k) => handleTestConnectivity(p, k)}
+      />
 
       {switchProgress && (
         <div className="wb-switch-modal-backdrop" role="status" aria-live="polite">

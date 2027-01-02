@@ -72,6 +72,9 @@ func apiOfficialAccountsOAuthExchange(w http.ResponseWriter, r *http.Request) {
 func apiOfficialAccountsOAuthCancel(w http.ResponseWriter, r *http.Request) {
 	getAccountsService().HandleOfficialAccountsOAuthCancel(w, r)
 }
+func apiOfficialAccountsExitIP(w http.ResponseWriter, r *http.Request) {
+	getAccountsService().HandleOfficialAccountsExitIP(w, r)
+}
 func apiExternalToolsScan(w http.ResponseWriter, r *http.Request) {
 	getAccountsService().HandleExternalToolsScan(w, r)
 }

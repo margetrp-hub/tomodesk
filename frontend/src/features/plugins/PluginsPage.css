@@ -319,6 +319,293 @@
   gap: 5px;
 }
 
+/* Drift Filter Pill + Inline Cell Switch / Skill Matrix Controls */
+.plg-drift-filter-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-surface);
+  color: var(--ui-muted);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 560;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 140ms ease;
+}
+
+.plg-drift-filter-btn:hover {
+  color: var(--ui-text);
+  border-color: color-mix(in srgb, var(--ui-accent) 40%, var(--ui-border));
+}
+
+.plg-drift-filter-btn.has-drift {
+  color: var(--ui-warning-ink, #d97706);
+  border-color: color-mix(in srgb, var(--ui-warning, #f59e0b) 40%, var(--ui-border));
+}
+
+.plg-drift-filter-btn.is-active {
+  background: color-mix(in srgb, var(--ui-warning, #f59e0b) 14%, var(--ui-surface));
+  border-color: var(--ui-warning, #f59e0b);
+  color: var(--ui-warning-ink, #d97706);
+}
+
+.plg-drift-inline-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--ui-warning, #f59e0b) 44%, transparent);
+  background: color-mix(in srgb, var(--ui-warning, #f59e0b) 12%, transparent);
+  color: var(--ui-warning-ink, #d97706);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.plg-drift-inline-btn:hover {
+  background: color-mix(in srgb, var(--ui-warning, #f59e0b) 20%, transparent);
+}
+
+.plg-drift-pill-mini {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ui-warning-ink, #d97706);
+}
+
+.plg-cell-toggle {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  height: 24px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ui-muted);
+  cursor: pointer;
+  transition: color 120ms ease, background-color 120ms ease;
+}
+
+.plg-cell-toggle:hover {
+  color: var(--ui-text);
+  background: color-mix(in srgb, var(--ui-text) 6%, transparent);
+}
+
+.plg-cell-switch-track {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: 32px;
+  height: 18px;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--ui-accent);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.14);
+}
+
+.plg-cell-switch-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
+}
+
+.plg-drift-dot {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  width: 6.5px;
+  height: 6.5px;
+  border-radius: 999px;
+  background: #f59e0b;
+  box-shadow: 0 0 0 1.5px var(--ui-surface);
+}
+
+.plg-skill-cell-btn {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ui-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 120ms ease;
+}
+
+.plg-skill-cell-btn:hover:not(:disabled) {
+  background: var(--ui-soft);
+  border-color: var(--ui-border);
+  color: var(--ui-text);
+}
+
+.plg-skill-cell-btn.is-synced {
+  color: var(--ui-accent);
+  background: color-mix(in srgb, var(--ui-accent) 10%, transparent);
+}
+
+.plg-skill-cell-btn.is-shared {
+  color: var(--ui-text-muted, var(--ui-muted));
+  background: color-mix(in srgb, var(--ui-text) 5%, transparent);
+}
+
+/* Add Skill 3-Channel Modal */
+.plg-add-skill-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: min(520px, 82vw);
+}
+
+.plg-add-skill-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--ui-soft);
+  border: 1px solid var(--ui-border);
+  width: fit-content;
+}
+
+.plg-add-skill-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ui-muted);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 140ms ease;
+}
+
+.plg-add-skill-tab.is-active {
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.1);
+}
+
+.plg-add-skill-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.plg-add-skill-search-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.plg-add-skill-inp {
+  flex: 1;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 9px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  font-family: inherit;
+  font-size: 13px;
+  outline: none;
+}
+
+.plg-add-skill-inp:focus {
+  border-color: var(--ui-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-accent) 16%, transparent);
+}
+
+.plg-add-skill-quick {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.plg-add-skill-note {
+  font-size: 12px;
+  color: var(--ui-muted);
+  line-height: 1.5;
+}
+
+.plg-add-skill-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.plg-skill-sh-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 290px;
+  overflow-y: auto;
+}
+
+.plg-skill-sh-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--ui-border);
+  background: color-mix(in srgb, var(--ui-surface) 92%, var(--ui-soft));
+}
+
+.plg-skill-sh-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.plg-skill-sh-title-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.plg-skill-sh-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ui-text);
+}
+
+.plg-skill-sh-src {
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--ui-muted);
+}
+
+.plg-skill-sh-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
 /* Polished 2-Column Draggable MCP & Installed Skills Cards */
 .plg-srv-grid {
   display: grid;

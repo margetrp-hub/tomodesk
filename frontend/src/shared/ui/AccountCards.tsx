@@ -15,6 +15,7 @@ import {
   Plus,
   RefreshCw,
   Send,
+  SlidersHorizontal,
   X,
 } from 'lucide-react';
 import { UiButton } from '@ai-design-system/react/core';
@@ -1334,6 +1335,7 @@ export interface ProviderKeyCardProps {
   onAssignToClient?: (clientId: string) => void;
   onActivate?: () => void;
   onRelaunch?: () => void;
+  onLaunchPreview?: () => void;
   onCheckBalance: () => void;
   onOpenAudit?: () => void;
   onEdit: () => void;
@@ -1377,6 +1379,7 @@ export function ProviderKeyCard({
   onAssignToClient,
   onActivate,
   onRelaunch,
+  onLaunchPreview,
   onCheckBalance,
   onOpenAudit,
   onEdit,
@@ -1422,6 +1425,7 @@ export function ProviderKeyCard({
   const splitBal = hasNumericBal ? formatSplitMoney(balance!.remainingUsd!, curSym) : null;
 
   const keyMoreItems: UiMenuItem[] = [
+    ...(onLaunchPreview ? [{ id: 'launch-preview', label: '启动预览与高级配置' }] : []),
     { id: 'edit', label: '编辑供应商配置' },
     { id: 'check', label: '查询实时余额', disabled: checkingBalance },
     ...(onOpenAudit ? [{ id: 'audit', label: '实扣核验 / 智商巡检' }] : []),
@@ -1439,7 +1443,9 @@ export function ProviderKeyCard({
   ];
 
   const handleKeyMoreSelect = (id: string) => {
-    if (id === 'edit') {
+    if (id === 'launch-preview' && onLaunchPreview) {
+      onLaunchPreview();
+    } else if (id === 'edit') {
       onEdit();
     } else if (id === 'check') {
       onCheckBalance();
@@ -1697,6 +1703,17 @@ export function ProviderKeyCard({
             >
               <RefreshCw size={13.5} />
             </button>
+            {onLaunchPreview && (
+              <button
+                type="button"
+                className="ac-ti-ico-btn"
+                title="启动预览与高级配置"
+                aria-label="启动预览与高级配置"
+                onClick={onLaunchPreview}
+              >
+                <SlidersHorizontal size={13.5} />
+              </button>
+            )}
             {onOpenAudit ? (
               <button
                 type="button"
@@ -1862,6 +1879,17 @@ export function ProviderKeyCard({
             >
               <RefreshCw size={13.5} />
             </button>
+            {onLaunchPreview && (
+              <button
+                type="button"
+                className="ac-ti-ico-btn"
+                title="启动预览与高级配置"
+                aria-label="启动预览与高级配置"
+                onClick={onLaunchPreview}
+              >
+                <SlidersHorizontal size={13.5} />
+              </button>
+            )}
             {onOpenAudit && (
               <button
                 type="button"

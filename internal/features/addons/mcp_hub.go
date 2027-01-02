@@ -58,6 +58,8 @@ type MCPServerPublicView struct {
 	EnvKeys            []string          `json:"envKeys,omitempty"`
 	EstTokens          int               `json:"estTokens"`
 	Clients            map[string]bool   `json:"clients"` // clientID -> enabled
+	DriftClients       []string          `json:"driftClients,omitempty"`
+	HasDrift           bool              `json:"hasDrift,omitempty"`
 	LastEnabledClients []string          `json:"lastEnabledClients,omitempty"`
 	AnyEnabled         bool              `json:"anyEnabled"`
 }
@@ -808,18 +810,33 @@ func RemoveClientMCPServer(clientID, name string) bool {
 
 // ---------- 聚合状态与 HTTP API ----------
 
+func mcpSpecFingerprint(spec MCPServerSpec) string {
+	tr := strings.ToLower(strings.TrimSpace(spec.Transport))
+	if tr == "" {
+		if strings.TrimSpace(spec.URL) != "" {
+			tr = "http"
+		} else {
+			tr = "stdio"
+		}
+	}
+	return tr + "|" + strings.TrimSpace(spec.Command) + "|" + strings.Join(spec.Args, "\x00") + "|" + strings.TrimRight(strings.TrimSpace(spec.URL), "/")
+}
+
 func collectMCPHubState() ([]MCPServerPublicView, []MCPClientMeta, int) {
 	clients := CollectMCPClientsMeta()
 	reg := loadMCPRegistry()
 	regDirty := false
 
 	byName := map[string]*MCPServerPublicView{}
+	canonFP := map[string]string{}
+	clientFP := map[string]map[string]string{}
 	rawEnvByName := map[string]map[string]string{}
 	liveActiveByName := map[string][]string{}
 
 	for _, cid := range MCPClientOrder {
 		servers := ReadClientMCPServers(cid)
 		for name, spec := range servers {
+			fp := mcpSpecFingerprint(spec)
 			view, ok := byName[name]
 			if !ok {
 				view = &MCPServerPublicView{
@@ -832,11 +849,16 @@ func collectMCPHubState() ([]MCPServerPublicView, []MCPClientMeta, int) {
 					Clients:   map[string]bool{},
 				}
 				byName[name] = view
+				canonFP[name] = fp
 			}
 			view.Clients[cid] = spec.Enabled
 			if spec.Enabled {
 				view.AnyEnabled = true
 				liveActiveByName[name] = append(liveActiveByName[name], cid)
+				if clientFP[name] == nil {
+					clientFP[name] = map[string]string{}
+				}
+				clientFP[name][cid] = fp
 			}
 			if len(spec.Env) > 0 {
 				if rawEnvByName[name] == nil {
@@ -916,6 +938,18 @@ func collectMCPHubState() ([]MCPServerPublicView, []MCPClientMeta, int) {
 	totalEst := 0
 	for name, v := range byName {
 		v.EnvMasked, v.EnvKeys = maskMCPEnvMap(rawEnvByName[name])
+		if fps := clientFP[name]; len(fps) >= 2 {
+			ref := canonFP[name]
+			for cid, fp := range fps {
+				if fp != ref {
+					v.DriftClients = append(v.DriftClients, cid)
+				}
+			}
+			if len(v.DriftClients) > 0 {
+				sort.Strings(v.DriftClients)
+				v.HasDrift = true
+			}
+		}
 		if v.AnyEnabled {
 			totalEst += v.EstTokens
 		}

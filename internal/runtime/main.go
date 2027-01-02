@@ -123,8 +123,8 @@ var (
 		"/api/skins/splash-videos": true, "/api/skins/splash-video": true, "/api/skins/agtheme/catalog": true,
 		"/api/skins/agtheme/export": true, "/api/skins/agtheme/asset": true, "/api/skins/agtheme/remote-cover": true,
 		"/api/workshop/items": true, "/api/cockpit/overview": true, "/api/codex/pets": true, "/api/codex/pets/sprite": true,
-		"/api/account/state": true, "/api/account/groups": true, "/api/account/keys": true, "/api/official-accounts": true, "/api/official-accounts/oauth/status": true, "/api/accounts/external-tools": true,
-		"/api/mcp/state": true, "/api/mcp/discover": true, "/api/skills/discover": true,
+		"/api/account/state": true, "/api/account/groups": true, "/api/account/keys": true, "/api/official-accounts": true, "/api/official-accounts/oauth/status": true, "/api/official-accounts/exit-ip": true, "/api/accounts/external-tools": true,
+		"/api/mcp/state": true, "/api/mcp/discover": true, "/api/skills/discover": true, "/api/skills/matrix": true, "/api/skills/market-search": true,
 		"/api/memory/rules": true, "/api/memory/rules/read": true, "/api/memory/mcp-status": true, "/api/memory/graph": true,
 		"/api/memory/native": true, "/api/memory/native/read": true, "/api/memory/health": true, "/api/memory/vault": true, "/api/guard/state": true,
 		"/api/knowledge/graph": true, "/api/knowledge/node": true,
@@ -140,7 +140,7 @@ var (
 	apiGetOrPostPaths = map[string]bool{
 		"/api/hotkey": true, "/api/skins/diy": true, "/api/profile/export": true,
 		"/api/skins/template/preview-svg": true, "/api/insights/sources": true, "/api/knowledge/vaults": true,
-		"/api/ui-prefs": true,
+		"/api/ui-prefs": true, "/api/platform/launch-config": true,
 	}
 	apiGetOrPutPaths = map[string]bool{
 		"/api/alerts/settings": true,
@@ -220,6 +220,7 @@ func buildMux() *http.ServeMux {
 	mux.HandleFunc("/api/addon/install", apiAddonInstall)
 	mux.HandleFunc("/api/addon/uninstall", apiAddonUninstall)
 	mux.HandleFunc("/api/addon/install-github", apiAddonInstallGitHub)
+	mux.HandleFunc("/api/addon/install-local", apiAddonInstallLocal)
 	mux.HandleFunc("/api/addon/uninstall-custom", apiAddonUninstallCustom)
 	mux.HandleFunc("/api/addon/open-dir", apiAddonOpenDir)
 	mux.HandleFunc("/api/mcp/state", apiMCPState)
@@ -228,6 +229,9 @@ func buildMux() *http.ServeMux {
 	mux.HandleFunc("/api/mcp/toggle", apiMCPToggle)
 	mux.HandleFunc("/api/mcp/delete", apiMCPDelete)
 	mux.HandleFunc("/api/skills/discover", apiSkillsDiscover)
+	mux.HandleFunc("/api/skills/matrix", apiSkillsMatrix)
+	mux.HandleFunc("/api/skills/toggle", apiSkillsToggle)
+	mux.HandleFunc("/api/skills/market-search", apiSkillsMarketSearch)
 	mux.HandleFunc("/api/memory/rules", apiMemoryRulesState)
 	mux.HandleFunc("/api/memory/rules/read", apiMemoryRulesRead)
 	mux.HandleFunc("/api/memory/rules/write-target", apiMemoryRulesWriteTarget)
@@ -502,6 +506,7 @@ func buildMux() *http.ServeMux {
 	mux.HandleFunc("/api/official-accounts/oauth/status", apiOfficialAccountsOAuthStatus)
 	mux.HandleFunc("/api/official-accounts/oauth/exchange", apiOfficialAccountsOAuthExchange)
 	mux.HandleFunc("/api/official-accounts/oauth/cancel", apiOfficialAccountsOAuthCancel)
+	mux.HandleFunc("/api/official-accounts/exit-ip", apiOfficialAccountsExitIP)
 	mux.HandleFunc("/api/accounts/external-tools", apiExternalToolsScan)
 	mux.HandleFunc("/api/accounts/external-tools/import", apiExternalToolsImport)
 	mux.HandleFunc("/api/accounts/external-tools/dismiss", apiExternalToolsDismiss)

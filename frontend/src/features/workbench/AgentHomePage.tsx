@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
+  BookOpen,
   ChevronDown,
   ChevronRight,
   ChevronUp,
@@ -9,18 +10,17 @@ import {
   KeyRound,
   ListFilter,
   Loader2,
-  MapPin,
   Network,
   Plus,
   ShieldCheck,
   X,
 } from 'lucide-react';
-import { UiButton, UiCopyButton, UiDialog } from '@ai-design-system/react/core';
+import { UiButton } from '@ai-design-system/react/core';
 import { UiSplitArcChart, type SplitArcItem } from '@ai-design-system/react/charts';
-import { UiStepper, type StepperItem } from '@ai-design-system/react/domain';
 import { formatCompactTierLabel, formatPlatformName, resolveOfficialTierInfo } from '@/shared/ui/AccountCards';
 import { PlatformLogo } from '@/shared/ui/PlatformLogo';
 import { buildOfficialSplitArcs } from '@/shared/ui/QuotaOverviewPanel';
+import { FeatureManualModal } from './FeatureManualModal';
 import { apiGet, apiPost, cleanHost } from '@/lib/api';
 import { sortPlatformsByTier } from '@/lib/platformOrder';
 import { useApp } from '@/store/AppContext';
@@ -59,22 +59,18 @@ export function AgentHomePage() {
     openMemorySection,
     openPluginSection,
     openOfficialModal,
-    openCloudAccountModal,
     openSettingsModal,
     setInstallAppsOpen,
     setLocalProxyDrawerOpen,
-    refreshState,
     pushToast,
   } = useApp();
 
   const [dismissed, setDismissed] = useState<boolean>(readQuickstartDismissed);
   const [guideOpen, setGuideOpen] = useState<boolean>(false);
-  const [pickedStep, setPickedStep] = useState<string>('');
   const autoOpenedGuideRef = useRef<boolean>(false);
   const [installMoreOpen, setInstallMoreOpen] = useState<boolean>(false);
   const [proxyBrief, setProxyBrief] = useState<LocalProxyBrief | null>(null);
   const [extNewCount, setExtNewCount] = useState<number>(0);
-  const [importingExt, setImportingExt] = useState<boolean>(false);
   const [launchingId, setLaunchingId] = useState<string>('');
   const [todayPulse, setTodayPulse] = useState<{
     costUsd: number;
@@ -141,8 +137,6 @@ export function AgentHomePage() {
     [sorted.primary],
   );
   const uninstalledTools = sorted.uninstalled;
-  const quickTools = installedTools.slice(0, 6);
-  const hiddenInstalledCount = Math.max(0, installedTools.length - quickTools.length);
 
   const totalAccounts = (state?.officialAccounts?.length ?? 0) + (state?.keys?.length ?? 0);
   const connectedToolsCount = installedTools.filter((p) => p.configured || p.mode === 'official').length;
@@ -152,35 +146,6 @@ export function AgentHomePage() {
   const step3Done = totalAccounts >= 2;
   const step4Done = extNewCount === 0 && totalAccounts > 0;
   const completedCount = [step1Done, step2Done, step3Done, step4Done].filter(Boolean).length;
-  const defaultStepId = !step1Done ? 'provider' : !step2Done ? 'connect' : !step3Done ? 'multi' : 'migrate';
-  const activeStepId = pickedStep || defaultStepId;
-
-  const onboardingSteps: StepperItem[] = [
-    {
-      id: 'provider',
-      title: '添加供应商',
-      metric: totalAccounts > 0 ? `${totalAccounts} 个` : '0 个',
-      status: step1Done ? 'done' : activeStepId === 'provider' ? 'current' : 'pending',
-    },
-    {
-      id: 'connect',
-      title: '接入工具',
-      metric: installedTools.length > 0 ? `${connectedToolsCount}/${installedTools.length}` : '0/0',
-      status: step2Done ? 'done' : activeStepId === 'connect' ? 'current' : 'pending',
-    },
-    {
-      id: 'multi',
-      title: '多账号切换',
-      metric: step3Done ? '已启用' : '待加号',
-      status: step3Done ? 'done' : activeStepId === 'multi' ? 'current' : 'pending',
-    },
-    {
-      id: 'migrate',
-      title: '迁移资料',
-      metric: extNewCount > 0 ? `+${extNewCount}` : step4Done ? '已同步' : '可选',
-      status: step4Done ? 'done' : activeStepId === 'migrate' ? 'current' : 'pending',
-    },
-  ];
 
   const setDismissQuickstart = (next: boolean) => {
     setDismissed(next);
@@ -200,43 +165,6 @@ export function AgentHomePage() {
       setGuideOpen(true);
     }
   }, [state, dismissed, totalAccounts]);
-
-  const guideToTarget = (target: string, tip: string, action?: () => void) => {
-    setGuideOpen(false);
-    action?.();
-    window.dispatchEvent(new CustomEvent('ohlao:guide-spotlight', { detail: { target, tip } }));
-  };
-
-  const handleImportExternal = async () => {
-    if (importingExt) return;
-    setImportingExt(true);
-    try {
-      const res = await apiPost<{
-        ok?: boolean;
-        importedOfficial?: number;
-        importedKeys?: number;
-        totalNew?: number;
-        error?: string;
-      }>('/api/accounts/external-tools/import', {});
-      if (!res?.ok) throw new Error(res?.error || '导入失败');
-      await refreshState();
-      setExtNewCount(Number(res.totalNew ?? 0));
-      const parts: string[] = [];
-      if (res.importedOfficial) parts.push(`${res.importedOfficial} 个官方账号`);
-      if (res.importedKeys) parts.push(`${res.importedKeys} 个 API Key`);
-      pushToast({
-        text: parts.length > 0 ? `已导入 ${parts.join('、')}` : '本机旧工具账号已全部同步',
-        tone: 'ok',
-      });
-    } catch (err) {
-      pushToast({
-        text: `导入失败：${err instanceof Error ? err.message : String(err)}`,
-        tone: 'err',
-      });
-    } finally {
-      setImportingExt(false);
-    }
-  };
 
   const handleLaunch = async (e: React.MouseEvent, plat: PlatformInfo) => {
     e.stopPropagation();
@@ -258,10 +186,6 @@ export function AgentHomePage() {
     }
   };
 
-  const gatewayEndpoint = proxyBrief?.endpoint || `http://127.0.0.1:${proxyBrief?.port || defaultPort}/v1`;
-  const gatewayKey = proxyBrief?.clientKey || '';
-  const maskedGatewayKey =
-    gatewayKey.length > 12 ? `${gatewayKey.slice(0, 8)}••••${gatewayKey.slice(-4)}` : gatewayKey || '点击打开查看';
   const relayEndpoint = state?.endpoint || '';
 
   const lowestQuotaPct = useMemo(() => {
@@ -479,339 +403,33 @@ export function AgentHomePage() {
           </div>
         )}
 
-        {/* Interactive 4-Step Walkthrough Dialog with Spotlight Guidance */}
-        <UiDialog
+        {/* Searchable Feature Manual & Per-Platform Onboarding Matrix */}
+        <FeatureManualModal
           open={guideOpen}
           onOpenChange={setGuideOpen}
-          title={`快速上手指引 (${completedCount}/4)`}
-          footer={
-            <div className="ah-guide-modal-foot">
-              <button
-                type="button"
-                className="ah-text-link muted"
-                onClick={() => setDismissQuickstart(true)}
-              >
-                不再自动提示
-              </button>
-              <div className="ah-guide-nav">
-                {activeStepId !== 'provider' && (
-                  <UiButton
-                    variant="outline"
-                    size="sm"
-                    onClick={() =>
-                      setPickedStep(
-                        activeStepId === 'connect'
-                          ? 'provider'
-                          : activeStepId === 'multi'
-                            ? 'connect'
-                            : 'multi',
-                      )
-                    }
-                  >
-                    上一步
-                  </UiButton>
-                )}
-                {activeStepId !== 'migrate' ? (
-                  <UiButton
-                    variant="primary"
-                    size="sm"
-                    onClick={() =>
-                      setPickedStep(
-                        activeStepId === 'provider'
-                          ? 'connect'
-                          : activeStepId === 'connect'
-                            ? 'multi'
-                            : 'migrate',
-                      )
-                    }
-                  >
-                    下一步
-                  </UiButton>
-                ) : (
-                  <UiButton variant="primary" size="sm" onClick={() => setDismissQuickstart(true)}>
-                    完成引导
-                  </UiButton>
-                )}
-              </div>
-            </div>
-          }
-        >
-          <div className="ah-guide-modal-body">
-            <UiStepper
-              className="ah-stepper"
-              variant="dots"
-              clickable
-              label="快速上手步骤"
-              steps={onboardingSteps}
-              current={activeStepId}
-              onCurrentChange={setPickedStep}
-            />
-
-            <div className="ah-step-stage">
-              {activeStepId === 'provider' && (
-                <div className="ah-guide-body">
-                  <div className="ah-guide-head">
-                    <span className="ah-guide-badge">第 1/4 步</span>
-                    <h4 className="ah-guide-title">添加官方订阅或 API Key</h4>
-                  </div>
-                  <div className="ah-guide-loc">
-                    <MapPin size={12.5} />
-                    <span>入口位置：顶部导航「供应商」→ 右上角「+ 添加」</span>
-                  </div>
-                  <ol className="ah-guide-list">
-                    <li>官方订阅支持捕获本机登录会话或浏览器 OAuth，自动同步 5h / 周限配额。</li>
-                    <li>API Key 填入站点地址与密钥后，自动探测余额并按协议分组。</li>
-                  </ol>
-                  <div className="ah-step-actions">
-                    <UiButton
-                      variant="primary"
-                      size="sm"
-                      onClick={() =>
-                        guideToTarget('top-providers', '点此进入供应商，右上角添加账号或 Key', () =>
-                          setActiveTab('providers'),
-                        )
-                      }
-                    >
-                      带我前往供应商
-                    </UiButton>
-                    <UiButton
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        setGuideOpen(false);
-                        openOfficialModal('antigravity');
-                      }}
-                    >
-                      登录官方账号
-                    </UiButton>
-                  </div>
-                </div>
-              )}
-
-              {activeStepId === 'connect' && (
-                <div className="ah-guide-body">
-                  <div className="ah-guide-head">
-                    <span className="ah-guide-badge">第 2/4 步</span>
-                    <h4 className="ah-guide-title">一键写入本机 AI 客户端配置</h4>
-                  </div>
-                  <div className="ah-guide-loc">
-                    <MapPin size={12.5} />
-                    <span>入口位置：左侧应用栏或首页「已安装应用」卡片</span>
-                  </div>
-                  <ol className="ah-guide-list">
-                    <li>点选任意已装工具进入专区，选定官方账号或 API Key 一键应用（自动留 `.bak` 备份）。</li>
-                    <li>切换完成后点「启动」立即生效，也可直接复制下方地址供任意 SDK 接入。</li>
-                  </ol>
-                  {quickTools.length > 0 ? (
-                    <div className="ah-tool-pills">
-                      {quickTools.map((p) => {
-                        const isConn = Boolean(p.configured || p.mode === 'official');
-                        return (
-                          <button
-                            key={p.id}
-                            type="button"
-                            className="ah-tool-pill"
-                            onClick={() => {
-                              setGuideOpen(false);
-                              openClientZone(p.id);
-                            }}
-                          >
-                            <PlatformLogo id={p.id} size={16} />
-                            <span>{p.name}</span>
-                            {isConn && <span className="ohlao-dot ok" aria-hidden="true" />}
-                          </button>
-                        );
-                      })}
-                      {hiddenInstalledCount > 0 && (
-                        <span className="ah-text-link muted">+{hiddenInstalledCount} 个</span>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="ah-step-actions">
-                      <UiButton
-                        variant="primary"
-                        size="sm"
-                        onClick={() => {
-                          setGuideOpen(false);
-                          setInstallAppsOpen(true);
-                        }}
-                      >
-                        安装本机工具
-                      </UiButton>
-                    </div>
-                  )}
-
-                  {localProxyEnabled ? (
-                    <div className="ah-endpoint-strip">
-                      <span className="ah-ep-pair">
-                        <span className="ah-ep-lbl">本地网关</span>
-                        <code className="ah-ep-val">{gatewayEndpoint}</code>
-                        <UiCopyButton
-                          className="ohlao-copy-compact"
-                          text={gatewayEndpoint}
-                          label="复制"
-                          onCopied={() => pushToast({ text: '已复制 API 地址', tone: 'ok', durationMs: 1800 })}
-                          onError={() => pushToast({ text: '复制失败', tone: 'warn' })}
-                        />
-                      </span>
-                      <span className="ah-ep-divider" aria-hidden="true" />
-                      <span className="ah-ep-pair">
-                        <span className="ah-ep-lbl">密钥</span>
-                        <code className="ah-ep-val">{maskedGatewayKey}</code>
-                        {gatewayKey && (
-                          <UiCopyButton
-                            className="ohlao-copy-compact"
-                            text={gatewayKey}
-                            label="复制"
-                            onCopied={() => pushToast({ text: '已复制 API 密钥', tone: 'ok', durationMs: 1800 })}
-                            onError={() => pushToast({ text: '复制失败', tone: 'warn' })}
-                          />
-                        )}
-                      </span>
-                      <button
-                        type="button"
-                        className="ah-text-link"
-                        onClick={() => {
-                          setGuideOpen(false);
-                          setLocalProxyDrawerOpen(true);
-                        }}
-                      >
-                        网关设置
-                      </button>
-                    </div>
-                  ) : relayEndpoint ? (
-                    <div className="ah-endpoint-strip">
-                      <span className="ah-ep-pair">
-                        <span className="ah-ep-lbl">当前中转站点</span>
-                        <code className="ah-ep-val">{relayEndpoint}</code>
-                        <UiCopyButton
-                          className="ohlao-copy-compact"
-                          text={relayEndpoint}
-                          label="复制"
-                          onCopied={() => pushToast({ text: '已复制站点地址', tone: 'ok', durationMs: 1800 })}
-                          onError={() => pushToast({ text: '复制失败', tone: 'warn' })}
-                        />
-                      </span>
-                      <button
-                        type="button"
-                        className="ah-text-link"
-                        onClick={() => {
-                          setGuideOpen(false);
-                          openCloudAccountModal('cloud');
-                        }}
-                      >
-                        云端账号
-                      </button>
-                    </div>
-                  ) : null}
-
-                  <div className="ah-step-actions">
-                    <UiButton
-                      variant="outline"
-                      size="sm"
-                      onClick={() =>
-                        guideToTarget('home-apps', '点击这里任意客户端卡片即可绑定账号并启动')
-                      }
-                    >
-                      在页面高亮应用区
-                    </UiButton>
-                  </div>
-                </div>
-              )}
-
-              {activeStepId === 'multi' && (
-                <div className="ah-guide-body">
-                  <div className="ah-guide-head">
-                    <span className="ah-guide-badge">第 3/4 步</span>
-                    <h4 className="ah-guide-title">多号接力与托盘秒切</h4>
-                  </div>
-                  <div className="ah-guide-loc">
-                    <MapPin size={12.5} />
-                    <span>日常用法：关窗轻量常驻 → 点击系统托盘图标或按 Ctrl+K 快速切号</span>
-                  </div>
-                  <ol className="ah-guide-list">
-                    <li>关闭主窗口自动回收 WebView2，仅留原生托盘与 3D 桌宠（约 24 MB）。</li>
-                    <li>在托盘面板点选客户端即可展开备用账号一键接力，双击桌宠可随时唤回主窗。</li>
-                  </ol>
-                  <div className="ah-step-actions">
-                    <UiButton
-                      variant="primary"
-                      size="sm"
-                      onClick={() => {
-                        setGuideOpen(false);
-                        openOfficialModal('antigravity');
-                      }}
-                    >
-                      再加一个官方账号
-                    </UiButton>
-                    <UiButton
-                      variant="outline"
-                      size="sm"
-                      onClick={() =>
-                        guideToTarget('top-providers', '在供应商页查看全部多号配额与推荐接力', () =>
-                          setActiveTab('providers'),
-                        )
-                      }
-                    >
-                      查看全部配额
-                    </UiButton>
-                  </div>
-                </div>
-              )}
-
-              {activeStepId === 'migrate' && (
-                <div className="ah-guide-body">
-                  <div className="ah-guide-head">
-                    <span className="ah-guide-badge">第 4/4 步</span>
-                    <h4 className="ah-guide-title">迁移旧账号、跨端记忆与 MCP 矩阵</h4>
-                  </div>
-                  <div className="ah-guide-loc">
-                    <MapPin size={12.5} />
-                    <span>入口位置：顶部导航「记忆与规则」与「扩展」</span>
-                  </div>
-                  <ol className="ah-guide-list">
-                    <li>支持无损导入 Cockpit / CC-Switch 历史账号，不覆盖原工具数据。</li>
-                    <li>在顶部「记忆与规则」同步全局指令与开启护栏，在「扩展」一次勾选下发 MCP。</li>
-                  </ol>
-                  <div className="ah-step-actions">
-                    {extNewCount > 0 && (
-                      <UiButton
-                        variant="primary"
-                        size="sm"
-                        loading={importingExt}
-                        onClick={() => void handleImportExternal()}
-                      >
-                        一键导入 {extNewCount} 个旧账号
-                      </UiButton>
-                    )}
-                    <UiButton
-                      variant="outline"
-                      size="sm"
-                      onClick={() =>
-                        guideToTarget('top-memory', '点此管理跨端记忆库、知识图谱、规则与护栏', () =>
-                          openMemorySection('vault'),
-                        )
-                      }
-                    >
-                      前往记忆与规则
-                    </UiButton>
-                    <UiButton
-                      variant="outline"
-                      size="sm"
-                      onClick={() =>
-                        guideToTarget('top-plugins', '点此通过矩阵一次向多端同步 MCP 与 Skills', () =>
-                          openPluginSection('mcp'),
-                        )
-                      }
-                    >
-                      前往扩展中心
-                    </UiButton>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-        </UiDialog>
+          platforms={state?.platforms ?? []}
+          onStartPlatformGuide={(platformId) => {
+            openClientZone(platformId);
+            window.dispatchEvent(
+              new CustomEvent('ohlao:guide-spotlight', {
+                detail: {
+                  target: 'wb-add-btn',
+                  tip: `在这里添加 ${formatPlatformName(platformId)} 官方账号或 API Key，再点「切换」即可启动客户端`,
+                },
+              }),
+            );
+          }}
+          onNavigateHome={() => setActiveTab('main')}
+          onNavigateProviders={() => setActiveTab('providers')}
+          onNavigateQuota={() => openUsageTab('quota')}
+          onNavigateMcp={() => openPluginSection('mcp')}
+          onNavigateSkills={() => openPluginSection('skills')}
+          onNavigateGuard={() => openMemorySection('guard')}
+          onNavigateAppearance={() => setActiveTab('enhance')}
+          onOpenOfficialModal={(pid) => openOfficialModal(pid)}
+          onOpenSettings={() => openSettingsModal('general')}
+          onDismissBanner={() => setDismissQuickstart(true)}
+        />
 
         {/* 2. Installed Tools Section (clean left-aligned header, always visible) */}
         <section className="ah-all-section" data-guide-target="home-apps" aria-label="本机已安装工具">
@@ -826,8 +444,8 @@ export function AgentHomePage() {
                 className="ah-bar-manage"
                 onClick={() => setGuideOpen(true)}
               >
-                <Compass size={13} strokeWidth={1.85} />
-                <span>快速上手</span>
+                <BookOpen size={13} strokeWidth={1.85} />
+                <span>使用手册</span>
               </button>
               <button
                 type="button"
