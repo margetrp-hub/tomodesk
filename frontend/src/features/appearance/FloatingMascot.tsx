@@ -588,7 +588,7 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
   const statusText =
     customBubble?.status ||
     `${activePetName} · ${
-      mood === 'working' ? '编码护航中' : mood === 'cheer' ? '开心雀跃 ✦' : '值班中'
+      mood === 'working' ? '编码护航中' : mood === 'cheer' ? '开心雀跃' : '值班中'
     }`;
 
   const bubbleLine =
@@ -852,7 +852,7 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
     setCustomBubble(null);
     triggerMood(
       'cheer',
-      `${activePetName} · 开心雀跃 ✦`,
+      `${activePetName} · 开心雀跃`,
       activePersona.idle[(lineIdx + 1) % activePersona.idle.length],
       4800,
       undefined,
@@ -983,7 +983,7 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
               <span className={`ohlao-pet-status-dot${mood === 'working' ? ' is-working' : ''}`} />
               <span>{statusText}</span>
             </div>
-            <span className="ohlao-pet-sparkle sparkle-a" aria-hidden="true">✦</span>
+            <span className="ohlao-pet-sparkle sparkle-a" aria-hidden="true">✧</span>
             <span className="ohlao-pet-sparkle sparkle-b" aria-hidden="true">✧</span>
             <div className="ohlao-pet-cloud-body">
               <svg className="ohlao-pet-cloud-svg" viewBox="0 0 320 160" preserveAspectRatio="none" aria-hidden="true">
@@ -1036,9 +1036,9 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
             )}
             {burstTick > 0 && (
               <div key={burstTick} className="ohlao-pet-burst" aria-hidden="true">
-                <span className="ohlao-pet-burst-p p1">✦</span>
+                <span className="ohlao-pet-burst-p p1">✧</span>
                 <span className="ohlao-pet-burst-p p2">✧</span>
-                <span className="ohlao-pet-burst-p p3">✦</span>
+                <span className="ohlao-pet-burst-p p3">⋆</span>
                 <span className="ohlao-pet-burst-p p4">⋆</span>
               </div>
             )}
@@ -1116,7 +1116,7 @@ export function FloatingMascot({ overlayMode = false }: { overlayMode?: boolean 
                       className="ohlao-pet-pill-btn"
                       onClick={() => setPickerOpen((v) => !v)}
                     >
-                      ✦ AI 天团
+                      AI 天团
                     </button>
                     <span className="ohlao-pet-pill-sep" />
                   </>

@@ -131,11 +131,57 @@ function parseTagsInput(raw: string): string[] {
   );
 }
 
-function firstSnippet(content: string): string {
+const MACHINE_META_LINE_RE =
+  /^(?:thread_id|session_id|rollout_id|rollout_path|session_path|file_path|archive_path|conversation_id|trace_id|id|uuid|cwd|workdir|workspace|git_branch|branch|model|provider|source|client|created_at|updated_at|timestamp|tags|scope|category|pinned)\s*:/i;
+
+function humanizeMemoryTitle(rawTitle: string, content: string): string {
+  const t = (rawTitle || '').trim();
+  const tsSlugMatch = t.match(/^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-[A-Za-z0-9]{2,10}[-_](.+)$/);
+  if (tsSlugMatch) {
+    // Prefer an explicit Markdown H1/H2 title inside the note if present
+    const lines = content.split(/\r?\n/);
+    let inFm = false;
+    for (let i = 0; i < lines.length; i++) {
+      const s = lines[i].trim();
+      if (i === 0 && s === '---') {
+        inFm = true;
+        continue;
+      }
+      if (inFm) {
+        if (s === '---') inFm = false;
+        continue;
+      }
+      const h = s.match(/^#{1,2}\s+(.+)$/);
+      if (h && h[1].trim() && !MACHINE_META_LINE_RE.test(h[1].trim())) {
+        return h[1].trim();
+      }
+      if (s && !MACHINE_META_LINE_RE.test(s)) break;
+    }
+    return tsSlugMatch[1].replace(/\.md$/i, '').replace(/[_-]+/g, ' ').trim() || t;
+  }
+  return t.replace(/\.md$/i, '') || '未命名记忆';
+}
+
+function firstSnippet(content: string, titleToSkip = ''): string {
   const lines = content.split(/\r?\n/);
-  for (const raw of lines) {
+  const normTitle = titleToSkip.trim().toLowerCase();
+  let inFrontmatter = false;
+  for (let i = 0; i < lines.length; i++) {
+    const raw = lines[i].trim();
+    if (i === 0 && raw === '---') {
+      inFrontmatter = true;
+      continue;
+    }
+    if (inFrontmatter) {
+      if (raw === '---') inFrontmatter = false;
+      continue;
+    }
+    if (!raw || raw === '---' || raw.startsWith('```')) continue;
     const s = raw.replace(/^[#>*\-\s]+/, '').trim();
-    if (s) return s.length > 90 ? `${s.slice(0, 90)}…` : s;
+    if (!s) continue;
+    if (MACHINE_META_LINE_RE.test(s)) continue;
+    if (normTitle && s.toLowerCase() === normTitle) continue;
+    return s.length > 90 ? `${s.slice(0, 90)}…` : s;
   }
   return '';
 }
@@ -643,7 +689,16 @@ export function MemoryVaultPanel() {
             ) : (
               filteredItems.map((it) => {
                 const active = !isCreating && selectedId === it.id;
-                const snippet = firstSnippet(it.content);
+                const displayTitle = humanizeMemoryTitle(it.title, it.content);
+                const snippet = firstSnippet(it.content, displayTitle);
+                const scopeClientId = it.scope.startsWith('client:') ? it.scope.slice(7).toLowerCase() : '';
+                const dedupTags = (it.tags ?? []).filter((t) => {
+                  const low = t.trim().toLowerCase();
+                  if (!low) return false;
+                  if (scopeClientId && (low === scopeClientId || low === `仅 ${scopeClientId}`)) return false;
+                  return true;
+                });
+                const updatedLabel = fmtShortTime(it.updatedAt);
                 return (
                   <div
                     key={it.id}
@@ -660,8 +715,12 @@ export function MemoryVaultPanel() {
                     }}
                   >
                     <div className="mem-vault-item-top">
-                      <span className="mem-row-title" style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                        {it.title}
+                      <span
+                        className="mem-row-title"
+                        style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}
+                        title={it.title}
+                      >
+                        {displayTitle}
                       </span>
                       <button
                         type="button"
@@ -681,19 +740,19 @@ export function MemoryVaultPanel() {
                         {formatScope(it.scope)}
                       </UiBadge>
                       {it.estTokens > 0 && (
-                        <span className="mem-token-stat">~{it.estTokens} tok</span>
+                        <span className="mem-token-stat">约 {it.estTokens} tok</span>
                       )}
                     </div>
                     {snippet && <div className="mem-row-sub">{snippet}</div>}
                     <div className="mem-vault-item-foot">
                       <span className="mem-vault-tags-inline">
-                        {(it.tags ?? []).slice(0, 3).map((t) => (
+                        {dedupTags.slice(0, 3).map((t) => (
                           <span key={t} className="mem-vault-tag-chip">
                             #{t}
                           </span>
                         ))}
                       </span>
-                      <span className="mem-token-stat">{fmtShortTime(it.updatedAt)}</span>
+                      {updatedLabel && <span className="mem-token-stat">{updatedLabel} 更新</span>}
                     </div>
                   </div>
                 );
@@ -860,12 +919,16 @@ export function MemoryVaultPanel() {
                 )}
 
                 <div className="mem-editor-foot">
-                  <span className="mem-safe-note">
+                  <div className="mem-safe-note">
                     <BookMarked size={13} />
-                    <span>
-                      {liveStats.chars} 字 · ~{liveStats.tokens} tok · Markdown
+                    <span className="mem-stat-slot">
+                      <strong>{liveStats.chars.toLocaleString('en-US')}</strong> 字
                     </span>
-                  </span>
+                    <span className="mem-stat-slot">
+                      约 <strong>{liveStats.tokens.toLocaleString('en-US')}</strong> Token
+                    </span>
+                    <UiBadge variant="quiet" tone="neutral">Markdown</UiBadge>
+                  </div>
                   <div className="mem-head-acts">
                     {!isCreating && currentItem && (
                       <ConfirmDeleteButton

@@ -10,6 +10,9 @@ import (
 )
 
 func TestNativeZeroNodeInsightsEngine(t *testing.T) {
+	t.Setenv("CODEX_HOME", "")
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	t.Setenv("GEMINI_CLI_HOME", "")
 	home := t.TempDir()
 	now := time.Now()
 	ts := now.Format(time.RFC3339)
@@ -88,5 +91,12 @@ func TestNativeZeroNodeInsightsEngine(t *testing.T) {
 	firstSess, _ := sessions[0].(map[string]any)
 	if _, ok := firstSess["daily"].(map[string]any); !ok {
 		t.Fatalf("expected daily map on session row for alerts compatibility")
+	}
+	clientsOut, _ := res["clients"].([]any)
+	for _, raw := range clientsOut {
+		cm, _ := raw.(map[string]any)
+		if cm["id"] != "" && cm["label"] == "" {
+			t.Fatalf("expected non-empty label on insights client pill: %+v", cm)
+		}
 	}
 }

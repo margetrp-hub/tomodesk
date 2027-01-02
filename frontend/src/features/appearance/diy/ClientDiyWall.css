@@ -83,6 +83,53 @@
   line-height: 1.5;
 }
 
+.cdw-card-cap-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.cdw-cap-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 5px;
+  font-size: 11px;
+  color: var(--ui-muted);
+  background: color-mix(in srgb, var(--ui-soft) 72%, transparent);
+  white-space: nowrap;
+}
+
+.cdw-more-drawer {
+  margin-top: 4px;
+  border: 1px solid var(--ui-border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ui-soft) 36%, var(--ui-surface));
+  padding: 10px 12px;
+}
+
+.cdw-more-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 560;
+  color: var(--ui-muted);
+  user-select: none;
+}
+
+.cdw-more-summary:hover {
+  color: var(--ui-text);
+}
+
+.cdw-more-grid {
+  margin-top: 10px;
+}
+
 .cdw-badges {
   display: inline-flex;
   align-items: center;

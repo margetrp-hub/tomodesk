@@ -14,29 +14,44 @@
   gap: 16px;
 }
 
-/* Live Telemetry Pulse Strip */
+/* Structured 2-Tier Telemetry Pulse Strip (Kicker above Hero Value) */
 .ah-pulse-strip {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+  gap: 10px;
 }
 
 .ah-pulse-chip {
-  height: 36px;
-  padding: 0 11px;
-  border-radius: 10px;
+  padding: 10px 13px;
+  border-radius: 11px;
   border: 1px solid var(--ui-desk-hairline, var(--ui-border));
   background: var(--ui-desk-raised, var(--ui-surface));
   color: var(--ui-text);
   font-family: inherit;
-  font-size: 12px;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
   min-width: 0;
   cursor: pointer;
   box-shadow: 0 1px 2px color-mix(in srgb, var(--ui-text) 3.5%, transparent);
   transition: border-color 140ms ease, background-color 140ms ease, transform 80ms ease;
+}
+
+.ah-pulse-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ah-pulse-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
 }
 
 .ah-pulse-chip:hover {
@@ -54,14 +69,16 @@
 }
 
 .ah-pulse-lbl {
+  font-size: 11.5px;
   color: var(--ui-muted);
   font-weight: 500;
   white-space: nowrap;
 }
 
 .ah-pulse-val {
-  font-size: 12.5px;
+  font-size: 15.5px;
   font-weight: 620;
+  letter-spacing: -0.015em;
   color: var(--ui-text);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -71,11 +88,10 @@
 
 .ah-pulse-val.mono {
   font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
-  font-size: 11.5px;
+  font-size: 13.5px;
 }
 
 .ah-pulse-tag {
-  margin-left: auto;
   height: 18px;
   padding: 0 6px;
   border-radius: 999px;
@@ -146,6 +162,15 @@
   border-radius: 11px;
   border: 1px solid color-mix(in srgb, var(--ui-accent) 26%, var(--ui-border));
   background: color-mix(in srgb, var(--ui-accent) 5%, var(--ui-surface));
+}
+
+.ah-guide-strip.is-quiet {
+  border-color: var(--ui-desk-hairline, var(--ui-border));
+  background: color-mix(in srgb, var(--ui-soft) 52%, var(--ui-surface));
+}
+
+.ah-guide-strip.is-quiet .ah-guide-strip-ico {
+  color: var(--ui-muted);
 }
 
 .ah-guide-strip-left {

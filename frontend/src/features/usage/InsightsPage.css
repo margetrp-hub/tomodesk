@@ -636,6 +636,15 @@
   min-width: 0;
 }
 
+.ins-ring-empty {
+  padding: 16px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ui-soft) 55%, transparent);
+  color: var(--ui-muted);
+  font-size: 12.5px;
+  text-align: center;
+}
+
 .ins-ring-visual {
   position: relative;
   width: 118px;

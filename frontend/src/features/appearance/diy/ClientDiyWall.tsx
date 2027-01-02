@@ -46,14 +46,56 @@ const ELECTRON_OF: Record<string, string> = {
   opencode: 'opencode-electron',
 };
 
+const KNOWN_THEME_NAMES: Record<string, string> = {
+  'ohlao-muse': '柔光展陈',
+  muse: '柔光展陈',
+  'craft-material-light': '彩阶质感',
+  'craft-geist-dark': '极简工程 · 深色',
+  'craft-geist-light': '极简工程',
+  'craft-black-gold-dark': '黑金奢耀',
+  'craft-glass-light': '液态玻璃',
+  'craft-brutal-light': '波普扁平',
+  'craft-paper-light': '温润纸墨',
+  'craft-obsidian-dark': '曜石极光',
+  'craft-atelier-light': '柔光展陈',
+  'craft-bento-light': '便当柔影',
+  'craft-nexus-light': '商业中台',
+};
+
+function humanizeThemeName(raw: string, packs: Array<{ id: string; name: string }> = []): string {
+  const s = raw.trim();
+  if (!s) return '';
+  const exactPack = packs.find((p) => p.id.toLowerCase() === s.toLowerCase());
+  if (exactPack) return exactPack.name;
+  const low = s.toLowerCase();
+  if (KNOWN_THEME_NAMES[low]) return KNOWN_THEME_NAMES[low];
+  // Handle compound strings like "muse (craft-material-light)"
+  const paren = s.match(/^([^\s(]+)\s*\(([^)]+)\)$/);
+  if (paren) {
+    const outer = KNOWN_THEME_NAMES[paren[1].toLowerCase()] || paren[1];
+    const inner = KNOWN_THEME_NAMES[paren[2].toLowerCase()] || paren[2];
+    return outer === inner ? outer : `${outer}（${inner}）`;
+  }
+  return s;
+}
+
+function humanizeCapLabel(raw: string): string {
+  return raw
+    .replace(/home\/chat\s*壁纸/gi, '界面壁纸')
+    .replace(/字体与\s*CSS\s*变量/gi, '字体与配色')
+    .replace(/CSS\s*变量/gi, '界面配色')
+    .replace(/24-bit\s*主题/gi, '配色主题')
+    .trim();
+}
+
 function stripSuiteSuffix(name: string): string {
   return name.replace(/套装$/u, '').trim() || name;
 }
 
-function currentLabel(t: SkinTargetStatus): string {
+function currentLabel(t: SkinTargetStatus, packs: Array<{ id: string; name: string }> = []): string {
   if (t.pendingManual) return '已生成 · 待手动粘贴';
-  if (t.applied && t.currentTheme) return `当前：${t.currentTheme}`;
-  if (t.applied) return '已应用';
+  if (t.applied && t.currentTheme) return `当前：${humanizeThemeName(t.currentTheme, packs)}`;
+  if (t.applied) return '已应用定制主题';
   if (t.support === 'guide') return '仅支持在软件内修改';
   return '默认外观';
 }
@@ -230,7 +272,7 @@ export function ClientDiyWall() {
           </UiButton>
           <span className="cdw-detail-name">{t.name}</span>
           <UiBadge variant="dot" tone={support.tone}>{support.text}</UiBadge>
-          <span className="cdw-detail-current">{t.installed ? currentLabel(t) : '未安装'}</span>
+          <span className="cdw-detail-current">{t.installed ? currentLabel(t, packs) : '未安装'}</span>
           <span style={{ flex: 1 }} />
           {canApply && (t.applied || t.pendingManual || t.hasBackup) && (
             <UiButton
@@ -431,44 +473,68 @@ export function ClientDiyWall() {
         </section>
       )}
 
-      {CATEGORY_ORDER.map((cat) => {
-        const group = wallTargets.filter((t) => (t.category || 'cli') === cat.id);
-        if (group.length === 0) return null;
+      {(() => {
+        const readyTargets = wallTargets.filter((t) => t.installed && t.support !== 'guide');
+        const secondaryTargets = wallTargets.filter((t) => !t.installed || t.support === 'guide');
+        const renderCard = (t: SkinTargetStatus) => {
+          const support = SUPPORT_LABEL[t.support ?? 'guide'] ?? SUPPORT_LABEL.guide;
+          const capChips = (t.methods ?? [])
+            .filter((md) => md.status === 'active' || md.status === 'manual')
+            .map((md) => humanizeCapLabel(md.label))
+            .filter(Boolean)
+            .slice(0, 3);
+          return (
+            <button
+              key={t.id}
+              type="button"
+              className={`cdw-card${t.installed ? '' : ' is-uninstalled'}`}
+              onClick={() => setOpenId(t.id)}
+            >
+              <span className="cdw-card-head">
+                <span className="cdw-card-name">{t.name}</span>
+                <ChevronRight size={14} strokeWidth={1.9} />
+              </span>
+              <span className="cdw-card-meta">
+                <UiBadge variant="dot" tone={support.tone}>{support.text}</UiBadge>
+                {!t.installed && <span className="cdw-badge is-guide">未安装</span>}
+              </span>
+              <span className="cdw-card-current">{currentLabel(t, packs)}</span>
+              {capChips.length > 0 && (
+                <span className="cdw-card-cap-row">
+                  {capChips.map((chip) => (
+                    <span key={chip} className="cdw-cap-chip">{chip}</span>
+                  ))}
+                </span>
+              )}
+            </button>
+          );
+        };
+
         return (
-          <section key={cat.id} className="cdw-group" aria-label={cat.label}>
-            <div className="cdw-section-title">{cat.label}</div>
-            <div className="cdw-grid">
-              {group.map((t) => {
-                const support = SUPPORT_LABEL[t.support ?? 'guide'] ?? SUPPORT_LABEL.guide;
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    className={`cdw-card${t.installed ? '' : ' is-uninstalled'}`}
-                    onClick={() => setOpenId(t.id)}
-                  >
-                    <span className="cdw-card-head">
-                      <span className="cdw-card-name">{t.name}</span>
-                      <ChevronRight size={14} strokeWidth={1.9} />
-                    </span>
-                    <span className="cdw-card-meta">
-                      <UiBadge variant="dot" tone={support.tone}>{support.text}</UiBadge>
-                      {!t.installed && <span className="cdw-badge is-guide">未安装</span>}
-                    </span>
-                    <span className="cdw-card-current">{currentLabel(t)}</span>
-                    <span className="cdw-card-caps">
-                      {(t.methods ?? [])
-                        .filter((md) => md.status === 'active' || md.status === 'manual')
-                        .map((md) => md.label)
-                        .join(' · ') || (t.methods?.[0]?.label ?? '')}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
+          <>
+            {CATEGORY_ORDER.map((cat) => {
+              const group = readyTargets.filter((t) => (t.category || 'cli') === cat.id);
+              if (group.length === 0) return null;
+              return (
+                <section key={cat.id} className="cdw-group" aria-label={cat.label}>
+                  <div className="cdw-section-title">{cat.label}</div>
+                  <div className="cdw-grid">{group.map(renderCard)}</div>
+                </section>
+              );
+            })}
+
+            {secondaryTargets.length > 0 && (
+              <details className="cdw-more-drawer" open={readyTargets.length === 0}>
+                <summary className="cdw-more-summary">
+                  <span>更多应用（未安装或需软件内修改）</span>
+                  <UiBadge variant="quiet" tone="neutral">{secondaryTargets.length}</UiBadge>
+                </summary>
+                <div className="cdw-grid cdw-more-grid">{secondaryTargets.map(renderCard)}</div>
+              </details>
+            )}
+          </>
         );
-      })}
+      })()}
     </div>
   );
 }

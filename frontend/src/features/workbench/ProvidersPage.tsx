@@ -676,7 +676,7 @@ export function ProvidersPage() {
               <span>
                 {cloudAcct?.loggedIn
                   ? typeof cloudAcct.balance === 'number'
-                    ? `$${cloudAcct.balance.toFixed(2)}`
+                    ? `$${cloudAcct.balance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
                     : '云端已连'
                   : '云端登录'}
               </span>
@@ -824,6 +824,7 @@ export function ProvidersPage() {
                   entry={k}
                   active={false}
                   layout={cardLayout}
+                  showPlatformBadge
                   showActivate={false}
                   assignClients={installedClients.map((p) => ({ id: p.id, name: p.name }))}
                   applying={busyId === `assign:${k.id}`}

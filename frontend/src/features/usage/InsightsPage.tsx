@@ -89,6 +89,53 @@ const CLIENT_BADGE_MAP: Record<string, string> = {
   chatbox: 'CB',
 };
 
+const CLIENT_DISPLAY_MAP: Record<string, string> = {
+  antigravity: 'Antigravity',
+  claude: 'Claude Code',
+  codex: 'Codex',
+  opencode: 'OpenCode',
+  cursor: 'Cursor',
+  gemini: 'Gemini CLI',
+  magpie: 'Magpie',
+  pi: 'Pi',
+  openclaw: 'OpenClaw',
+  droid: 'Droid',
+  qwen: 'Qwen Code',
+  codebuddy: 'CodeBuddy',
+  kimi: 'Kimi CLI',
+  aider: 'Aider',
+  zed: 'Zed',
+  'roo-code': 'Roo Code',
+  nisoo: 'Nisoo',
+  cherry: 'Cherry Studio',
+  chatbox: 'Chatbox',
+};
+
+function resolveClientLabel(c: { id: string; label?: string; name?: string; short?: string }): string {
+  return (
+    CLIENT_DISPLAY_MAP[c.id] ||
+    (c.label || '').trim() ||
+    (c.name || '').trim() ||
+    (c.short || '').trim() ||
+    CLIENT_BADGE_MAP[c.id] ||
+    c.id
+  );
+}
+
+function fmtUsd(amount: number | undefined): string {
+  const n = Number(amount ?? 0);
+  if (!Number.isFinite(n)) return '$0.00';
+  return `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+function formatMoneyInText(raw: string): string {
+  return raw.replace(/([$¥])(\d{4,}(?:\.\d+)?)/g, (_m, sym: string, numStr: string) => {
+    const [intPart, decPart] = numStr.split('.');
+    const intFmt = Number(intPart).toLocaleString('en-US');
+    return decPart !== undefined ? `${sym}${intFmt}.${decPart}` : `${sym}${intFmt}`;
+  });
+}
+
 const RANGE_OPTIONS: Array<{ key: RangeKey; label: string }> = [
   { key: 'today', label: '今天' },
   { key: '7d', label: '近7天' },
@@ -226,26 +273,42 @@ function DonutRingCard({
   segments,
   centerTop,
   centerSub,
+  emptyHint,
 }: {
   title: string;
   meta?: string;
   segments: RingSegment[];
   centerTop: string;
   centerSub: string;
+  emptyHint?: string;
 }) {
   const [hotIdx, setHotIdx] = useState<number | null>(null);
   const cx = 59;
   const cy = 59;
   const r = 45;
   const circ = 2 * Math.PI * r;
-  const total = segments.reduce((acc, s) => acc + (Number(s.val) || 0), 0);
-  const nonZeroCount = segments.filter((s) => (Number(s.val) || 0) > 0).length;
+  const visibleSegments = segments.filter((s) => (Number(s.val) || 0) > 0);
+  const total = visibleSegments.reduce((acc, s) => acc + (Number(s.val) || 0), 0);
+  const nonZeroCount = visibleSegments.length;
   const gap = nonZeroCount > 1 ? 3.8 : 0;
 
+  if (total <= 0) {
+    return (
+      <div className="ins-card ins-ring-card-empty">
+        <div className="ins-card-head">
+          <span className="ins-card-title">{title}</span>
+          {meta && <span className="ins-card-meta">{meta}</span>}
+        </div>
+        <div className="ins-ring-empty">
+          <span>{emptyHint || '当前日志源暂未包含细粒度分项记录'}</span>
+        </div>
+      </div>
+    );
+  }
+
   let offset = 0;
-  const arcs = segments.map((s, idx) => {
+  const arcs = visibleSegments.map((s, idx) => {
     const v = Number(s.val) || 0;
-    if (total <= 0 || v <= 0) return null;
     const rawLen = (v / total) * circ;
     const dashLen = Math.max(2, rawLen - gap);
     const dashGap = Math.max(0, circ - dashLen);
@@ -254,9 +317,9 @@ function DonutRingCard({
     return { idx, s, dashLen, dashGap, curOffset };
   });
 
-  const activeSeg = hotIdx !== null ? segments[hotIdx] : null;
+  const activeSeg = hotIdx !== null ? visibleSegments[hotIdx] : null;
   const dispTop = activeSeg ? activeSeg.pctStr : centerTop;
-  const dispSub = activeSeg ? `${activeSeg.label} · ${activeSeg.valCompact}` : centerSub;
+  const dispSub = activeSeg ? `${activeSeg.label} ${activeSeg.valCompact}` : centerSub;
 
   return (
     <div className="ins-card">
@@ -276,7 +339,6 @@ function DonutRingCard({
               strokeWidth="10"
             />
             {arcs.map((a) => {
-              if (!a) return null;
               const isHot = hotIdx === a.idx;
               const isDim = hotIdx !== null && !isHot;
               return (
@@ -311,7 +373,7 @@ function DonutRingCard({
           </div>
         </div>
         <div className="ins-ring-legend">
-          {segments.map((s, idx) => {
+          {visibleSegments.map((s, idx) => {
             const isHot = hotIdx === idx;
             const isDim = hotIdx !== null && !isHot;
             return (
@@ -977,21 +1039,23 @@ export function InsightsPage({ headerSlot = null }: { headerSlot?: HTMLDivElemen
     [date, project, skill, tool, pushToast],
   );
 
-  // Billing pill summary (merges /api/billing + gatewayAccount)
+  // Billing pill summary (merges /api/billing + gatewayAccount) with consistent thousands commas
   const billingDisplay = useMemo(() => {
     const ga = data?.gatewayAccount;
     if (billing?.ok) {
-      const todayTxt = billing.todayCost && billing.todayCost > 0 ? ` · 今日 $${billing.todayCost.toFixed(2)}` : '';
+      const primary = formatMoneyInText(billing.primary || '可用');
+      const todayTxt = billing.todayCost && billing.todayCost > 0 ? ` · 今日 ${fmtUsd(billing.todayCost)}` : '';
       return {
-        text: `${billing.primary || '可用'}${todayTxt}`,
+        text: `${primary}${todayTxt}`,
         tone: billing.needsTopup ? 'err' : 'ok',
       };
     }
     if (ga) {
-      if (!ga.configured) return { text: '未绑定 KEY', tone: 'warn' };
+      if (!ga.configured) return { text: '未绑定 Key', tone: 'warn' };
       if (ga.ok) {
-        const todayTxt = ga.todayCost && ga.todayCost > 0 ? ` · 今日 $${Number(ga.todayCost).toFixed(2)}` : '';
-        return { text: `${ga.primary || '可用'}${todayTxt}`, tone: ga.needsTopup ? 'err' : 'ok' };
+        const primary = formatMoneyInText(ga.primary || '可用');
+        const todayTxt = ga.todayCost && ga.todayCost > 0 ? ` · 今日 ${fmtUsd(Number(ga.todayCost))}` : '';
+        return { text: `${primary}${todayTxt}`, tone: ga.needsTopup ? 'err' : 'ok' };
       }
       return { text: ga.error || '余额查询失败', tone: 'warn' };
     }
@@ -1266,7 +1330,10 @@ export function InsightsPage({ headerSlot = null }: { headerSlot?: HTMLDivElemen
     }
   };
 
-  const defaultChartMeta = `${data?.elapsedMs ?? 0}ms · ${data?.range?.startDate ?? ''} → ${data?.range?.endDate ?? ''}`;
+  const defaultChartMeta =
+    data?.range?.startDate && data?.range?.endDate
+      ? `${data.range.startDate} 至 ${data.range.endDate}`
+      : '';
 
   const filterTags: Array<{ key: 'date' | 'project' | 'skill' | 'tool'; label: string }> = [];
   if (date) filterTags.push({ key: 'date', label: `日期 ${date}` });
@@ -1316,9 +1383,10 @@ export function InsightsPage({ headerSlot = null }: { headerSlot?: HTMLDivElemen
         {({ close }) => (
           <div className="ins-sources-panel">
             <div className="ins-sources-head">
-              <span className="ins-sources-title">
-                本地会话扫描源 · 自动识别 {discoveredSources.length} 个目录 · 自定义 {extraDirs.length} 个
-              </span>
+              <span className="ins-sources-title">本地会话扫描源</span>
+              <UiBadge variant="quiet" tone="neutral">
+                自动 {discoveredSources.length} / 自定义 {extraDirs.length}
+              </UiBadge>
               <button type="button" className="ohlao-icon-btn" aria-label="关闭数据源面板" onClick={close}>
                 <X size={13} />
               </button>
@@ -1408,6 +1476,7 @@ export function InsightsPage({ headerSlot = null }: { headerSlot?: HTMLDivElemen
           {activeClients.map((c) => {
             const cnt = Number(c.sessionCount) || 0;
             const isAct = client === c.id;
+            const label = resolveClientLabel(c);
             return (
               <button
                 key={c.id}
@@ -1415,7 +1484,8 @@ export function InsightsPage({ headerSlot = null }: { headerSlot?: HTMLDivElemen
                 className={`ins-cpill${isAct ? ' active' : ''}${!cnt && !isAct ? ' empty' : ''}`}
                 onClick={() => setClient(c.id)}
               >
-                <span>{c.short || c.label}</span>
+                <PlatformLogo id={c.id} size={14} plain />
+                <span>{label}</span>
                 <span className="ins-cpill-cnt">{cnt}</span>
               </button>
             );
@@ -1553,11 +1623,11 @@ export function InsightsPage({ headerSlot = null }: { headerSlot?: HTMLDivElemen
           <div className="ins-kpi-cell">
             <span className="ins-kpi-lbl">预估费用</span>
             <strong className="ins-kpi-val">
-              {loading && !data ? <UiSkeleton lines={1} /> : `$${Number(kpi.estimatedCostUsd ?? 0).toFixed(2)}`}
+              {loading && !data ? <UiSkeleton lines={1} /> : fmtUsd(kpi.estimatedCostUsd)}
             </strong>
             {kpi.cacheSavedUsd && kpi.cacheSavedUsd > 0 ? (
               <span className="ins-cache-saved-pill" title="Prompt Cache 命中相比全量输入估算节省费用">
-                ✦ 缓存已省 ≈ ${kpi.cacheSavedUsd >= 100 ? fmtCountK(kpi.cacheSavedUsd) : kpi.cacheSavedUsd.toFixed(2)}
+                缓存已省 ≈ {kpi.cacheSavedUsd >= 1000 ? `$${fmtCountK(kpi.cacheSavedUsd)}` : fmtUsd(kpi.cacheSavedUsd)}
               </span>
             ) : (
               <span className="ins-kpi-sub">
@@ -1581,14 +1651,28 @@ export function InsightsPage({ headerSlot = null }: { headerSlot?: HTMLDivElemen
             <strong className="ins-kpi-val">
               {loading && !data ? <UiSkeleton lines={1} /> : fmtCountK(kpi.totalToolCalls)}
             </strong>
-            <span className="ins-kpi-sub">执行 {fmtDurMs(kpi.toolExecMs)}</span>
+            <span className="ins-kpi-sub">
+              {(kpi.toolExecMs ?? 0) > 0
+                ? `执行 ${fmtDurMs(kpi.toolExecMs)}`
+                : `模型调用 ${fmtCountK(kpi.totalModelCalls)} 次`}
+            </span>
           </div>
           <div className="ins-kpi-cell">
             <span className="ins-kpi-lbl">活跃时长</span>
             <strong className="ins-kpi-val">
-              {loading && !data ? <UiSkeleton lines={1} /> : fmtDurMs(kpi.activeDurationMs)}
+              {loading && !data ? (
+                <UiSkeleton lines={1} />
+              ) : (kpi.activeDurationMs ?? 0) > 0 ? (
+                fmtDurMs(kpi.activeDurationMs)
+              ) : (
+                '—'
+              )}
             </strong>
-            <span className="ins-kpi-sub">模型调用 {fmtCountK(kpi.totalModelCalls)}</span>
+            <span className="ins-kpi-sub">
+              {(kpi.activeDurationMs ?? 0) > 0
+                ? `模型调用 ${fmtCountK(kpi.totalModelCalls)} 次`
+                : '当前日志未记录耗时'}
+            </span>
           </div>
         </div>
 
@@ -1687,7 +1771,7 @@ export function InsightsPage({ headerSlot = null }: { headerSlot?: HTMLDivElemen
           </div>
         </div>
 
-        {/* Dual Donut Rings: Token Breakdown & Timing Breakdown */}
+        {/* Dual Donut Rings: Token Breakdown & Timing Breakdown (auto-silences all-zero noise) */}
         <div className="ins-two-col">
           <DonutRingCard
             title="Token 构成"
@@ -1695,13 +1779,15 @@ export function InsightsPage({ headerSlot = null }: { headerSlot?: HTMLDivElemen
             segments={tokenSegments}
             centerTop={fmtCompactTok(kpi.totalTokens)}
             centerSub="Token 用量"
+            emptyHint="当前日志仅含总量统计，暂无分项拆解"
           />
           <DonutRingCard
             title="耗时拆解"
-            meta={`输出速度 ${kpi.outputTokPerSec ?? 0} tok/s`}
+            meta={(kpi.outputTokPerSec ?? 0) > 0 ? `输出速度 ${kpi.outputTokPerSec} tok/s` : undefined}
             segments={timingSegments}
             centerTop={fmtDurMs(kpi.activeDurationMs)}
             centerSub="活跃时长"
+            emptyHint="当前日志未记录分段耗时明细"
           />
         </div>
 

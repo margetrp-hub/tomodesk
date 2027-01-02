@@ -1,6 +1,7 @@
 export interface InsightsClientPill {
   id: string;
-  label: string;
+  label?: string;
+  name?: string;
   short?: string;
   detected?: boolean;
   sessionCount: number;

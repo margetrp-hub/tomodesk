@@ -1345,6 +1345,7 @@ func (s *Service) QueryNativeInsights(opts QueryOpts) map[string]any {
 		clientsOut = append(clientsOut, map[string]any{
 			"id":           cat.ID,
 			"name":         cat.Name,
+			"label":        cat.Name,
 			"detected":     ca.detected,
 			"sessionCount": ca.sessions,
 			"totalTokens":  ca.tokens,

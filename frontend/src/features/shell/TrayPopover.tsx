@@ -307,7 +307,7 @@ export function TrayPopover() {
             sub: tier ? formatCompactTierLabel(tier) : '官方订阅',
             active,
             official: acc,
-            tierLabel: tier ? `${tone === 'ultra' ? '✦ ' : ''}${formatCompactTierLabel(tier)}` : undefined,
+            tierLabel: tier ? formatCompactTierLabel(tier) : undefined,
             tierTone: tier ? tone : undefined,
             quotaPct: minPct != null ? Math.round(minPct) : null,
             quotaBadge: minPct != null ? `${Math.round(minPct)}%` : undefined,

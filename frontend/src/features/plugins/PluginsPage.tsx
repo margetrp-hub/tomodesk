@@ -101,6 +101,60 @@ function serverSummary(srv: McpServerItem): string {
   return [srv.command, args].filter(Boolean).join(' ');
 }
 
+const MCP_CLIENT_SHORT_NAMES: Record<string, string> = {
+  claude: 'Claude',
+  codex: 'Codex',
+  antigravity: 'AG',
+  opencode: 'OpenCode',
+  cursor: 'Cursor',
+  gemini: 'Gemini',
+  windsurf: 'Windsurf',
+  trae: 'Trae',
+  kiro: 'Kiro',
+  cherry: 'Cherry',
+  vscode: 'VSCode',
+  zed: 'Zed',
+};
+
+function shortMcpClientName(id: string, fallback: string): string {
+  return MCP_CLIENT_SHORT_NAMES[id.toLowerCase()] || (fallback.length > 8 ? fallback.slice(0, 7) : fallback);
+}
+
+function compactMcpTarget(srv: McpServerItem): string {
+  if (srv.url) {
+    try {
+      const u = new URL(srv.url);
+      return `${u.host}${u.pathname && u.pathname !== '/' ? u.pathname : ''}`;
+    } catch {
+      return srv.url;
+    }
+  }
+  const tokens = [srv.command, ...(srv.args ?? [])].map((t) => String(t ?? '').trim()).filter(Boolean);
+  if (tokens.length === 0) return srv.name;
+  const wrappers = new Set(['cmd', 'cmd.exe', '/c', 'powershell', 'pwsh', 'node', 'node.exe', 'npx', 'npx.cmd', 'bun', 'bunx', 'python', 'python3', 'uv', 'uvx', 'deno', '-y', '--yes', '--silent', '-m']);
+  const meaningful: string[] = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i];
+    const low = tok.toLowerCase();
+    if (wrappers.has(low)) continue;
+    if (low === '--from' || low === '--with' || low === '--directory' || low === '-c') {
+      i++; // skip option value (e.g. git+https://...)
+      continue;
+    }
+    if (tok.startsWith('-')) continue;
+    meaningful.push(tok);
+  }
+  const target = meaningful[0] || srv.name;
+  const nmMatch = target.match(/node_modules[\\/](@[^\\/]+[\\/][^\\/]+|[^\\/]+)/i);
+  if (nmMatch) return nmMatch[1].replace(/\\/g, '/');
+  if (target.includes('\\') || target.includes('/')) {
+    const parts = target.split(/[\\/]+/).filter(Boolean);
+    const base = parts[parts.length - 1] || target;
+    return base.replace(/\.(?:m?js|cjs|exe|cmd|bat|py)$/i, '');
+  }
+  return target;
+}
+
 function transportBadge(transport?: string): string {
   if (transport === 'http') return 'HTTP';
   if (transport === 'sse') return 'SSE';
@@ -1073,10 +1127,7 @@ export function PluginsPage() {
       <div className="hub-topbar">
         <div className="hub-topbar-title">
           {pluginSection === 'skills' ? <BookOpen size={16} strokeWidth={1.9} /> : <Server size={16} strokeWidth={1.9} />}
-          <span>{pluginSection === 'skills' ? 'Skills' : 'MCP'}</span>
-          <span className="plg-token-pill">
-            {pluginSection === 'skills' ? `${realInstalledSkillsCount} 个技能` : `${servers.length} 个 MCP`}
-          </span>
+          <span>{pluginSection === 'skills' ? 'Skills 技能' : 'MCP 服务器'}</span>
         </div>
         <UiTabs
           variant="segment"
@@ -1282,7 +1333,7 @@ export function PluginsPage() {
                     <div
                       className="plg-matrix-head"
                       style={{
-                        gridTemplateColumns: `minmax(220px, 1fr) repeat(${mcpClients.length}, 50px) 118px`,
+                        gridTemplateColumns: `minmax(220px, 1fr) repeat(${mcpClients.length}, 66px) 118px`,
                       }}
                     >
                       <div className="plg-matrix-th plg-matrix-th-name">名称</div>
@@ -1294,8 +1345,11 @@ export function PluginsPage() {
                             className="plg-matrix-th plg-matrix-th-client"
                             title={`${client.name}（已启用 ${colCnt} 个 MCP）`}
                           >
-                            <PlatformLogo id={client.id} size={18} />
-                            <span className="plg-matrix-col-cnt">{colCnt}</span>
+                            <div className="plg-matrix-th-client-top">
+                              <PlatformLogo id={client.id} size={16} plain />
+                              <span className="plg-matrix-col-cnt">{colCnt}</span>
+                            </div>
+                            <span className="plg-matrix-col-lbl">{shortMcpClientName(client.id, client.name)}</span>
                           </div>
                         );
                       })}
@@ -1313,13 +1367,14 @@ export function PluginsPage() {
                           srv.url ||
                           [srv.command, ...(srv.args ?? [])].filter(Boolean).join(' ') ||
                           srv.name;
+                        const cleanEndpoint = compactMcpTarget(srv);
 
                         return (
                           <div
                             key={srv.name}
                             className={`plg-matrix-row${anyEnabled ? ' is-active' : ''}${isDragOver ? ' is-drag-over' : ''}`}
                             style={{
-                              gridTemplateColumns: `minmax(220px, 1fr) repeat(${mcpClients.length}, 50px) 118px`,
+                              gridTemplateColumns: `minmax(220px, 1fr) repeat(${mcpClients.length}, 66px) 118px`,
                             }}
                             role="listitem"
                             data-mcp-server={srv.name}
@@ -1344,7 +1399,7 @@ export function PluginsPage() {
                               setDragOverMcpName('');
                             }}
                           >
-                            <div className="plg-matrix-name-cell" title={`${friendly.title}\n${friendly.desc}\n${cmdPreview}`}>
+                            <div className="plg-matrix-name-cell" title={`${friendly.title}\n${friendly.desc}\n命令：${cmdPreview}`}>
                               <span className="plg-drag-handle" title="拖拽排序" aria-hidden="true">
                                 <GripVertical size={13} />
                               </span>
@@ -1354,7 +1409,10 @@ export function PluginsPage() {
                                   <span className="plg-row-title">{friendly.title}</span>
                                   {!anyEnabled && <span className="plg-badge">未启用</span>}
                                 </div>
-                                <div className="plg-matrix-cmd plg-mono">{cmdPreview}</div>
+                                <div className="plg-matrix-cmd-row">
+                                  <span className="plg-transport-tag">{transportBadge(srv.transport)}</span>
+                                  <span className="plg-matrix-cmd plg-mono">{cleanEndpoint}</span>
+                                </div>
                               </div>
                             </div>
 

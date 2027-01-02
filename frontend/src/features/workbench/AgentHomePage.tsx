@@ -280,7 +280,7 @@ export function AgentHomePage() {
   return (
     <main className="ohlao-inset-pane ah-pane" aria-label="应用总览">
       <div className="ah-container">
-        {/* 0. Live Pulse Status Strip (real-time telemetry at a glance, all clickable) */}
+        {/* 0. Structured 2-Tier Telemetry Pulse Strip (Kicker above Hero Value) */}
         <section className="ah-pulse-strip" aria-label="实时运行态势">
           <button
             type="button"
@@ -288,18 +288,22 @@ export function AgentHomePage() {
             onClick={() => setActiveTab('providers')}
             title="前往供应商与账号配额页"
           >
-            <KeyRound size={13} className="ah-pulse-ico" />
-            <span className="ah-pulse-lbl">账号池</span>
-            <strong className="ah-pulse-val">{totalAccounts}</strong>
-            {lowestQuotaPct !== null && (
-              <span
-                className={`ah-pulse-tag ${
-                  lowestQuotaPct < 20 ? 'err' : lowestQuotaPct < 50 ? 'warn' : 'ok'
-                }`}
-              >
-                最低 {lowestQuotaPct}%
+            <div className="ah-pulse-top">
+              <span className="ah-pulse-kicker">
+                <KeyRound size={12.5} className="ah-pulse-ico" />
+                <span className="ah-pulse-lbl">账号池</span>
               </span>
-            )}
+              {lowestQuotaPct !== null && (
+                <span
+                  className={`ah-pulse-tag ${
+                    lowestQuotaPct < 20 ? 'err' : lowestQuotaPct < 50 ? 'warn' : 'ok'
+                  }`}
+                >
+                  最低 {lowestQuotaPct}%
+                </span>
+              )}
+            </div>
+            <strong className="ah-pulse-val">{totalAccounts} 个账号</strong>
           </button>
 
           <button
@@ -308,16 +312,22 @@ export function AgentHomePage() {
             onClick={() => openUsageTab('insights')}
             title="查看今日会话用量与缓存省钱"
           >
-            <Activity size={13} className="ah-pulse-ico" />
-            <span className="ah-pulse-lbl">今日</span>
-            <strong className="ah-pulse-val">
-              {todayPulse ? `$${todayPulse.costUsd.toFixed(2)}` : '—'}
-            </strong>
-            {todayPulse && todayPulse.cacheHitRate > 0 && (
-              <span className={`ah-pulse-tag ${todayPulse.cacheHitRate >= 65 ? 'ok' : ''}`}>
-                缓存 {Math.round(todayPulse.cacheHitRate)}%
+            <div className="ah-pulse-top">
+              <span className="ah-pulse-kicker">
+                <Activity size={12.5} className="ah-pulse-ico" />
+                <span className="ah-pulse-lbl">今日预估</span>
               </span>
-            )}
+              {todayPulse && todayPulse.cacheHitRate > 0 && (
+                <span className={`ah-pulse-tag ${todayPulse.cacheHitRate >= 65 ? 'ok' : ''}`}>
+                  缓存 {Math.round(todayPulse.cacheHitRate)}%
+                </span>
+              )}
+            </div>
+            <strong className="ah-pulse-val">
+              {todayPulse
+                ? `$${todayPulse.costUsd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                : '—'}
+            </strong>
           </button>
 
           <button
@@ -328,13 +338,17 @@ export function AgentHomePage() {
             }
             title={localProxyEnabled ? '打开本地网关' : '查看中转站点与线路测速'}
           >
-            <Network size={13} className="ah-pulse-ico" />
-            <span className="ah-pulse-lbl">{localProxyEnabled ? '本地网关' : '中转线路'}</span>
-            <span
-              className={`ohlao-dot ${
-                localProxyEnabled ? (proxyBrief?.running ? 'ok' : '') : relayEndpoint ? 'ok' : ''
-              }`}
-            />
+            <div className="ah-pulse-top">
+              <span className="ah-pulse-kicker">
+                <Network size={12.5} className="ah-pulse-ico" />
+                <span className="ah-pulse-lbl">{localProxyEnabled ? '本地网关' : '中转线路'}</span>
+              </span>
+              <span
+                className={`ohlao-dot ${
+                  localProxyEnabled ? (proxyBrief?.running ? 'ok' : '') : relayEndpoint ? 'ok' : ''
+                }`}
+              />
+            </div>
             <strong className="ah-pulse-val mono">
               {localProxyEnabled
                 ? proxyBrief?.running
@@ -350,18 +364,22 @@ export function AgentHomePage() {
             onClick={() => openMemorySection('guard')}
             title="管理跨端高危命令安全护栏"
           >
-            <ShieldCheck size={13} className="ah-pulse-ico" />
-            <span className="ah-pulse-lbl">安全护栏</span>
-            <span className={`ohlao-dot${guardPulse && guardPulse.enabled > 0 ? ' ok' : ''}`} />
+            <div className="ah-pulse-top">
+              <span className="ah-pulse-kicker">
+                <ShieldCheck size={12.5} className="ah-pulse-ico" />
+                <span className="ah-pulse-lbl">安全护栏</span>
+              </span>
+              <span className={`ohlao-dot${guardPulse && guardPulse.enabled > 0 ? ' ok' : ''}`} />
+            </div>
             <strong className="ah-pulse-val">
-              {guardPulse ? `${guardPulse.enabled}/${guardPulse.total} 端` : '—'}
+              {guardPulse ? `${guardPulse.enabled}/${guardPulse.total} 端已开启` : '—'}
             </strong>
           </button>
         </section>
 
-        {/* 1. Slim 1-Line Quickstart Strip (opens interactive walkthrough modal instead of crowding home) */}
+        {/* 1. Quiet 1-Line Quickstart Strip (recedes visually once >=3/4 completed so App Grid stays focal) */}
         {!dismissed && completedCount < 4 && (
-          <div className="ah-guide-strip" aria-label="快速上手入口">
+          <div className={`ah-guide-strip${completedCount >= 3 ? ' is-quiet' : ''}`} aria-label="快速上手入口">
             <div className="ah-guide-strip-left">
               <Compass size={14} className="ah-guide-strip-ico" />
               <span className="ah-guide-strip-title">新手指引</span>
@@ -369,7 +387,7 @@ export function AgentHomePage() {
             </div>
             <div className="ah-guide-strip-acts">
               <UiButton variant="outline" size="sm" onClick={() => setGuideOpen(true)}>
-                打开引导弹窗
+                {completedCount > 0 ? '继续指引' : '开始引导'}
               </UiButton>
               <button
                 type="button"
@@ -814,7 +832,6 @@ export function AgentHomePage() {
                         <span className="ah-tool-row-name">{p.name}</span>
                         {offTier?.tier && (
                           <span className={`ac-badge-tier is-${offTier.tone} ah-mini-tier`}>
-                            {offTier.tone === 'ultra' ? '✦ ' : ''}
                             {formatCompactTierLabel(offTier.tier)}
                           </span>
                         )}

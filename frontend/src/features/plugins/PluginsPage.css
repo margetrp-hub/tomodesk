@@ -169,15 +169,31 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
+  gap: 2px;
+}
+
+.plg-matrix-th-client-top {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .plg-matrix-col-cnt {
   font-size: 11px;
-  font-weight: 500;
-  color: var(--ui-muted);
+  font-weight: 600;
+  color: var(--ui-text);
   font-variant-numeric: tabular-nums;
   line-height: 1;
+}
+
+.plg-matrix-col-lbl {
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--ui-muted);
+  white-space: nowrap;
+  max-width: 62px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .plg-matrix-th-acts {
@@ -233,6 +249,28 @@
   align-items: center;
   gap: 6px;
   min-width: 0;
+}
+
+.plg-matrix-cmd-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.plg-transport-tag {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  padding: 0 5px;
+  height: 17px;
+  line-height: 17px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--ui-text) 6%, transparent);
+  color: var(--ui-muted);
+  flex-shrink: 0;
 }
 
 .plg-matrix-cmd {

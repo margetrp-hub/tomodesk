@@ -150,6 +150,18 @@ const PLATFORM_NAMES: Record<string, string> = {
   codex: 'Codex',
   claude: 'Claude Code',
   gemini: 'Gemini CLI',
+  opencode: 'OpenCode',
+  cursor: 'Cursor',
+  windsurf: 'Windsurf',
+  trae: 'Trae',
+  kiro: 'Kiro',
+  dsh: 'DSH NEXT',
+  magpie: 'Magpie',
+  cherry: 'Cherry Studio',
+  vscode: 'VS Code',
+  zed: 'Zed',
+  openclaw: 'OpenClaw',
+  goose: 'Goose',
 };
 
 export function formatPlatformName(id: string): string {
@@ -161,12 +173,29 @@ function formatDateTimeSlash(unixSec?: number): string {
   if (!ts || !Number.isFinite(ts)) return '';
   const d = new Date(ts * 1000);
   if (Number.isNaN(d.getTime())) return '';
-  const yyyy = d.getFullYear();
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const dd = String(d.getDate()).padStart(2, '0');
+  const now = new Date();
   const hh = String(d.getHours()).padStart(2, '0');
   const mi = String(d.getMinutes()).padStart(2, '0');
-  return `${yyyy}/${mm}/${dd} ${hh}:${mi}`;
+  const sameDay =
+    d.getFullYear() === now.getFullYear() &&
+    d.getMonth() === now.getMonth() &&
+    d.getDate() === now.getDate();
+  if (sameDay) return `${hh}:${mi}`;
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${mm}-${dd} ${hh}:${mi}`;
+}
+
+function formatSyncVerb(raw?: string): string {
+  const s = String(raw ?? '').trim();
+  if (!s) return '';
+  if (s.endsWith('同步') || s.endsWith('更新')) return s;
+  const now = new Date();
+  const todayPrefix = `${now.getMonth() + 1}月${now.getDate()}日 `;
+  if (s.startsWith(todayPrefix)) {
+    return `${s.slice(todayPrefix.length)} 同步`;
+  }
+  return `${s} 同步`;
 }
 
 export function formatTimeShort(date = new Date()): string {
@@ -244,7 +273,7 @@ function groupBucketsIntoFamilies(platform: string, buckets: OfficialQuotaBucket
         logoId: 'gemini',
         name: 'Gemini',
         dotTone: 'gemini',
-        windows: [makeWindowCell('5h', g5, gWeeklyZero), makeWindowCell('Weekly', gw, false)],
+        windows: [makeWindowCell('5小时', g5, gWeeklyZero), makeWindowCell('周限', gw, false)],
       });
     }
     if (c5 || cw) {
@@ -254,7 +283,7 @@ function groupBucketsIntoFamilies(platform: string, buckets: OfficialQuotaBucket
         logoId: 'claude',
         name: 'Claude',
         dotTone: 'claude',
-        windows: [makeWindowCell('5h', c5, cWeeklyZero), makeWindowCell('Weekly', cw, false)],
+        windows: [makeWindowCell('5小时', c5, cWeeklyZero), makeWindowCell('周限', cw, false)],
       });
     }
     if (rows.length > 0) return rows;
@@ -294,8 +323,8 @@ function groupBucketsIntoFamilies(platform: string, buckets: OfficialQuotaBucket
         name: 'Codex',
         dotTone: 'codex',
         windows: [
-          makeWindowCell(p?.label?.includes('5h') ? '5h' : p?.label || '5h', p, sZero),
-          ...(s ? [makeWindowCell(s.label?.includes('7d') ? 'Weekly' : s.label || 'Weekly', s, false)] : []),
+          makeWindowCell(p?.label?.includes('5h') ? '5小时' : p?.label || '5小时', p, sZero),
+          ...(s ? [makeWindowCell(s.label?.includes('7d') ? '周限' : s.label || '周限', s, false)] : []),
         ],
       },
     ];
@@ -314,8 +343,8 @@ function groupBucketsIntoFamilies(platform: string, buckets: OfficialQuotaBucket
         name: 'Claude',
         dotTone: 'claude',
         windows: [
-          makeWindowCell('5h', fh, sdZero),
-          ...(sd ? [makeWindowCell('Weekly', sd, false)] : []),
+          makeWindowCell('5小时', fh, sdZero),
+          ...(sd ? [makeWindowCell('周限', sd, false)] : []),
         ],
       },
     ];
@@ -323,11 +352,11 @@ function groupBucketsIntoFamilies(platform: string, buckets: OfficialQuotaBucket
       rows.push({
         id: 'claude-models',
         logoId: 'claude',
-        name: 'Models',
+        name: '模型配额',
         dotTone: 'claude',
         windows: [
-          ...(son ? [makeWindowCell('Sonnet 7d', son, false)] : []),
-          ...(opu ? [makeWindowCell('Opus 7d', opu, false)] : []),
+          ...(son ? [makeWindowCell('Sonnet 周限', son, false)] : []),
+          ...(opu ? [makeWindowCell('Opus 周限', opu, false)] : []),
         ],
       });
     }
@@ -564,7 +593,7 @@ export function OfficialAccountCard({
                 <span className="ac-ti-sub-mono">{formatPlatformName(account.platform)}</span>
               )}
               {!noteLabel && !showPlatformBadge && (
-                <span className="ac-ti-sub-mono">{timeStamp ? `切换于 ${timeStamp}` : '官方 OAuth 账号'}</span>
+                <span className="ac-ti-sub-mono">{timeStamp ? `${timeStamp} 同步` : '官方订阅账号'}</span>
               )}
             </div>
           </div>
@@ -578,7 +607,7 @@ export function OfficialAccountCard({
                 {tierCompact}
               </span>
             ) : (
-              <span className="ac-ti-etched">OFFICIAL</span>
+              <span className="ac-ti-etched">官方订阅</span>
             )}
             {!active && recommended && (
               <span className="ac-badge-rec" title="当前同端账号余量偏低，此备用号额度最充裕">
@@ -587,7 +616,7 @@ export function OfficialAccountCard({
             )}
           </div>
           <div className="ac-ti-row-spec-sub">
-            {q?.extraText || (timeStamp ? `同步 ${timeStamp}` : '点击刷新同步配额')}
+            {q?.extraText || (timeStamp ? `${timeStamp} 同步` : '待同步配额')}
           </div>
         </div>
 
@@ -596,7 +625,7 @@ export function OfficialAccountCard({
           {flatWindows.length > 0 ? (
             <div className="ac-ti-off-chips">
               {flatWindows.slice(0, 2).map((w, idx) => (
-                <span key={idx} className="ac-ti-off-chip" title={`${w.famName} · ${w.label}`}>
+                <span key={idx} className="ac-ti-off-chip" title={`${w.famName} ${w.label}`}>
                   <span className={`ac-fam-dot is-${w.dotTone}`} aria-hidden="true" />
                   <span className="ac-ti-off-chip-lbl">{w.label}</span>
                   <span className={`ac-ti-off-chip-pct is-${w.level}`}>
@@ -607,7 +636,7 @@ export function OfficialAccountCard({
             </div>
           ) : q?.status === 'expired' ? (
             <button type="button" className="ac-ti-retry-link" onClick={onReauth}>
-              令牌已过期 · 重授
+              令牌已过期，重新授权
             </button>
           ) : (
             <span className="ac-ti-key-mono">待同步配额</span>
@@ -744,11 +773,6 @@ export function OfficialAccountCard({
               <span className={`ac-badge-tier is-${tierTone}`} title={tierTxt}>
                 {tierCompact}
               </span>
-            ) : active ? (
-              <span className="ac-ti-etched">
-                <span className="ac-ti-etched-dot" aria-hidden="true" />
-                <span>ACTIVE</span>
-              </span>
             ) : null}
           </div>
         </div>
@@ -762,10 +786,10 @@ export function OfficialAccountCard({
                   <span key={`${fam.id}-${idx}`} className="ac-compact-item">
                     <span className={`ac-fam-dot is-${fam.dotTone}`} aria-hidden="true" />
                     <span className="ac-compact-name">
-                      {fam.name} ({win.label})
+                      {fam.name} {win.label}
                     </span>
                     <span className={`ac-compact-pct is-${win.level}`}>
-                      {win.pct === null ? '—' : `剩余 ${win.pct}%`}
+                      {win.pct === null ? '—' : `${win.pct}%`}
                     </span>
                   </span>
                 ))}
@@ -779,7 +803,7 @@ export function OfficialAccountCard({
               </button>
             </div>
           ) : (
-            <div className="ac-ti-meta-line">点右侧刷新同步配额</div>
+            <div className="ac-ti-meta-line">待同步配额</div>
           )}
           {q?.extraText && <div className="ac-ti-credits-line">{q.extraText}</div>}
         </div>
@@ -789,7 +813,7 @@ export function OfficialAccountCard({
           <div className="ac-ti-spec" onClick={onStartEdit} title="设置或修改备注">
             <span className="ac-ti-key-sub ac-ti-note-trigger">
               <FileText size={11} />
-              <span>{noteLabel || (timeStamp ? timeStamp : '加备注')}</span>
+              <span>{noteLabel || (timeStamp ? `${timeStamp} 同步` : '加备注')}</span>
             </span>
           </div>
           <div className="ac-ti-foot-right">
@@ -885,7 +909,7 @@ export function OfficialAccountCard({
           <div className="ac-ti-host-row ac-ti-off-meta">
             <span className="ac-ti-meta-clock">
               <Clock size={11.5} />
-              <span>{timeStamp ? timeStamp : '尚未同步'}</span>
+              <span>{timeStamp ? `${timeStamp} 同步` : '尚未同步'}</span>
             </span>
             <button type="button" className="ac-ti-note-btn" onClick={onStartEdit} title="设置或修改备注">
               <FileText size={11} />
@@ -908,10 +932,7 @@ export function OfficialAccountCard({
               {tierCompact}
             </span>
           ) : (
-            <span className="ac-ti-etched">
-              {active && <span className="ac-ti-etched-dot" aria-hidden="true" />}
-              <span>{active ? 'ACTIVE' : 'OFFICIAL'}</span>
-            </span>
+            <span className="ac-ti-etched">官方订阅</span>
           )}
         </div>
       </div>
@@ -964,26 +985,27 @@ export function OfficialAccountCard({
             <span className="ac-warn-pill" title={q.error || ''}>
               同步受限
             </span>
-            <span className="ac-ti-meta-line">{q.error || '请稍后点右下角刷新'}</span>
+            <span className="ac-ti-meta-line">{q.error || '稍后重试刷新'}</span>
           </div>
         ) : (
           <div className="ac-ti-status-box">
-            <span className="ac-ti-meta-line">点击右下角刷新同步 5h 与周限配额</span>
+            <span className="ac-ti-meta-line">尚未拉取配额</span>
+            <button type="button" className="ac-ti-retry-link" onClick={onRefresh}>
+              立即同步
+            </button>
           </div>
         )}
 
         {q?.extraText && <div className="ac-ti-credits-line">{q.extraText}</div>}
       </div>
 
-      {/* Bottom Machined Groove: Official Channel Tag + Hover Controls + Fixed CTA */}
+      {/* Bottom Machined Groove: Concise Quota Telemetry + Hover Controls + Fixed CTA */}
       <div className="ac-ti-foot">
-        <div className="ac-ti-spec" onClick={onRefresh} title="点击刷新实时额度">
+        <div className="ac-ti-spec" onClick={onRefresh} title="刷新实时配额">
           <span className="ac-ti-key-primary">
-            {active ? 'OFFICIAL · ACTIVE' : 'OFFICIAL OAUTH'}
+            {lowestPct !== null ? `最低窗口 ${lowestPct}%` : '官方订阅'}
           </span>
-          <span className="ac-ti-key-sub">
-            {lowestPct !== null ? `最低窗口余量 ${lowestPct}%` : '官方多窗口额度'}
-          </span>
+          {nearestReset && <span className="ac-ti-key-sub">重置 {nearestReset}</span>}
         </div>
 
         <div className="ac-ti-foot-right">
@@ -1080,7 +1102,7 @@ export function OfficialNativeCard({
 
   const subtitle = summary
     ? `当前：${summary}`
-    : `无损还原 ${platformName} 官方配置 · 保留本地 Key`;
+    : `无损还原 ${platformName} 原生配置`;
 
   if (layout === 'list') {
     return (
@@ -1108,25 +1130,22 @@ export function OfficialNativeCard({
         {/* Col 2: Etched Official Tag + Capability */}
         <div className="ac-ti-row-spec">
           <div className="ac-ti-row-spec-top">
-            <span className="ac-ti-etched">
-              {active && <span className="ac-ti-etched-dot" aria-hidden="true" />}
-              <span>OFFICIAL</span>
-            </span>
+            <span className="ac-ti-etched">官方通道</span>
           </div>
           <div className="ac-ti-row-spec-sub">
-            {supportsMulti ? '支持多号入库与 5h / 周限额度' : '官方原生默认配置'}
+            {supportsMulti ? '支持多号与 5小时/周限追踪' : '保留本地 API Key'}
           </div>
         </div>
 
         {/* Col 3: Channel Label */}
         <div className="ac-ti-row-key">
-          <span className="ac-ti-key-mono">原生直连通道</span>
+          <span className="ac-ti-key-mono">原生直连</span>
         </div>
 
         {/* Col 4: Status Readout */}
         <div className="ac-ti-row-bal">
-          <span className="ac-ti-row-native-tag">{active ? '官方运行中' : '原生直连'}</span>
-          <span className="ac-ti-row-bal-sub">{supportsMulti ? '点 + 入库多号' : '无损切换'}</span>
+          <span className="ac-ti-row-native-tag">官方直连</span>
+          <span className="ac-ti-row-bal-sub">{supportsMulti ? '支持多号' : '无损还原'}</span>
         </div>
 
         {/* Col 5: Controls + Fixed-Width 78px CTA */}
@@ -1187,20 +1206,21 @@ export function OfficialNativeCard({
         </div>
 
         <div className="ac-ti-head-right">
-          <span className="ac-ti-etched">
-            {active && <span className="ac-ti-etched-dot" aria-hidden="true" />}
-            <span>{active ? 'ACTIVE' : 'OFFICIAL'}</span>
-          </span>
+          <span className="ac-ti-etched">官方通道</span>
         </div>
       </div>
 
-      {/* Center Display Block (Aligned in Rhythm with Titanium Balance Block) */}
-      <div className="ac-ti-metric">
-        <div className="ac-ti-balance ac-ti-native-headline">
-          <span className="ac-ti-whole ac-ti-native-word">{active ? '官方运行中' : '原生直连'}</span>
+      {/* Center Display Block (Kicker-Bound Focal Rhythm) */}
+      <div className="ac-ti-center">
+        <div className="ac-ti-kicker-row">
+          <span className="ac-ti-kicker">接入模式</span>
         </div>
-        <div className="ac-ti-meta-line">
-          <span>{supportsMulti ? '支持多号入库与 5h / 周限额度追踪' : '保留全部本地 API Key，随时无损还原'}</span>
+        <div className="ac-ti-balance ac-ti-native-headline">
+          <span className="ac-ti-whole ac-ti-native-word">官方直连</span>
+        </div>
+        <div className="ac-ti-kpi-row">
+          <span className="ac-ti-kpi-pill">保留本地 Key</span>
+          {supportsMulti && <span className="ac-ti-kpi-pill">支持多号切号</span>}
         </div>
       </div>
 
@@ -1211,10 +1231,8 @@ export function OfficialNativeCard({
           onClick={supportsMulti && onAddOfficial ? onAddOfficial : undefined}
           title={supportsMulti ? '入库官方账号查看多窗口额度' : undefined}
         >
-          <span className="ac-ti-key-primary">NATIVE CHANNEL</span>
-          <span className="ac-ti-key-sub">
-            {supportsMulti ? '点击右侧「+」入库官方账号' : '官方默认通道'}
-          </span>
+          <span className="ac-ti-key-primary">原生配置</span>
+          {supportsMulti && <span className="ac-ti-key-sub">支持 5小时 / 周限追踪</span>}
         </div>
 
         <div className="ac-ti-foot-right">
@@ -1271,6 +1289,7 @@ export interface ProviderKeyCardProps {
   active: boolean;
   mismatch?: boolean;
   layout?: AccountCardLayout;
+  showPlatformBadge?: boolean;
   fallbackEndpoint?: string;
   balance?: ProviderBalanceEntry;
   audit?: AuditReport;
@@ -1313,6 +1332,7 @@ export function ProviderKeyCard({
   active,
   mismatch = false,
   layout = 'grid',
+  showPlatformBadge = false,
   fallbackEndpoint,
   balance,
   audit,
@@ -1337,8 +1357,14 @@ export function ProviderKeyCard({
   const rawLabel = (entry.label || '').trim();
   const isGenericLabel = !rawLabel || rawLabel === '未命名 API Key';
   const title = (!isGenericLabel ? rawLabel : '') || entry.groupName || hostDisplay || '未命名 API Key';
+  const ownerPlatformId = (entry.ownerPlatform || entry.groupPlatform || '').trim().toLowerCase();
+  const ownerPlatformName = ownerPlatformId ? formatPlatformName(ownerPlatformId) : '';
   const protoLabel = resolveProtocolLabel(entry);
   const protoTag = compactProtocolTag(protoLabel);
+  const isHostSameAsTitle = Boolean(hostDisplay && hostDisplay.toLowerCase() === title.toLowerCase());
+  const subHostText = isHostSameAsTitle
+    ? protoLabel
+    : hostDisplay || urlDisplay || '默认接口';
   const curSym = balance?.currency === 'CNY' ? '¥' : '$';
   const hasLimitBar =
     Boolean(balance?.ok) &&
@@ -1354,7 +1380,8 @@ export function ProviderKeyCard({
   const isBalLoading = Boolean(checkingBalance || balance?.loading);
   const billingCaption =
     balance?.planName ||
-    (balance?.unlimited ? '无限配额' : balance?.mode === 'subscription' ? '套餐配额' : '钱包余额');
+    (balance?.unlimited ? '无限配额' : balance?.mode === 'subscription' ? '套餐配额' : '可用余额');
+  const syncTimeLabel = balance?.checkedAt ? formatSyncVerb(balance.checkedAt) : '';
 
   const hasNumericBal =
     Boolean(balance?.ok) &&
@@ -1466,30 +1493,68 @@ export function ProviderKeyCard({
     );
   };
 
-  const metaSegments: string[] = [];
+  // L2 Independent Secondary KPIs (Zero Middot Soup)
+  const kpiBadges: Array<{ key: string; label: string; value?: string; tone?: 'ok' | 'warn' | 'err' | 'neutral' }> = [];
   if (balance?.ok) {
-    metaSegments.push(billingCaption);
     if (hasLimitBar && balPct !== null) {
-      metaSegments.push(`/ ${curSym}${balance.limitUsd!.toFixed(0)} (${balPct}%)`);
+      kpiBadges.push({
+        key: 'limit',
+        label: '总额度',
+        value: `${curSym}${Math.round(balance.limitUsd!).toLocaleString('en-US')} (${balPct}%)`,
+        tone: balLevel,
+      });
     }
     if (balance.hasCacheStat && typeof balance.cacheHitRate === 'number') {
-      metaSegments.push(`缓存 ${Math.round(balance.cacheHitRate)}%`);
+      const rate = Math.round(balance.cacheHitRate);
+      kpiBadges.push({
+        key: 'cache',
+        label: '缓存命中',
+        value: `${rate}%`,
+        tone: rate >= 65 ? 'ok' : 'neutral',
+      });
     }
     if (typeof balance.todayCost === 'number' && balance.todayCost > 0) {
-      metaSegments.push(`今日 ${curSym}${balance.todayCost.toFixed(2)}`);
+      kpiBadges.push({
+        key: 'today',
+        label: '今日',
+        value: `${curSym}${balance.todayCost.toFixed(2)}`,
+        tone: 'neutral',
+      });
     }
   }
   if (audit?.realMultiplier != null) {
-    metaSegments.push(`实扣 ${audit.realMultiplier.toFixed(2)}×`);
+    kpiBadges.push({
+      key: 'audit',
+      label: '实扣',
+      value: `${audit.realMultiplier.toFixed(2)}×`,
+      tone: audit.realMultiplier > 1.15 ? 'warn' : 'ok',
+    });
   } else if (audit?.cacheTested && !balance?.hasCacheStat) {
-    metaSegments.push(`缓存 ${audit.cacheHitRatePct.toFixed(0)}%`);
+    const rate = Math.round(audit.cacheHitRatePct);
+    kpiBadges.push({
+      key: 'audit-cache',
+      label: '缓存命中',
+      value: `${rate}%`,
+      tone: rate >= 65 ? 'ok' : 'neutral',
+    });
   }
   if (balance?.needsTopup) {
-    metaSegments.push('余额不足');
+    kpiBadges.push({ key: 'topup', label: '余额不足', tone: 'err' });
   }
   if (iqMonitor?.enabled) {
-    metaSegments.push(iqMonitor.lastPassed === false ? '智商预警' : `${iqMonitor.intervalMinutes}m 巡检`);
+    kpiBadges.push({
+      key: 'iq',
+      label: iqMonitor.lastPassed === false ? '智商预警' : `${iqMonitor.intervalMinutes}m 巡检`,
+      tone: iqMonitor.lastPassed === false ? 'err' : 'neutral',
+    });
   }
+
+  // Filter out generic migration provenance strings from user note display
+  const rawNote = (entry.note || '').trim();
+  const cleanUserNote =
+    rawNote && !/^(?:Cockpit Tools|CC-Switch|Antigravity Tools)\s*导入$/i.test(rawNote)
+      ? rawNote
+      : '';
 
   // Pixel-Locked 5-Column Horizontal Titanium List Row (Zero Empty Desert & Zero Column Drift)
   if (layout === 'list') {
@@ -1497,21 +1562,12 @@ export function ProviderKeyCard({
       balance?.needsTopup
         ? '余额不足'
         : balance?.hasCacheStat && typeof balance.cacheHitRate === 'number'
-          ? `缓存 ${Math.round(balance.cacheHitRate)}%`
+          ? `缓存命中 ${Math.round(balance.cacheHitRate)}%`
           : hasLimitBar && balPct !== null
-            ? `${balPct}% 剩余`
+            ? `剩余 ${balPct}%`
             : balance?.ok
               ? billingCaption
-              : balance?.checkedAt || '待读取';
-
-    const rowHealthLine = [
-      balance?.ok ? billingCaption : '',
-      audit?.realMultiplier != null ? `实扣 ${audit.realMultiplier.toFixed(2)}×` : '',
-      typeof balance?.todayCost === 'number' && balance.todayCost > 0
-        ? `今日 ${curSym}${balance.todayCost.toFixed(2)}`
-        : '',
-      balance?.checkedAt ? `更新 ${balance.checkedAt}` : entry.note || '',
-    ].filter(Boolean);
+              : syncTimeLabel || '待同步';
 
     return (
       <article
@@ -1519,7 +1575,7 @@ export function ProviderKeyCard({
         data-key-id={entry.id}
         onPointerMove={handlePointerMove}
       >
-        {/* Col 1 (fluid): Status Pinhole + Name + Endpoint Host (zero hardcoded model clutter) */}
+        {/* Col 1 (fluid): Status Pinhole + Optional Owner Logo + Name + Non-Echo Endpoint */}
         <div className="ac-ti-row-id">
           {draggableHandle && (
             <span className="ac-drag-grip" title="按住拖拽调整顺序" aria-hidden="true">
@@ -1530,6 +1586,9 @@ export function ProviderKeyCard({
             className={`ac-ti-led${active ? ' is-active' : balance?.needsTopup ? ' is-err' : mismatch ? ' is-warn' : ''}`}
             aria-hidden="true"
           />
+          {showPlatformBadge && ownerPlatformId && (
+            <PlatformLogo id={ownerPlatformId} size={17} plain title={ownerPlatformName} />
+          )}
           <div className="ac-ti-row-titles">
             <div className="ac-ti-row-name-line">
               <span className="ac-ti-title" title={title}>
@@ -1538,8 +1597,8 @@ export function ProviderKeyCard({
               {mismatch && <span className="ac-ti-flag-warn">跨组</span>}
             </div>
             <div className="ac-ti-row-sub">
-              <span className="ac-ti-sub-mono" title={urlDisplay || '跟随站点默认接口'}>
-                {hostDisplay === title ? urlDisplay || hostDisplay || '默认接口' : hostDisplay || urlDisplay || '默认接口'}
+              <span className="ac-ti-sub-mono" title={urlDisplay || subHostText}>
+                {subHostText}
               </span>
               {urlDisplay && onCopyEndpoint && (
                 <GhostCopyIcon text={urlDisplay} title="复制接口地址" onCopied={onCopyEndpoint} />
@@ -1548,10 +1607,19 @@ export function ProviderKeyCard({
           </div>
         </div>
 
-        {/* Col 2 (middle telemetry): Protocol + Billing / Audit / Updated (eliminates empty middle gap) */}
+        {/* Col 2 (middle telemetry): Owner/Protocol + Independent Sync/Audit Readout */}
         <div className="ac-ti-row-spec">
           <div className="ac-ti-row-spec-top">
-            <span className="ac-ti-etched">{protoTag || 'OPENAI'}</span>
+            {showPlatformBadge && ownerPlatformName ? (
+              <span className="ac-ti-owner-chip">
+                <span>{ownerPlatformName}</span>
+              </span>
+            ) : (
+              <span className="ac-ti-etched">{protoTag || 'API'}</span>
+            )}
+            {typeof balance?.todayCost === 'number' && balance.todayCost > 0 && (
+              <span className="ac-ti-row-badge">今日 {curSym}{balance.todayCost.toFixed(2)}</span>
+            )}
             {iqMonitor?.enabled && (
               <span className={`ac-ti-row-badge${iqMonitor.lastPassed === false ? ' is-err' : ''}`}>
                 {iqMonitor.lastPassed === false ? '智商预警' : `${iqMonitor.intervalMinutes}m 巡检`}
@@ -1559,7 +1627,7 @@ export function ProviderKeyCard({
             )}
           </div>
           <div className="ac-ti-row-spec-sub">
-            {rowHealthLine.length > 0 ? rowHealthLine.slice(0, 2).join(' · ') : '点击右侧查询余额'}
+            {syncTimeLabel || cleanUserNote || (balance?.ok ? billingCaption : '待同步余额')}
           </div>
         </div>
 
@@ -1641,7 +1709,7 @@ export function ProviderKeyCard({
       data-key-id={entry.id}
       onPointerMove={handlePointerMove}
     >
-      {/* Top Row: Identity + Laser-Etched Status/Protocol */}
+      {/* Top Row: Unified Pinhole LED + Identity + Single Classification Stamp (Zero CN/EN Echo) */}
       <div className="ac-ti-head">
         <div className="ac-ti-head-left">
           {draggableHandle && (
@@ -1651,14 +1719,18 @@ export function ProviderKeyCard({
           )}
           <div className="ac-ti-ident">
             <div className="ac-ti-name-row">
+              <span
+                className={`ac-ti-led${active ? ' is-active' : balance?.needsTopup ? ' is-err' : mismatch ? ' is-warn' : ''}`}
+                aria-hidden="true"
+              />
               <span className="ac-ti-title" title={title}>
                 {title}
               </span>
               {mismatch && <span className="ac-ti-flag-warn">跨组</span>}
             </div>
             <div className="ac-ti-host-row">
-              <span className="ac-ti-host" title={urlDisplay || '跟随站点默认接口'}>
-                {hostDisplay === title ? urlDisplay || hostDisplay : hostDisplay || urlDisplay || '跟随站点默认接口'}
+              <span className="ac-ti-host" title={urlDisplay || subHostText}>
+                {subHostText}
               </span>
               {urlDisplay && onCopyEndpoint && (
                 <GhostCopyIcon text={urlDisplay} title="复制接口地址" onCopied={onCopyEndpoint} />
@@ -1667,21 +1739,35 @@ export function ProviderKeyCard({
           </div>
         </div>
 
-        <div className="ac-ti-status-stamp">
-          <span
-            className={`ac-ti-led${active ? ' is-active' : balance?.needsTopup ? ' is-err' : mismatch ? ' is-warn' : ''}`}
-            aria-hidden="true"
-          />
-          <span className="ac-ti-etched">{active ? 'ACTIVE' : protoTag || 'STANDBY'}</span>
+        <div className="ac-ti-head-right">
+          {showPlatformBadge && ownerPlatformId ? (
+            <span className="ac-ti-owner-chip" title={`归属客户端：${ownerPlatformName}`}>
+              <PlatformLogo id={ownerPlatformId} size={13} plain />
+              <span>{ownerPlatformName}</span>
+            </span>
+          ) : protoTag ? (
+            <span className="ac-ti-etched">{protoTag}</span>
+          ) : null}
         </div>
       </div>
 
-      {/* Center Stage: Generous Breathing Space + Platinum Split Numerals */}
+      {/* Center Stage: L1 Kicker-Bound Hero Figure + L4 Verb-Anchored Sync Time + L2 Independent KPI Pills */}
       <div className="ac-ti-center">
+        <div className="ac-ti-kicker-row">
+          <span className="ac-ti-kicker">
+            {isBalLoading && !balance?.ok ? '余额同步中' : balance && !balance.ok ? '余额状态' : billingCaption}
+          </span>
+          {syncTimeLabel && (
+            <span className="ac-ti-sync-time" title={`最近同步：${balance?.checkedAt}`}>
+              {syncTimeLabel}
+            </span>
+          )}
+        </div>
+
         {isBalLoading && !balance?.ok ? (
           <div className="ac-ti-loading">
             <span className="ac-shimmer-bar" aria-hidden="true" />
-            <span>正在读取余额…</span>
+            <span>正在读取…</span>
           </div>
         ) : splitBal ? (
           <div className={`ac-ti-balance${balLevel === 'err' ? ' is-err' : ''}`}>
@@ -1705,7 +1791,7 @@ export function ProviderKeyCard({
           </div>
         ) : (
           <div className="ac-ti-balance">
-            <span className="ac-ti-whole is-muted">待读取额度</span>
+            <span className="ac-ti-whole is-muted">待读取</span>
           </div>
         )}
 
@@ -1715,36 +1801,28 @@ export function ProviderKeyCard({
           </div>
         )}
 
-        <div className="ac-ti-meta-line">
-          {metaSegments.length > 0 ? (
-            metaSegments.map((seg, idx) => (
-              <React.Fragment key={seg}>
-                {idx > 0 && <span className="ac-ti-sep" aria-hidden="true">·</span>}
-                <span className={seg === '余额不足' || seg === '智商预警' ? 'is-err' : ''}>{seg}</span>
-              </React.Fragment>
-            ))
-          ) : (
-            <span>{balance?.checkedAt ? `更新于 ${balance.checkedAt}` : entry.note || '点击右侧刷新实时额度'}</span>
-          )}
-          {balance?.checkedAt && metaSegments.length > 0 && (
-            <>
-              <span className="ac-ti-sep" aria-hidden="true">·</span>
-              <span className="ac-ti-time">{balance.checkedAt}</span>
-            </>
-          )}
-        </div>
+        {kpiBadges.length > 0 && (
+          <div className="ac-ti-kpi-row">
+            {kpiBadges.map((b) => (
+              <span key={b.key} className={`ac-ti-kpi-pill${b.tone && b.tone !== 'neutral' ? ` is-${b.tone}` : ''}`}>
+                <span className="ac-ti-kpi-lbl">{b.label}</span>
+                {b.value && <strong className="ac-ti-kpi-val">{b.value}</strong>}
+              </span>
+            ))}
+          </div>
+        )}
       </div>
 
-      {/* Bottom Machined Groove: Embossed Key Mask & Protocol (no fixed model name) + Controls */}
+      {/* Bottom Machined Groove: Clean Entity Mask + Optional User Note (Zero Filler Copy) + Controls */}
       <div className="ac-ti-foot">
         <div className="ac-ti-spec" onClick={onEdit} role="button" tabIndex={0} onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
             onEdit();
           }
-        }} title="点击查看或编辑凭据与模型配置">
+        }} title="编辑供应商凭据与配置">
           <span className="ac-ti-key-primary">{entry.mask || '未配置 API Key'}</span>
-          <span className="ac-ti-key-sub">{protoTag ? `${protoTag} 协议` : entry.note || '点击编辑配置'}</span>
+          {cleanUserNote && <span className="ac-ti-key-sub">{cleanUserNote}</span>}
         </div>
 
         <div className="ac-ti-foot-right">

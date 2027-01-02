@@ -729,7 +729,7 @@ export function MascotPanel() {
                       checked={diy.mascotQuickSwitch !== false}
                       onChange={(e) => void persistMascotPatch({ mascotQuickSwitch: e.target.checked })}
                     />
-                    <span>✦ AI 天团切换</span>
+                    <span>AI 天团切换</span>
                   </label>
                 </div>
               </div>
