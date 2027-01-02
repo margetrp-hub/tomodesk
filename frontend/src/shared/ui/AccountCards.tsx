@@ -30,6 +30,48 @@ import type {
 } from '@/shared/types';
 import './AccountCards.css';
 
+// Shared pointer-spotlight lifecycle for brushed-titanium cards & rows.
+// Tracks pointer coordinates on hover and guarantees cleanup on leave, cancel, or window blur
+// so specular glow never remains frozen at card corners after the cursor moves away.
+let titaniumSpotlightBlurBound = false;
+
+function clearAllTitaniumSpotlights() {
+  if (typeof document === 'undefined') return;
+  document.querySelectorAll<HTMLElement>('[data-ti-hover="1"]').forEach((el) => {
+    delete el.dataset.tiHover;
+  });
+}
+
+function ensureTitaniumSpotlightWindowGuards() {
+  if (titaniumSpotlightBlurBound || typeof window === 'undefined' || typeof document === 'undefined') {
+    return;
+  }
+  titaniumSpotlightBlurBound = true;
+  window.addEventListener('blur', clearAllTitaniumSpotlights, { passive: true });
+  document.documentElement.addEventListener('pointerleave', clearAllTitaniumSpotlights, { passive: true });
+}
+
+export function updateTitaniumSpotlight(e: React.PointerEvent<HTMLElement>) {
+  if (e.pointerType === 'touch') return;
+  ensureTitaniumSpotlightWindowGuards();
+  const el = e.currentTarget;
+  const rect = el.getBoundingClientRect();
+  el.style.setProperty('--ti-mx', `${(e.clientX - rect.left).toFixed(1)}px`);
+  el.style.setProperty('--ti-my', `${(e.clientY - rect.top).toFixed(1)}px`);
+  el.dataset.tiHover = '1';
+}
+
+export function clearTitaniumSpotlight(e: React.PointerEvent<HTMLElement>) {
+  delete e.currentTarget.dataset.tiHover;
+}
+
+const TITANIUM_SPOTLIGHT_PROPS = {
+  onPointerEnter: updateTitaniumSpotlight,
+  onPointerMove: updateTitaniumSpotlight,
+  onPointerLeave: clearTitaniumSpotlight,
+  onPointerCancel: clearTitaniumSpotlight,
+} as const;
+
 export type AccountCardLayout = 'grid' | 'compact' | 'list';
 
 export interface ProviderBalanceEntry {
@@ -514,12 +556,6 @@ export function OfficialAccountCard({
     }
   };
 
-  const handlePointerMove = (e: React.PointerEvent<HTMLElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    e.currentTarget.style.setProperty('--ti-mx', `${e.clientX - rect.left}px`);
-    e.currentTarget.style.setProperty('--ti-my', `${e.clientY - rect.top}px`);
-  };
-
   // Compute lowest remaining % & nearest reset label for List view telemetry
   let lowestPct: number | null = null;
   let lowestLevel: 'ok' | 'warn' | 'err' | 'muted' = 'ok';
@@ -548,7 +584,7 @@ export function OfficialAccountCard({
       <article
         className={`ac-ti-row ac-ti-official-row${active ? ' is-active' : ''}${recommended ? ' is-recommended' : ''}`}
         data-official-card={account.id}
-        onPointerMove={handlePointerMove}
+        {...TITANIUM_SPOTLIGHT_PROPS}
       >
         {/* Col 1: Pinhole LED + Identity + Note/Platform */}
         <div className="ac-ti-row-id">
@@ -727,7 +763,7 @@ export function OfficialAccountCard({
       <article
         className={`ac-ti-card is-compact ac-ti-official${active ? ' is-active' : ''}${recommended ? ' is-recommended' : ''}`}
         data-official-card={account.id}
-        onPointerMove={handlePointerMove}
+        {...TITANIUM_SPOTLIGHT_PROPS}
       >
         <div className="ac-ti-head">
           <div className="ac-ti-ident">
@@ -867,7 +903,7 @@ export function OfficialAccountCard({
     <article
       className={`ac-ti-card ac-ti-official${active ? ' is-active' : ''}${recommended ? ' is-recommended' : ''}`}
       data-official-card={account.id}
-      onPointerMove={handlePointerMove}
+      {...TITANIUM_SPOTLIGHT_PROPS}
     >
       {/* Top Bar: Pinhole LED + Email + Jewel Tier / Etched Status */}
       <div className="ac-ti-head">
@@ -1095,12 +1131,6 @@ export function OfficialNativeCard({
   onActivate,
   onAddOfficial,
 }: OfficialNativeCardProps) {
-  const handlePointerMove = (e: React.PointerEvent<HTMLElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    e.currentTarget.style.setProperty('--ti-mx', `${e.clientX - rect.left}px`);
-    e.currentTarget.style.setProperty('--ti-my', `${e.clientY - rect.top}px`);
-  };
-
   const subtitle = summary
     ? `当前：${summary}`
     : `无损还原 ${platformName} 原生配置`;
@@ -1110,7 +1140,7 @@ export function OfficialNativeCard({
       <article
         className={`ac-ti-row ac-ti-native-row${active ? ' is-active' : ''}`}
         data-row-kind="official"
-        onPointerMove={handlePointerMove}
+        {...TITANIUM_SPOTLIGHT_PROPS}
       >
         {/* Col 1: Pinhole LED + Logo + Title + Subtitle */}
         <div className="ac-ti-row-id">
@@ -1189,7 +1219,7 @@ export function OfficialNativeCard({
     <article
       className={`ac-ti-card ac-ti-native${layout === 'compact' ? ' is-compact' : ''}${active ? ' is-active' : ''}`}
       data-row-kind="official"
-      onPointerMove={handlePointerMove}
+      {...TITANIUM_SPOTLIGHT_PROPS}
     >
       {/* Top Bar */}
       <div className="ac-ti-head">
@@ -1391,12 +1421,6 @@ export function ProviderKeyCard({
     balance.remainingUsd >= 0;
   const splitBal = hasNumericBal ? formatSplitMoney(balance!.remainingUsd!, curSym) : null;
 
-  const handlePointerMove = (e: React.PointerEvent<HTMLElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    e.currentTarget.style.setProperty('--ti-mx', `${e.clientX - rect.left}px`);
-    e.currentTarget.style.setProperty('--ti-my', `${e.clientY - rect.top}px`);
-  };
-
   const keyMoreItems: UiMenuItem[] = [
     { id: 'edit', label: '编辑供应商配置' },
     { id: 'check', label: '查询实时余额', disabled: checkingBalance },
@@ -1574,7 +1598,7 @@ export function ProviderKeyCard({
       <article
         className={`ac-ti-row${active ? ' is-active' : ''}`}
         data-key-id={entry.id}
-        onPointerMove={handlePointerMove}
+        {...TITANIUM_SPOTLIGHT_PROPS}
       >
         {/* Col 1 (fluid): Status Pinhole + Optional Owner Logo + Name + Non-Echo Endpoint */}
         <div className="ac-ti-row-id">
@@ -1708,7 +1732,7 @@ export function ProviderKeyCard({
     <article
       className={`ac-ti-card${layout === 'compact' ? ' is-compact' : ''}${active ? ' is-active' : ''}`}
       data-key-id={entry.id}
-      onPointerMove={handlePointerMove}
+      {...TITANIUM_SPOTLIGHT_PROPS}
     >
       {/* Top Row: Unified Pinhole LED + Identity + Single Classification Stamp (Zero CN/EN Echo) */}
       <div className="ac-ti-head">

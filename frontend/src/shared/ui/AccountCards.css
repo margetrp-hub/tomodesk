@@ -1265,7 +1265,14 @@
  * ProviderKeyCard — Grid, Compact & Pixel-Locked List Row
  * ============================================================================ */
 
+@property --ti-spot-o {
+  syntax: '<number>';
+  initial-value: 0;
+  inherits: false;
+}
+
 .ac-ti-card {
+  --ti-spot-o: 0;
   position: relative;
   overflow: hidden;
   border-radius: var(--ti-radius, 16px);
@@ -1279,7 +1286,7 @@
   box-sizing: border-box;
   /* Natural bead-blasted silver titanium (Standby) */
   background:
-    radial-gradient(280px circle at var(--ti-mx, 50%) var(--ti-my, 0%), color-mix(in srgb, var(--ui-text) 3.5%, transparent), transparent 64%),
+    radial-gradient(280px circle at var(--ti-mx, 50%) var(--ti-my, 0%), rgb(15 23 42 / calc(0.045 * var(--ti-spot-o))), transparent 64%),
     repeating-linear-gradient(104deg, color-mix(in srgb, var(--ui-text) 1.4%, transparent) 0px, color-mix(in srgb, var(--ui-text) 1.4%, transparent) 1px, transparent 1px, transparent 3px),
     linear-gradient(144deg, var(--ui-desk-raised, var(--ui-surface)) 0%, color-mix(in srgb, var(--ui-text) 2%, var(--ui-desk-raised, var(--ui-surface))) 56%, color-mix(in srgb, var(--ui-text) 4%, var(--ui-desk-raised, var(--ui-surface))) 100%);
   border: var(--ti-border-w, 1px) solid var(--ui-desk-hairline, var(--ui-border));
@@ -1288,7 +1295,15 @@
     0 1px 2px color-mix(in srgb, var(--ui-text) 4%, transparent),
     0 8px 22px -14px color-mix(in srgb, var(--ui-text) 11%, transparent);
   color: var(--ui-text);
-  transition: border-color 160ms ease, box-shadow 180ms ease;
+  transition: border-color 160ms ease, box-shadow 180ms ease, --ti-spot-o 260ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ac-ti-card[data-ti-hover='1']:hover,
+  .ac-ti-row[data-ti-hover='1']:hover {
+    --ti-spot-o: 1;
+    transition: border-color 160ms ease, box-shadow 180ms ease, --ti-spot-o 140ms ease-out;
+  }
 }
 
 .ac-ti-card.is-compact {
@@ -1359,7 +1374,7 @@
   --ti-pill-fg: hsl(154 84% 90%);
 
   background:
-    radial-gradient(320px circle at var(--ti-mx, 28%) var(--ti-my, 12%), rgba(255, 255, 255, 0.09), transparent 62%),
+    radial-gradient(320px circle at var(--ti-mx, 28%) var(--ti-my, 12%), rgb(255 255 255 / calc(0.09 * var(--ti-spot-o))), transparent 62%),
     radial-gradient(118% 78% at 14% -12%, var(--ti-act-sheen), transparent 56%),
     repeating-linear-gradient(104deg, rgba(255, 255, 255, 0.025) 0px, rgba(255, 255, 255, 0.025) 1px, transparent 1px, transparent 3px),
     linear-gradient(140deg, hsl(220 22% 20%) 0%, hsl(222 24% 12%) 48%, hsl(224 26% 8%) 80%, hsl(220 22% 13%) 100%);
@@ -2140,6 +2155,7 @@
 }
 
 .ac-ti-row {
+  --ti-spot-o: 0;
   position: relative;
   overflow: hidden;
   border-radius: var(--ti-row-radius, 13px);
@@ -2150,14 +2166,14 @@
   align-items: center;
   min-width: 0;
   background:
-    radial-gradient(280px circle at var(--ti-mx, 50%) var(--ti-my, 50%), color-mix(in srgb, var(--ui-text) 3%, transparent), transparent 64%),
+    radial-gradient(280px circle at var(--ti-mx, 50%) var(--ti-my, 50%), rgb(15 23 42 / calc(0.035 * var(--ti-spot-o))), transparent 64%),
     linear-gradient(148deg, var(--ui-desk-raised, var(--ui-surface)) 0%, color-mix(in srgb, var(--ui-text) 2.5%, var(--ui-desk-raised, var(--ui-surface))) 100%);
   border: var(--ti-border-w, 1px) solid var(--ui-desk-hairline, var(--ui-border));
   box-shadow:
     inset 0 1px 0 color-mix(in srgb, var(--ui-surface) 90%, transparent),
     0 1px 2px color-mix(in srgb, var(--ui-text) 3.5%, transparent);
   color: var(--ui-text);
-  transition: border-color 150ms ease, box-shadow 160ms ease;
+  transition: border-color 150ms ease, box-shadow 160ms ease, --ti-spot-o 260ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .ac-ti-row-spec {
@@ -2584,7 +2600,7 @@
 [data-ui-mode='dark'] .ac-ti-card:not(.is-active),
 [data-ui-mode='dark'] .ac-ti-row:not(.is-active) {
   background:
-    radial-gradient(280px circle at var(--ti-mx, 50%) var(--ti-my, 0%), rgba(255, 255, 255, 0.035), transparent 64%),
+    radial-gradient(280px circle at var(--ti-mx, 50%) var(--ti-my, 0%), rgb(255 255 255 / calc(0.05 * var(--ti-spot-o))), transparent 64%),
     repeating-linear-gradient(104deg, rgba(255, 255, 255, 0.012) 0px, rgba(255, 255, 255, 0.012) 1px, transparent 1px, transparent 3px),
     linear-gradient(150deg, color-mix(in srgb, var(--ui-surface) 92%, rgba(0, 0, 0, 0.35)) 0%, color-mix(in srgb, var(--ui-canvas, var(--ui-surface)) 96%, rgba(0, 0, 0, 0.45)) 100%);
   border-color: rgba(255, 255, 255, 0.09);
@@ -2603,7 +2619,7 @@
   --ti-act-glow: hsla(194, 94%, 54%, 0.38);
   --ti-act-border: hsla(194, 90%, 70%, 0.44);
   background:
-    radial-gradient(340px circle at var(--ti-mx, 28%) var(--ti-my, 12%), rgba(255, 255, 255, 0.13), transparent 60%),
+    radial-gradient(340px circle at var(--ti-mx, 28%) var(--ti-my, 12%), rgb(255 255 255 / calc(0.13 * var(--ti-spot-o))), transparent 60%),
     radial-gradient(120% 80% at 14% -12%, var(--ti-act-sheen), transparent 56%),
     repeating-linear-gradient(104deg, rgba(255, 255, 255, 0.036) 0px, rgba(255, 255, 255, 0.036) 1px, transparent 1px, transparent 3px),
     linear-gradient(140deg, hsl(218 24% 26%) 0%, hsl(220 26% 18%) 48%, hsl(222 28% 13%) 80%, hsl(218 24% 19%) 100%);
@@ -2649,7 +2665,7 @@
 [data-ui-material='frosted'] .ac-ti-card:not(.is-active),
 [data-ui-material='frosted'] .ac-ti-row:not(.is-active) {
   background:
-    radial-gradient(280px circle at var(--ti-mx, 50%) var(--ti-my, 0%), rgba(255, 255, 255, 0.16), transparent 64%),
+    radial-gradient(280px circle at var(--ti-mx, 50%) var(--ti-my, 0%), rgb(255 255 255 / calc(0.24 * var(--ti-spot-o))), transparent 64%),
     linear-gradient(144deg, color-mix(in srgb, var(--ui-surface) 84%, transparent) 0%, color-mix(in srgb, var(--ui-soft) 72%, transparent) 100%);
   border-color: color-mix(in srgb, var(--ui-accent) 14%, var(--ui-border));
   box-shadow:
@@ -2657,6 +2673,25 @@
     0 2px 10px -6px color-mix(in srgb, var(--ui-text) 8%, transparent);
   backdrop-filter: blur(12px) saturate(1.2);
   -webkit-backdrop-filter: blur(12px) saturate(1.2);
+}
+
+/* Dark Glass / Liquid / Frosted Standby: refined low-glare bevel & hover-only specular */
+[data-ui-mode='dark'][data-ui-pack='liquid'] .ac-ti-card:not(.is-active),
+[data-ui-mode='dark'][data-ui-pack='liquid'] .ac-ti-row:not(.is-active),
+[data-ui-mode='dark'][data-ui-design='ios'] .ac-ti-card:not(.is-active),
+[data-ui-mode='dark'][data-ui-design='ios'] .ac-ti-row:not(.is-active),
+[data-ui-mode='dark'][data-ui-material='liquid'] .ac-ti-card:not(.is-active),
+[data-ui-mode='dark'][data-ui-material='liquid'] .ac-ti-row:not(.is-active),
+[data-ui-mode='dark'][data-ui-material='glass'] .ac-ti-card:not(.is-active),
+[data-ui-mode='dark'][data-ui-material='glass'] .ac-ti-row:not(.is-active),
+[data-ui-mode='dark'][data-ui-material='frosted'] .ac-ti-card:not(.is-active),
+[data-ui-mode='dark'][data-ui-material='frosted'] .ac-ti-row:not(.is-active) {
+  background:
+    radial-gradient(280px circle at var(--ti-mx, 50%) var(--ti-my, 0%), rgb(255 255 255 / calc(0.065 * var(--ti-spot-o))), transparent 64%),
+    linear-gradient(144deg, color-mix(in srgb, var(--ui-surface) 84%, transparent) 0%, color-mix(in srgb, var(--ui-soft) 72%, transparent) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 4px 16px -8px rgba(0, 0, 0, 0.56);
 }
 
 /* Liquid Glass LIGHT Active Card: Luminous Frosted Sapphire-Tint Crystalline Glass (harmonizes with airy light glass!) */
@@ -2684,7 +2719,7 @@
   --ti-pill-border: hsla(212, 86%, 54%, 0.34);
   --ti-pill-fg: hsl(216 84% 38%);
   background:
-    radial-gradient(320px circle at var(--ti-mx, 28%) var(--ti-my, 12%), rgba(255, 255, 255, 0.72), transparent 60%),
+    radial-gradient(320px circle at var(--ti-mx, 28%) var(--ti-my, 12%), rgb(255 255 255 / calc(0.68 * var(--ti-spot-o))), transparent 60%),
     radial-gradient(120% 80% at 14% -12%, var(--ti-act-sheen), transparent 58%),
     linear-gradient(142deg, hsla(210, 100%, 98%, 0.94) 0%, hsla(212, 88%, 94%, 0.88) 56%, hsla(214, 92%, 97%, 0.92) 100%);
   color: hsl(218 38% 14%);
@@ -2813,7 +2848,7 @@
   --ti-pill-fg: hsl(202 100% 95%);
   color: hsl(210 40% 96%);
   background:
-    radial-gradient(320px circle at var(--ti-mx, 28%) var(--ti-my, 12%), rgba(186, 230, 253, 0.14), transparent 62%),
+    radial-gradient(320px circle at var(--ti-mx, 28%) var(--ti-my, 12%), rgb(186 230 253 / calc(0.14 * var(--ti-spot-o))), transparent 62%),
     radial-gradient(120% 80% at 14% -12%, var(--ti-act-sheen), transparent 56%),
     repeating-linear-gradient(104deg, rgba(255, 255, 255, 0.025) 0px, rgba(255, 255, 255, 0.025) 1px, transparent 1px, transparent 3px),
     linear-gradient(142deg, hsla(218, 72%, 24%, 0.9) 0%, hsla(220, 74%, 15%, 0.93) 55%, hsla(222, 72%, 11%, 0.95) 100%);
@@ -2852,7 +2887,7 @@
   --ti-pill-border: hsla(158, 80%, 58%, 0.56);
   --ti-pill-fg: hsl(154 88% 92%);
   background:
-    radial-gradient(320px circle at var(--ti-mx, 28%) var(--ti-my, 12%), rgba(255, 255, 255, 0.085), transparent 62%),
+    radial-gradient(320px circle at var(--ti-mx, 28%) var(--ti-my, 12%), rgb(255 255 255 / calc(0.085 * var(--ti-spot-o))), transparent 62%),
     radial-gradient(115% 75% at 14% -12%, var(--ti-act-sheen), transparent 54%),
     repeating-linear-gradient(104deg, rgba(255, 255, 255, 0.024) 0px, rgba(255, 255, 255, 0.024) 1px, transparent 1px, transparent 3px),
     linear-gradient(140deg, hsl(0 0% 20%) 0%, hsl(0 0% 11%) 48%, hsl(0 0% 7%) 80%, hsl(0 0% 13%) 100%);
@@ -2888,7 +2923,7 @@
   --ti-pill-border: hsla(28, 96%, 62%, 0.64);
   --ti-pill-fg: hsl(34 100% 93%);
   background:
-    radial-gradient(320px circle at var(--ti-mx, 28%) var(--ti-my, 12%), hsla(26, 96%, 60%, 0.14), transparent 60%),
+    radial-gradient(320px circle at var(--ti-mx, 28%) var(--ti-my, 12%), hsl(26 96% 60% / calc(0.14 * var(--ti-spot-o))), transparent 60%),
     radial-gradient(118% 78% at 14% -12%, var(--ti-act-sheen), transparent 56%),
     repeating-linear-gradient(104deg, hsla(28, 94%, 64%, 0.04) 0px, hsla(28, 94%, 64%, 0.04) 1px, transparent 1px, transparent 3px),
     linear-gradient(142deg, hsl(26 32% 20%) 0%, hsl(24 24% 12%) 52%, hsl(22 22% 9%) 100%);
@@ -2924,7 +2959,7 @@
   --ti-pill-border: hsla(216, 96%, 80%, 0.58);
   --ti-pill-fg: hsl(216 100% 96%);
   background:
-    radial-gradient(320px circle at var(--ti-mx, 28%) var(--ti-my, 12%), hsla(216, 96%, 80%, 0.14), transparent 62%),
+    radial-gradient(320px circle at var(--ti-mx, 28%) var(--ti-my, 12%), hsl(216 96% 80% / calc(0.14 * var(--ti-spot-o))), transparent 62%),
     radial-gradient(120% 80% at 14% -12%, var(--ti-act-sheen), transparent 56%),
     linear-gradient(142deg, hsl(218 76% 32%) 0%, hsl(219 78% 22%) 55%, hsl(220 76% 16%) 100%);
   border-color: var(--ti-act-border);
@@ -2961,7 +2996,7 @@
   --ti-pill-border: hsla(8, 82%, 68%, 0.64);
   --ti-pill-fg: hsl(12 100% 95%);
   background:
-    radial-gradient(320px circle at var(--ti-mx, 28%) var(--ti-my, 12%), rgba(255, 244, 230, 0.1), transparent 62%),
+    radial-gradient(320px circle at var(--ti-mx, 28%) var(--ti-my, 12%), rgb(255 244 230 / calc(0.1 * var(--ti-spot-o))), transparent 62%),
     radial-gradient(115% 75% at 14% -12%, var(--ti-act-sheen), transparent 56%),
     repeating-linear-gradient(104deg, rgba(255, 244, 230, 0.03) 0px, rgba(255, 244, 230, 0.03) 1px, transparent 1px, transparent 3px),
     linear-gradient(142deg, hsl(20 26% 22%) 0%, hsl(18 24% 14%) 52%, hsl(16 24% 10%) 100%);
@@ -3007,7 +3042,7 @@
   --ti-pill-border: hsla(256, 90%, 82%, 0.6);
   --ti-pill-fg: hsl(256 100% 97%);
   background:
-    radial-gradient(320px circle at var(--ti-mx, 28%) var(--ti-my, 12%), hsla(256, 90%, 84%, 0.14), transparent 62%),
+    radial-gradient(320px circle at var(--ti-mx, 28%) var(--ti-my, 12%), hsl(256 90% 84% / calc(0.14 * var(--ti-spot-o))), transparent 62%),
     radial-gradient(120% 80% at 14% -12%, var(--ti-act-sheen), transparent 56%),
     linear-gradient(142deg, hsl(252 40% 29%) 0%, hsl(252 42% 19%) 54%, hsl(252 44% 13%) 100%);
   border-color: var(--ti-act-border);
@@ -3087,7 +3122,7 @@
   --ti-pill-border: hsla(172, 80%, 58%, 0.56);
   --ti-pill-fg: hsl(170 92% 92%);
   background:
-    radial-gradient(320px circle at var(--ti-mx, 28%) var(--ti-my, 12%), rgba(255, 255, 255, 0.1), transparent 62%),
+    radial-gradient(320px circle at var(--ti-mx, 28%) var(--ti-my, 12%), rgb(255 255 255 / calc(0.1 * var(--ti-spot-o))), transparent 62%),
     radial-gradient(118% 78% at 14% -12%, var(--ti-act-sheen), transparent 56%),
     repeating-linear-gradient(104deg, rgba(255, 255, 255, 0.028) 0px, rgba(255, 255, 255, 0.028) 1px, transparent 1px, transparent 3px),
     linear-gradient(142deg, hsl(212 22% 22%) 0%, hsl(214 22% 14%) 54%, hsl(216 24% 10%) 100%);
@@ -3120,7 +3155,7 @@
   --ti-pill-border: hsla(236, 90%, 80%, 0.6);
   --ti-pill-fg: hsl(232 100% 96%);
   background:
-    radial-gradient(320px circle at var(--ti-mx, 28%) var(--ti-my, 12%), hsla(236, 90%, 84%, 0.14), transparent 62%),
+    radial-gradient(320px circle at var(--ti-mx, 28%) var(--ti-my, 12%), hsl(236 90% 84% / calc(0.14 * var(--ti-spot-o))), transparent 62%),
     radial-gradient(120% 80% at 14% -12%, var(--ti-act-sheen), transparent 56%),
     linear-gradient(142deg, hsl(242 46% 30%) 0%, hsl(242 48% 20%) 54%, hsl(242 50% 14%) 100%);
   border-color: var(--ti-act-border);
@@ -3155,7 +3190,7 @@
   --ti-pill-border: hsla(188, 94%, 60%, 0.62);
   --ti-pill-fg: hsl(186 100% 95%);
   background:
-    radial-gradient(320px circle at var(--ti-mx, 28%) var(--ti-my, 12%), hsla(188, 94%, 60%, 0.14), transparent 60%),
+    radial-gradient(320px circle at var(--ti-mx, 28%) var(--ti-my, 12%), hsl(188 94% 60% / calc(0.14 * var(--ti-spot-o))), transparent 60%),
     radial-gradient(120% 80% at 14% -12%, var(--ti-act-sheen), transparent 56%),
     repeating-linear-gradient(104deg, rgba(255, 255, 255, 0.03) 0px, rgba(255, 255, 255, 0.03) 1px, transparent 1px, transparent 3px),
     linear-gradient(142deg, hsl(262 52% 20%) 0%, hsl(256 48% 12%) 54%, hsl(244 48% 7%) 100%);
@@ -3177,6 +3212,18 @@
   --ti-btn-radius: 9px;
 }
 
+[data-ui-mode='dark'][data-ui-pack='frost-gold'] .ac-ti-card:not(.is-active),
+[data-ui-mode='dark'][data-ui-pack='frost-gold'] .ac-ti-row:not(.is-active),
+[data-ui-mode='dark'][data-ui-palette='black-gold'] .ac-ti-card:not(.is-active),
+[data-ui-mode='dark'][data-ui-palette='black-gold'] .ac-ti-row:not(.is-active) {
+  background:
+    radial-gradient(280px circle at var(--ti-mx, 50%) var(--ti-my, 0%), hsl(43 84% 68% / calc(0.08 * var(--ti-spot-o))), transparent 64%),
+    linear-gradient(144deg, color-mix(in srgb, var(--ui-surface) 86%, transparent) 0%, color-mix(in srgb, var(--ui-soft) 74%, transparent) 100%);
+  box-shadow:
+    inset 0 1px 0 hsla(44, 72%, 72%, 0.12),
+    0 4px 16px -8px rgba(0, 0, 0, 0.58);
+}
+
 [data-ui-pack='frost-gold'] .ac-ti-card.is-active,
 [data-ui-pack='frost-gold'] .ac-ti-row.is-active,
 [data-ui-palette='black-gold'] .ac-ti-card.is-active,
@@ -3193,7 +3240,7 @@
   --ti-pill-border: hsla(44, 96%, 68%, 0.6);
   --ti-pill-fg: hsl(48 100% 92%);
   background:
-    radial-gradient(320px circle at var(--ti-mx, 28%) var(--ti-my, 12%), color-mix(in srgb, var(--ui-accent) 22%, transparent), transparent 62%),
+    radial-gradient(320px circle at var(--ti-mx, 28%) var(--ti-my, 12%), hsl(43 88% 64% / calc(0.2 * var(--ti-spot-o))), transparent 62%),
     radial-gradient(118% 78% at 14% -12%, var(--ti-act-sheen), transparent 56%),
     repeating-linear-gradient(104deg, color-mix(in srgb, var(--ui-accent) 9%, rgba(255, 255, 255, 0.025)) 0px, color-mix(in srgb, var(--ui-accent) 9%, rgba(255, 255, 255, 0.025)) 1px, transparent 1px, transparent 3px),
     linear-gradient(140deg, hsl(38 26% 24% / 0.92) 0%, hsl(36 22% 14% / 0.94) 48%, hsl(34 22% 9% / 0.96) 80%, hsl(38 22% 16% / 0.93) 100%);
