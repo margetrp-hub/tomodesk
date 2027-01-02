@@ -1169,18 +1169,6 @@ func (s *Service) HandleExternalToolsImport(w http.ResponseWriter, r *http.Reque
 				}
 				ke.ID = fmt.Sprintf("imp_%d_%d", baseTs, idx)
 				cfg.Keys = append(cfg.Keys, ke)
-				if ke.BaseURL != "" && !s.isOfficialSiteURL(ke.BaseURL) {
-					hasSite := false
-					for _, cs := range cfg.CustomSites {
-						if strings.EqualFold(strings.TrimRight(cs, "/"), strings.TrimRight(ke.BaseURL, "/")) {
-							hasSite = true
-							break
-						}
-					}
-					if !hasSite {
-						cfg.CustomSites = append(cfg.CustomSites, ke.BaseURL)
-					}
-				}
 				importedKeys++
 			}
 		})

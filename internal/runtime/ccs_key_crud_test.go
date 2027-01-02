@@ -70,7 +70,7 @@ func TestCCSKeyCRUDAndPerKeyApplyAndModelsSSRF(t *testing.T) {
 		t.Fatalf("unexpected official add response: err=%v out=%+v body=%s", err, offOut, wOff.Body.String())
 	}
 
-	// 3. 添加自定义公网 HTTPS 站点 KEY，同步登记到 customSites 并绑定到 codex
+	// 3. 添加自定义公网 HTTPS 站点 KEY，仅保存在该 KEY 自身且不得污染全局 customSites，并绑定到 codex
 	customSite := "https://ccs-relay.example.com"
 	customKeySecret := "sk-cus-" + strings.Repeat("b", 16)
 	wCus := postJSON("/api/key/add", map[string]any{
@@ -114,8 +114,9 @@ func TestCCSKeyCRUDAndPerKeyApplyAndModelsSSRF(t *testing.T) {
 		t.Fatalf("/api/state must never contain plaintext keys")
 	}
 	var st struct {
-		Version string `json:"version"`
-		Keys    []struct {
+		Version     string   `json:"version"`
+		CustomSites []string `json:"customSites"`
+		Keys        []struct {
 			ID      string `json:"id"`
 			BaseURL string `json:"baseUrl"`
 			Model   string `json:"model"`
@@ -124,6 +125,9 @@ func TestCCSKeyCRUDAndPerKeyApplyAndModelsSSRF(t *testing.T) {
 	}
 	if err := json.Unmarshal(wState.Body.Bytes(), &st); err != nil || st.Version != version || len(st.Keys) != 2 {
 		t.Fatalf("unexpected /api/state: err=%v st=%+v", err, st)
+	}
+	if len(st.CustomSites) != 0 {
+		t.Fatalf("per-key baseUrl must not auto-pollute global customSites, got %+v", st.CustomSites)
 	}
 
 	// 4. POST /api/key/update：空 key 保持原密钥，改备注/模型/BaseURL；非法 baseUrl 返回 400

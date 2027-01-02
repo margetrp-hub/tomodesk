@@ -368,11 +368,6 @@ func apiKeyAdd(w http.ResponseWriter, r *http.Request) {
 	cfg.Keys = append(cfg.Keys, entry)
 	cfg.CurrentID = id
 	cfg.Key = ""
-	if baseURL != "" {
-		cfg.CustomSites = appendUniqueFoldURL(cfg.CustomSites, baseURL)
-		cfg.Endpoints = appendUniqueFoldURL(cfg.Endpoints, baseURL)
-		cfg.RegisterURLs = appendUniqueFoldURL(cfg.RegisterURLs, baseURL)
-	}
 	if bp := strings.TrimSpace(body.BindPlatform); bp != "" {
 		if meta, ok := findPlatformMeta(bp); ok {
 			if cfg.PlatformKeys == nil {
@@ -474,11 +469,6 @@ func apiKeyUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	if body.BaseURL != nil {
 		cfg.Keys[foundIdx].BaseURL = parsedBaseURL
-		if parsedBaseURL != "" {
-			cfg.CustomSites = appendUniqueFoldURL(cfg.CustomSites, parsedBaseURL)
-			cfg.Endpoints = appendUniqueFoldURL(cfg.Endpoints, parsedBaseURL)
-			cfg.RegisterURLs = appendUniqueFoldURL(cfg.RegisterURLs, parsedBaseURL)
-		}
 	}
 	if body.Model != nil {
 		cfg.Keys[foundIdx].Model = strings.TrimSpace(*body.Model)
