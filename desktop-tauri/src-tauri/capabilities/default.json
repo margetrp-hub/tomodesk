@@ -28,6 +28,7 @@
     "allow-shell-win-resize",
     "allow-shell-win-minimize",
     "allow-shell-win-toggle-maximize",
+    "allow-shell-win-toggle-mini",
     "allow-shell-win-hide-tray",
     "allow-shell-win-quit",
     "allow-shell-apply-staged-update",

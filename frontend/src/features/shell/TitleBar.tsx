@@ -7,6 +7,7 @@ import {
   Copy,
   KeyRound,
   Minus,
+  PictureInPicture2,
   Search,
   Server,
   Sparkles,
@@ -21,6 +22,7 @@ import {
   windowMaximize,
   windowMinimize,
   windowResize,
+  windowToggleMini,
   type ResizeEdge,
 } from '@/lib/api';
 import { useApp } from '@/store/AppContext';
@@ -53,9 +55,42 @@ export function TitleBar() {
     setCommandPaletteOpen,
   } = useApp();
 
-  const [maximized, setMaximized] = useState(false);
+  const [maximized, setMaximized] = useState<boolean>(() =>
+    Boolean((window as unknown as { __OHLAO_WIN_MAXIMIZED__?: boolean }).__OHLAO_WIN_MAXIMIZED__),
+  );
+  const [miniMode, setMiniMode] = useState<boolean>(() =>
+    Boolean((window as unknown as { __OHLAO_WIN_MINI__?: boolean }).__OHLAO_WIN_MINI__),
+  );
   const [todayCostUsd, setTodayCostUsd] = useState<number | null>(null);
   const [spotlight, setSpotlight] = useState<{ rect: DOMRect; tip: string } | null>(null);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('ohlao-mini-mode', miniMode);
+    return () => {
+      document.documentElement.classList.remove('ohlao-mini-mode');
+    };
+  }, [miniMode]);
+
+  useEffect(() => {
+    const onWinMax = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ maximized?: boolean }>).detail;
+      if (typeof detail?.maximized === 'boolean') {
+        setMaximized(detail.maximized);
+      }
+    };
+    const onWinMini = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ mini?: boolean }>).detail;
+      if (typeof detail?.mini === 'boolean') {
+        setMiniMode(detail.mini);
+      }
+    };
+    window.addEventListener('ohlao:win-maximized', onWinMax);
+    window.addEventListener('ohlao:win-mini', onWinMini);
+    return () => {
+      window.removeEventListener('ohlao:win-maximized', onWinMax);
+      window.removeEventListener('ohlao:win-mini', onWinMini);
+    };
+  }, []);
 
   useEffect(() => {
     let timer: number | null = null;
@@ -143,6 +178,18 @@ export function TitleBar() {
   const handleToggleMax = async () => {
     const res = await windowMaximize();
     if (typeof res.maximized === 'boolean') setMaximized(res.maximized);
+    if (miniMode) setMiniMode(false);
+  };
+
+  const handleToggleMini = async () => {
+    const res = await windowToggleMini();
+    if (typeof res.mini === 'boolean') {
+      setMiniMode(res.mini);
+      if (res.mini) setMaximized(false);
+    } else {
+      // Browser preview fallback: toggle responsive mini-screen shell layout
+      setMiniMode((prev) => !prev);
+    }
   };
 
   const brandName = state?.brand?.displayName || state?.brand?.appName || 'TomoDesk';
@@ -248,7 +295,7 @@ export function TitleBar() {
                   type="button"
                   className={`ohlao-top-nav-btn${isMoreActive ? ' is-active' : ''}`}
                   data-testid="topbar-more-btn"
-                  title="安全护栏 · 外观与桌宠 · 本地网关 · 环境体检"
+                  title="外观与桌宠 · 安全护栏 · 环境体检"
                 >
                   <Sparkles size={13.5} strokeWidth={1.85} />
                   <span>更多</span>
@@ -286,6 +333,18 @@ export function TitleBar() {
           <NotificationCenter />
 
           <div className="ohlao-vsep" aria-hidden="true" />
+
+          <button
+            type="button"
+            className={`ohlao-winbtn${miniMode ? ' is-active' : ''}`}
+            data-testid="topbar-mini-btn"
+            title={miniMode ? '退出略缩屏模式' : '略缩屏模式（置顶迷你浮窗）'}
+            aria-label={miniMode ? '退出略缩屏模式' : '切换略缩屏模式'}
+            aria-pressed={miniMode}
+            onClick={() => void handleToggleMini()}
+          >
+            <PictureInPicture2 size={13} strokeWidth={1.75} />
+          </button>
 
           <button
             type="button"

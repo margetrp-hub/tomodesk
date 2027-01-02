@@ -35,6 +35,7 @@ function buildHeaders(extra?: Record<string, string>): HeadersInit {
 export async function apiGet<T = unknown>(path: string, signal?: AbortSignal): Promise<T> {
   const res = await fetch(path, {
     method: 'GET',
+    cache: 'no-store',
     headers: buildHeaders(),
     signal,
   });
@@ -226,6 +227,18 @@ export async function windowMaximize(): Promise<{ maximized?: boolean }> {
   } catch {
     return {};
   }
+}
+
+export async function windowToggleMini(): Promise<{ mini?: boolean }> {
+  if (isTauriShell()) {
+    try {
+      const mini = await shellInvoke<boolean>('shell_win_toggle_mini');
+      return typeof mini === 'boolean' ? { mini } : {};
+    } catch {
+      return {};
+    }
+  }
+  return {};
 }
 
 export function windowHideTray(os?: string): void {

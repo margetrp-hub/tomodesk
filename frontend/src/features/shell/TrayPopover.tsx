@@ -213,12 +213,18 @@ export function TrayPopover() {
     }
   }, []);
 
+  const lastShowRefreshRef = useRef<number>(0);
+
   // Listen to Rust popover show/hide/refresh lifecycle events
   useEffect(() => {
     syncShellState();
     const onShow = () => {
-      void refreshState();
+      const now = Date.now();
       syncShellState();
+      if (now - lastShowRefreshRef.current > 2000) {
+        lastShowRefreshRef.current = now;
+        void refreshState();
+      }
       if (tab === 'usage') void loadUsage(range);
     };
     const onRefresh = () => {

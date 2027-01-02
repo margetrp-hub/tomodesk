@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"net"
 	"net/http"
@@ -777,6 +778,26 @@ func (s *Service) completeOfficialOAuthSession(ctx context.Context, sessionID, c
 		s.oauthMu.Unlock()
 		return officialAccountRecord{}, errors.New("授权会话已超时，请重新发起授权")
 	}
+	// Idempotent guard: if loopback callback already completed this session, never re-spend the single-use code!
+	if sess.Status == "completed" && sess.AccountID != "" {
+		accID := sess.AccountID
+		s.oauthMu.Unlock()
+		s.officialAcctMu.Lock()
+		v := s.loadOfficialAccountsVaultLocked()
+		for _, a := range v.Accounts {
+			if a.ID == accID {
+				s.officialAcctMu.Unlock()
+				return a, nil
+			}
+		}
+		s.officialAcctMu.Unlock()
+		return officialAccountRecord{
+			ID:       accID,
+			Platform: sess.Platform,
+			Email:    sess.Email,
+			Plan:     sess.Plan,
+		}, nil
+	}
 	if incomingState != "" && incomingState != sess.State {
 		s.oauthMu.Unlock()
 		return officialAccountRecord{}, errors.New("授权回调 state 校验不匹配，请确认粘贴的是本次授权链接")
@@ -1053,6 +1074,38 @@ func maxInt64(a, b int64) int64 {
 	return b
 }
 
+func renderOAuthCallbackHTML(ok bool, title, detail, accountEmail string) string {
+	escTitle := html.EscapeString(title)
+	escDetail := html.EscapeString(detail)
+	escEmail := html.EscapeString(accountEmail)
+	badgeCls := "is-ok"
+	iconSVG := `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>`
+	if !ok {
+		badgeCls = "is-err"
+		iconSVG = `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><path d="M12 16h.01"/></svg>`
+	}
+	emailBlock := ""
+	if escEmail != "" {
+		emailBlock = `<div class="email-pill">` + escEmail + `</div>`
+	}
+	autoCloseJS := ""
+	if ok {
+		autoCloseJS = `<script>setTimeout(function(){try{window.close();}catch(e){}},2200);</script>`
+	}
+	return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>` + escTitle + ` · OHLAO 助手</title><style>
+:root{color-scheme:light dark;--bg:#f5f7fb;--card:rgba(255,255,255,.88);--border:rgba(15,23,42,.08);--text:#0f172a;--muted:#64748b;--ok-bg:rgba(16,185,129,.12);--ok-fg:#059669;--err-bg:rgba(239,68,68,.12);--err-fg:#dc2626;--pill:rgba(15,23,42,.05);--btn:#0f172a;--btn-fg:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#0b0f17;--card:rgba(22,28,40,.86);--border:rgba(255,255,255,.1);--text:#f8fafc;--muted:#94a3b8;--ok-bg:rgba(16,185,129,.16);--ok-fg:#34d399;--err-bg:rgba(239,68,68,.16);--err-fg:#f87171;--pill:rgba(255,255,255,.07);--btn:#f8fafc;--btn-fg:#0f172a}}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;background:radial-gradient(640px circle at 50% 0%,rgba(59,130,246,.12),transparent 62%),var(--bg);color:var(--text);-webkit-font-smoothing:antialiased}
+.card{width:100%;max-width:420px;padding:34px 30px 28px;border-radius:20px;background:var(--card);border:1px solid var(--border);backdrop-filter:blur(16px);box-shadow:0 20px 48px -20px rgba(15,23,42,.24);text-align:center}
+.ico{width:54px;height:54px;margin:0 auto 18px;border-radius:16px;display:grid;place-items:center}.ico.is-ok{background:var(--ok-bg);color:var(--ok-fg)}.ico.is-err{background:var(--err-bg);color:var(--err-fg)}
+h1{margin:0 0 10px;font-size:20px;font-weight:650;letter-spacing:-.02em}
+.email-pill{display:inline-flex;align-items:center;padding:5px 12px;margin:2px 0 14px;border-radius:999px;background:var(--pill);border:1px solid var(--border);font-family:ui-monospace,Consolas,monospace;font-size:12.5px;color:var(--text)}
+p{margin:0 0 22px;font-size:13.5px;line-height:1.6;color:var(--muted)}
+.btn{height:38px;padding:0 20px;border:0;border-radius:10px;background:var(--btn);color:var(--btn-fg);font-family:inherit;font-size:13px;font-weight:600;cursor:pointer;transition:opacity .15s ease}.btn:hover{opacity:.86}
+.brand{margin-top:18px;font-size:11.5px;color:var(--muted);opacity:.72}
+</style></head><body><main class="card"><div class="ico ` + badgeCls + `">` + iconSVG + `</div><h1>` + escTitle + `</h1>` + emailBlock + `<p>` + escDetail + `</p><button class="btn" onclick="window.close()">关闭此标签页</button><div class="brand">OHLAO 助手 · 账号状态已自动同步</div></main>` + autoCloseJS + `</body></html>`
+}
+
 func (s *Service) startOAuthLoopbackListener(sess *officialOAuthSession) bool {
 	if textutil.IsRunningUnderGoTest() {
 		return false
@@ -1085,14 +1138,15 @@ func (s *Service) startOAuthLoopbackListener(sess *officialOAuthSession) bool {
 		if errParam := strings.TrimSpace(q.Get("error")); errParam != "" {
 			s.markOAuthSessionError(sess.ID, "用户取消或授权被拒绝: "+errParam)
 			w.Header().Set("content-type", "text/html; charset=utf-8")
-			_, _ = io.WriteString(w, "<!doctype html><meta charset=utf-8><body style='font-family:system-ui;padding:36px;text-align:center'><h2>授权未完成</h2><p>可以关闭此页面并返回助手重试。</p></body>")
+			_, _ = io.WriteString(w, renderOAuthCallbackHTML(false, "授权未完成", "已取消本次登录授权，请返回助手重新发起。", ""))
 			return
 		}
 		code := strings.TrimSpace(q.Get("code"))
 		state := strings.TrimSpace(q.Get("state"))
 		if code == "" {
 			w.WriteHeader(http.StatusBadRequest)
-			_, _ = io.WriteString(w, "missing code")
+			w.Header().Set("content-type", "text/html; charset=utf-8")
+			_, _ = io.WriteString(w, renderOAuthCallbackHTML(false, "回调参数缺失", "未检测到授权码，请关闭此页并返回助手重试。", ""))
 			return
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
@@ -1101,10 +1155,10 @@ func (s *Service) startOAuthLoopbackListener(sess *officialOAuthSession) bool {
 		w.Header().Set("content-type", "text/html; charset=utf-8")
 		if err != nil {
 			w.WriteHeader(http.StatusBadRequest)
-			_, _ = io.WriteString(w, "<!doctype html><meta charset=utf-8><body style='font-family:system-ui;padding:36px;text-align:center'><h2>授权失败</h2><p>"+textutil.SanitizeErrorSnippet(err.Error())+"</p></body>")
+			_, _ = io.WriteString(w, renderOAuthCallbackHTML(false, "授权失败", textutil.SanitizeErrorSnippet(err.Error()), ""))
 			return
 		}
-		_, _ = io.WriteString(w, "<!doctype html><meta charset=utf-8><body style='font-family:system-ui;padding:36px;text-align:center'><h2>授权成功</h2><p>已成功接入账号 "+saved.Email+"，现在可以关闭此标签页并返回助手。</p></body>")
+		_, _ = io.WriteString(w, renderOAuthCallbackHTML(true, "授权成功", "账号凭据已安全入库并同步实时配额，返回助手即可使用。", saved.Email))
 	})
 
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
@@ -1243,6 +1297,7 @@ func (s *Service) HandleOfficialAccountsOAuthCancel(w http.ResponseWriter, r *ht
 // HandleOfficialAccountsOAuthStatus GET /api/official-accounts/oauth/status?sessionId=...
 func (s *Service) HandleOfficialAccountsOAuthStatus(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("content-type", "application/json; charset=utf-8")
+	w.Header().Set("cache-control", "no-store")
 	sid := strings.TrimSpace(r.URL.Query().Get("sessionId"))
 	if sid == "" {
 		w.WriteHeader(http.StatusBadRequest)

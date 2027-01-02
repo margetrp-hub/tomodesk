@@ -1065,6 +1065,31 @@ func TestV240BootstrapRoutesSecurityGateAndCLI(t *testing.T) {
 		t.Fatalf("GET /api/skins/wallpaper-preview without token expected 403, got %d", wpNoTokRec.Code)
 	}
 
+	// 4c. GET /api/official-accounts/oauth/status security gates (403 without token, 405 on POST, reaches handler on GET -> 400 when sessionId missing)
+	oauthNoTokReq := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:9999/api/official-accounts/oauth/status", nil)
+	oauthNoTokReq.Host = "127.0.0.1:9999"
+	oauthNoTokRec := httptest.NewRecorder()
+	h.ServeHTTP(oauthNoTokRec, oauthNoTokReq)
+	if oauthNoTokRec.Code != http.StatusForbidden {
+		t.Fatalf("GET /api/official-accounts/oauth/status without token expected 403, got %d", oauthNoTokRec.Code)
+	}
+	oauthPostReq := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:9999/api/official-accounts/oauth/status", bytes.NewBufferString(`{}`))
+	oauthPostReq.Host = "127.0.0.1:9999"
+	oauthPostReq.Header.Set("X-AG-Token", sessionToken)
+	oauthPostRec := httptest.NewRecorder()
+	h.ServeHTTP(oauthPostRec, oauthPostReq)
+	if oauthPostRec.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("POST /api/official-accounts/oauth/status expected 405, got %d", oauthPostRec.Code)
+	}
+	oauthGetReq := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:9999/api/official-accounts/oauth/status", nil)
+	oauthGetReq.Host = "127.0.0.1:9999"
+	oauthGetReq.Header.Set("X-AG-Token", sessionToken)
+	oauthGetRec := httptest.NewRecorder()
+	h.ServeHTTP(oauthGetRec, oauthGetReq)
+	if oauthGetRec.Code != http.StatusBadRequest {
+		t.Fatalf("GET /api/official-accounts/oauth/status without sessionId expected 400 (not 405), got %d (%s)", oauthGetRec.Code, oauthGetRec.Body.String())
+	}
+
 	wpPostReq := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:9999/api/skins/wallpaper-preview?id=frost-gold-atelier", bytes.NewBufferString(`{}`))
 	wpPostReq.Host = "127.0.0.1:9999"
 	wpPostReq.Header.Set("X-AG-Token", sessionToken)

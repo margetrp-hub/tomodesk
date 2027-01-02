@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-shell-win-toggle-mini"
+description = "Enables the shell_win_toggle_mini command without any pre-configured scope."
+commands.allow = ["shell_win_toggle_mini"]
+
+[[permission]]
+identifier = "deny-shell-win-toggle-mini"
+description = "Denies the shell_win_toggle_mini command without any pre-configured scope."
+commands.deny = ["shell_win_toggle_mini"]

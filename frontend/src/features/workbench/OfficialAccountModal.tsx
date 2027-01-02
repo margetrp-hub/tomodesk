@@ -92,10 +92,16 @@ export function OfficialAccountModal() {
   const reauthEmail = officialModal.expectedEmail || '';
   const isReauth = Boolean(reauthAccountId);
 
+  const pollCleanupRef = useRef<(() => void) | null>(null);
+
   const stopPolling = useCallback(() => {
     if (pollRef.current) {
       clearInterval(pollRef.current);
       pollRef.current = null;
+    }
+    if (pollCleanupRef.current) {
+      pollCleanupRef.current();
+      pollCleanupRef.current = null;
     }
   }, []);
 
@@ -160,9 +166,14 @@ export function OfficialAccountModal() {
   const startStatusPolling = useCallback(
     (sid: string, platformName: string) => {
       stopPolling();
-      pollRef.current = setInterval(() => {
+      let inflight = false;
+      let errCount = 0;
+      const pollOnce = () => {
+        if (inflight) return;
+        inflight = true;
         void apiGet<OAuthStatusResp>(`/api/official-accounts/oauth/status?sessionId=${encodeURIComponent(sid)}`)
           .then(async (res) => {
+            errCount = 0;
             if (res.status === 'completed') {
               stopPolling();
               activeOAuthRef.current = null;
@@ -178,8 +189,30 @@ export function OfficialAccountModal() {
               setFeedback({ text: res.error || '授权未完成，请重试', tone: 'err' });
             }
           })
-          .catch(() => {});
-      }, 1500);
+          .catch((err) => {
+            errCount += 1;
+            if (errCount === 3) {
+              setFeedback({
+                text: `轮询回调状态异常：${err instanceof Error ? err.message : String(err)}`,
+                tone: 'err',
+              });
+            }
+          })
+          .finally(() => {
+            inflight = false;
+          });
+      };
+      pollRef.current = setInterval(pollOnce, 850);
+      const onFocus = () => pollOnce();
+      const onVis = () => {
+        if (document.visibilityState === 'visible') pollOnce();
+      };
+      window.addEventListener('focus', onFocus);
+      document.addEventListener('visibilitychange', onVis);
+      pollCleanupRef.current = () => {
+        window.removeEventListener('focus', onFocus);
+        document.removeEventListener('visibilitychange', onVis);
+      };
     },
     [stopPolling, refreshState, closeOfficialModal, pushToast],
   );

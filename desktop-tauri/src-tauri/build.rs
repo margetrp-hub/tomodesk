@@ -64,6 +64,7 @@ fn main() {
         "shell_win_resize",
         "shell_win_minimize",
         "shell_win_toggle_maximize",
+        "shell_win_toggle_mini",
         "shell_win_hide_tray",
         "shell_win_quit",
         "shell_apply_staged_update",

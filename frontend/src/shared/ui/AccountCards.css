@@ -2649,18 +2649,157 @@
 [data-ui-material='frosted'] .ac-ti-card:not(.is-active),
 [data-ui-material='frosted'] .ac-ti-row:not(.is-active) {
   background:
-    radial-gradient(280px circle at var(--ti-mx, 50%) var(--ti-my, 0%), rgba(255, 255, 255, 0.1), transparent 64%),
-    linear-gradient(144deg, color-mix(in srgb, var(--ui-surface) 76%, transparent) 0%, color-mix(in srgb, var(--ui-soft) 64%, transparent) 100%);
-  backdrop-filter: blur(15px) saturate(1.24);
-  -webkit-backdrop-filter: blur(15px) saturate(1.24);
+    radial-gradient(280px circle at var(--ti-mx, 50%) var(--ti-my, 0%), rgba(255, 255, 255, 0.16), transparent 64%),
+    linear-gradient(144deg, color-mix(in srgb, var(--ui-surface) 84%, transparent) 0%, color-mix(in srgb, var(--ui-soft) 72%, transparent) 100%);
+  border-color: color-mix(in srgb, var(--ui-accent) 14%, var(--ui-border));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.72),
+    0 2px 10px -6px color-mix(in srgb, var(--ui-text) 8%, transparent);
+  backdrop-filter: blur(12px) saturate(1.2);
+  -webkit-backdrop-filter: blur(12px) saturate(1.2);
 }
 
-[data-ui-pack='liquid'] .ac-ti-card.is-active,
-[data-ui-pack='liquid'] .ac-ti-row.is-active,
-[data-ui-design='ios'] .ac-ti-card.is-active,
-[data-ui-design='ios'] .ac-ti-row.is-active,
-[data-ui-material='liquid'] .ac-ti-card.is-active,
-[data-ui-material='liquid'] .ac-ti-row.is-active {
+/* Liquid Glass LIGHT Active Card: Luminous Frosted Sapphire-Tint Crystalline Glass (harmonizes with airy light glass!) */
+:root:not([data-ui-mode='dark']) [data-ui-pack='liquid'] .ac-ti-card.is-active,
+:root:not([data-ui-mode='dark']) [data-ui-pack='liquid'] .ac-ti-row.is-active,
+:root:not([data-ui-mode='dark']) [data-ui-design='ios'] .ac-ti-card.is-active,
+:root:not([data-ui-mode='dark']) [data-ui-design='ios'] .ac-ti-row.is-active,
+:root:not([data-ui-mode='dark']) [data-ui-material='liquid'] .ac-ti-card.is-active,
+:root:not([data-ui-mode='dark']) [data-ui-material='liquid'] .ac-ti-row.is-active,
+[data-ui-pack='liquid']:not([data-ui-mode='dark']) .ac-ti-card.is-active,
+[data-ui-pack='liquid']:not([data-ui-mode='dark']) .ac-ti-row.is-active,
+[data-ui-design='ios']:not([data-ui-mode='dark']) .ac-ti-card.is-active,
+[data-ui-design='ios']:not([data-ui-mode='dark']) .ac-ti-row.is-active,
+[data-ui-material='liquid']:not([data-ui-mode='dark']) .ac-ti-card.is-active,
+[data-ui-material='liquid']:not([data-ui-mode='dark']) .ac-ti-row.is-active {
+  --ti-beam-1: hsl(204 96% 54%);
+  --ti-beam-2: hsl(218 92% 58%);
+  --ti-beam-3: hsl(196 100% 88%);
+  --ti-beam-tail: hsla(206, 94%, 56%, 0.28);
+  --ti-act-sheen: hsla(206, 96%, 68%, 0.22);
+  --ti-act-glow: hsla(212, 90%, 52%, 0.2);
+  --ti-act-border: hsla(212, 86%, 62%, 0.42);
+  --ti-accent-dot: hsl(212 92% 52%);
+  --ti-pill-bg: hsla(212, 92%, 54%, 0.14);
+  --ti-pill-border: hsla(212, 86%, 54%, 0.34);
+  --ti-pill-fg: hsl(216 84% 38%);
+  background:
+    radial-gradient(320px circle at var(--ti-mx, 28%) var(--ti-my, 12%), rgba(255, 255, 255, 0.72), transparent 60%),
+    radial-gradient(120% 80% at 14% -12%, var(--ti-act-sheen), transparent 58%),
+    linear-gradient(142deg, hsla(210, 100%, 98%, 0.94) 0%, hsla(212, 88%, 94%, 0.88) 56%, hsla(214, 92%, 97%, 0.92) 100%);
+  color: hsl(218 38% 14%);
+  backdrop-filter: blur(14px) saturate(1.26);
+  -webkit-backdrop-filter: blur(14px) saturate(1.26);
+  border-color: var(--ti-act-border);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.96),
+    inset 1px 0 0 rgba(255, 255, 255, 0.62),
+    0 16px 34px -16px var(--ti-act-glow);
+}
+
+[data-ui-pack='liquid']:not([data-ui-mode='dark']) .ac-ti-card.is-active .ac-ti-balance:not(.is-err) .ac-ti-whole:not(.is-muted),
+[data-ui-design='ios']:not([data-ui-mode='dark']) .ac-ti-card.is-active .ac-ti-balance:not(.is-err) .ac-ti-whole:not(.is-muted),
+[data-ui-material='liquid']:not([data-ui-mode='dark']) .ac-ti-card.is-active .ac-ti-balance:not(.is-err) .ac-ti-whole:not(.is-muted) {
+  background: none;
+  -webkit-background-clip: border-box;
+  background-clip: border-box;
+  color: hsl(218 42% 13%);
+}
+
+[data-ui-pack='liquid']:not([data-ui-mode='dark']) .ac-ti-card.is-active .ac-ti-frac,
+[data-ui-design='ios']:not([data-ui-mode='dark']) .ac-ti-card.is-active .ac-ti-frac,
+[data-ui-material='liquid']:not([data-ui-mode='dark']) .ac-ti-card.is-active .ac-ti-frac,
+[data-ui-pack='liquid']:not([data-ui-mode='dark']) .ac-ti-card.is-active .ac-ti-host,
+[data-ui-design='ios']:not([data-ui-mode='dark']) .ac-ti-card.is-active .ac-ti-host,
+[data-ui-material='liquid']:not([data-ui-mode='dark']) .ac-ti-card.is-active .ac-ti-host,
+[data-ui-pack='liquid']:not([data-ui-mode='dark']) .ac-ti-card.is-active .ac-ti-kicker,
+[data-ui-design='ios']:not([data-ui-mode='dark']) .ac-ti-card.is-active .ac-ti-kicker,
+[data-ui-material='liquid']:not([data-ui-mode='dark']) .ac-ti-card.is-active .ac-ti-kicker,
+[data-ui-pack='liquid']:not([data-ui-mode='dark']) .ac-ti-card.is-active .ac-ti-sync-time,
+[data-ui-design='ios']:not([data-ui-mode='dark']) .ac-ti-card.is-active .ac-ti-sync-time,
+[data-ui-material='liquid']:not([data-ui-mode='dark']) .ac-ti-card.is-active .ac-ti-sync-time,
+[data-ui-pack='liquid']:not([data-ui-mode='dark']) .ac-ti-card.is-active .ac-ti-key-sub,
+[data-ui-design='ios']:not([data-ui-mode='dark']) .ac-ti-card.is-active .ac-ti-key-sub,
+[data-ui-material='liquid']:not([data-ui-mode='dark']) .ac-ti-card.is-active .ac-ti-key-sub,
+[data-ui-pack='liquid']:not([data-ui-mode='dark']) .ac-ti-card.is-active .ac-ti-ico-btn,
+[data-ui-design='ios']:not([data-ui-mode='dark']) .ac-ti-card.is-active .ac-ti-ico-btn,
+[data-ui-material='liquid']:not([data-ui-mode='dark']) .ac-ti-card.is-active .ac-ti-ico-btn,
+[data-ui-pack='liquid']:not([data-ui-mode='dark']) .ac-ti-card.is-active .ac-ghost-copy,
+[data-ui-design='ios']:not([data-ui-mode='dark']) .ac-ti-card.is-active .ac-ghost-copy,
+[data-ui-material='liquid']:not([data-ui-mode='dark']) .ac-ti-card.is-active .ac-ghost-copy {
+  color: hsl(216 24% 42%);
+}
+
+[data-ui-pack='liquid']:not([data-ui-mode='dark']) .ac-ti-card.is-active .ac-ti-foot,
+[data-ui-design='ios']:not([data-ui-mode='dark']) .ac-ti-card.is-active .ac-ti-foot,
+[data-ui-material='liquid']:not([data-ui-mode='dark']) .ac-ti-card.is-active .ac-ti-foot {
+  border-top: 1px solid hsla(214, 48%, 54%, 0.16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72);
+}
+
+[data-ui-pack='liquid']:not([data-ui-mode='dark']) .ac-ti-card.is-active .ac-ti-kpi-pill,
+[data-ui-design='ios']:not([data-ui-mode='dark']) .ac-ti-card.is-active .ac-ti-kpi-pill,
+[data-ui-material='liquid']:not([data-ui-mode='dark']) .ac-ti-card.is-active .ac-ti-kpi-pill {
+  background: rgba(255, 255, 255, 0.74);
+  border-color: hsla(214, 44%, 56%, 0.22);
+  color: hsl(216 24% 38%);
+}
+
+[data-ui-pack='liquid']:not([data-ui-mode='dark']) .ac-ti-card.is-active .ac-ti-kpi-pill .ac-ti-kpi-val,
+[data-ui-design='ios']:not([data-ui-mode='dark']) .ac-ti-card.is-active .ac-ti-kpi-pill .ac-ti-kpi-val,
+[data-ui-material='liquid']:not([data-ui-mode='dark']) .ac-ti-card.is-active .ac-ti-kpi-pill .ac-ti-kpi-val {
+  color: hsl(218 42% 16%);
+}
+
+[data-ui-pack='liquid']:not([data-ui-mode='dark']) .ac-ti-card.is-active .ac-ti-kpi-pill.is-ok,
+[data-ui-design='ios']:not([data-ui-mode='dark']) .ac-ti-card.is-active .ac-ti-kpi-pill.is-ok,
+[data-ui-material='liquid']:not([data-ui-mode='dark']) .ac-ti-card.is-active .ac-ti-kpi-pill.is-ok {
+  background: hsla(156, 72%, 44%, 0.14);
+  border-color: hsla(156, 68%, 42%, 0.28);
+  color: hsl(158 72% 28%);
+}
+
+[data-ui-pack='liquid']:not([data-ui-mode='dark']) .ac-ti-card.is-active .ac-ti-kpi-pill.is-ok .ac-ti-kpi-val,
+[data-ui-design='ios']:not([data-ui-mode='dark']) .ac-ti-card.is-active .ac-ti-kpi-pill.is-ok .ac-ti-kpi-val,
+[data-ui-material='liquid']:not([data-ui-mode='dark']) .ac-ti-card.is-active .ac-ti-kpi-pill.is-ok .ac-ti-kpi-val {
+  color: hsl(158 78% 24%);
+}
+
+[data-ui-pack='liquid']:not([data-ui-mode='dark']) .ac-ti-card.is-active .ac-qfam-name,
+[data-ui-design='ios']:not([data-ui-mode='dark']) .ac-ti-card.is-active .ac-qfam-name,
+[data-ui-material='liquid']:not([data-ui-mode='dark']) .ac-ti-card.is-active .ac-qfam-name {
+  color: hsl(218 38% 16%);
+}
+
+[data-ui-pack='liquid']:not([data-ui-mode='dark']) .ac-ti-card.is-active .ac-qwin-lbl,
+[data-ui-design='ios']:not([data-ui-mode='dark']) .ac-ti-card.is-active .ac-qwin-lbl,
+[data-ui-material='liquid']:not([data-ui-mode='dark']) .ac-ti-card.is-active .ac-qwin-lbl,
+[data-ui-pack='liquid']:not([data-ui-mode='dark']) .ac-ti-card.is-active .ac-qwin-sub,
+[data-ui-design='ios']:not([data-ui-mode='dark']) .ac-ti-card.is-active .ac-qwin-sub,
+[data-ui-material='liquid']:not([data-ui-mode='dark']) .ac-ti-card.is-active .ac-qwin-sub {
+  color: hsl(216 22% 44%);
+}
+
+[data-ui-pack='liquid']:not([data-ui-mode='dark']) .ac-ti-card.is-active .ac-qwin-track,
+[data-ui-design='ios']:not([data-ui-mode='dark']) .ac-ti-card.is-active .ac-qwin-track,
+[data-ui-material='liquid']:not([data-ui-mode='dark']) .ac-ti-card.is-active .ac-qwin-track {
+  background: hsla(214, 38%, 40%, 0.12);
+  box-shadow: none;
+}
+
+/* Liquid Glass DARK Active Card: Deep Sapphire Optical Lens + Ice-Blue Beam */
+[data-ui-mode='dark'][data-ui-pack='liquid'] .ac-ti-card.is-active,
+[data-ui-mode='dark'][data-ui-pack='liquid'] .ac-ti-row.is-active,
+[data-ui-mode='dark'][data-ui-design='ios'] .ac-ti-card.is-active,
+[data-ui-mode='dark'][data-ui-design='ios'] .ac-ti-row.is-active,
+[data-ui-mode='dark'][data-ui-material='liquid'] .ac-ti-card.is-active,
+[data-ui-mode='dark'][data-ui-material='liquid'] .ac-ti-row.is-active,
+[data-ui-mode='dark'] [data-ui-pack='liquid'] .ac-ti-card.is-active,
+[data-ui-mode='dark'] [data-ui-pack='liquid'] .ac-ti-row.is-active,
+[data-ui-mode='dark'] [data-ui-design='ios'] .ac-ti-card.is-active,
+[data-ui-mode='dark'] [data-ui-design='ios'] .ac-ti-row.is-active,
+[data-ui-mode='dark'] [data-ui-material='liquid'] .ac-ti-card.is-active,
+[data-ui-mode='dark'] [data-ui-material='liquid'] .ac-ti-row.is-active {
   --ti-beam-1: hsl(198 96% 62%);
   --ti-beam-2: hsl(217 94% 62%);
   --ti-beam-3: hsl(204 100% 94%);
@@ -2672,6 +2811,7 @@
   --ti-pill-bg: hsla(198, 92%, 56%, 0.24);
   --ti-pill-border: hsla(200, 96%, 74%, 0.54);
   --ti-pill-fg: hsl(202 100% 95%);
+  color: hsl(210 40% 96%);
   background:
     radial-gradient(320px circle at var(--ti-mx, 28%) var(--ti-my, 12%), rgba(186, 230, 253, 0.14), transparent 62%),
     radial-gradient(120% 80% at 14% -12%, var(--ti-act-sheen), transparent 56%),

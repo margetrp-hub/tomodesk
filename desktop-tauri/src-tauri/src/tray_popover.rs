@@ -9,12 +9,10 @@ use crate::logging::logln;
 use crate::sidecar::{start_core, stop_core};
 use crate::state::{
     shell_prefs, update_shell_prefs, Shared, SharedState, APP_TITLE, TRAY_COMPACT_W,
-    TRAY_EXPANDED_W, TRAY_IDLE_DESTROY_SECS, TRAY_WIN_H,
+    TRAY_EXPANDED_W, TRAY_WIN_H,
 };
 use crate::util::lock_or_recover;
-use crate::webview_mem::{
-    resume_webview, set_webview_memory_low, suspend_webview, trim_process_working_set,
-};
+use crate::webview_mem::{resume_webview, set_webview_memory_low, trim_process_working_set};
 use crate::{open_log_dir, show_main_with_nav, toggle_main};
 
 macro_rules! log {
@@ -172,36 +170,10 @@ pub fn hide_tray_popover(app: &AppHandle, shared: &Shared) {
     if let Some(win) = app.get_webview_window("tray-panel") {
         let _ = win.hide();
         let _ = win.eval("window.dispatchEvent(new CustomEvent('ohlao:tray-popover-hide'));");
-        suspend_webview(&win);
+        // Keep tray-panel warm under LOW memory target (no suspend/destroy) so every right-click pops up in <15ms
+        set_webview_memory_low(&win, true);
         if let Some((ar, ab, wx)) = anchor {
             position_tray_popover_win(&win, ar, ab, wx, false);
-        }
-        if was_visible {
-            let idle_secs = if shell_prefs().lightweight_mode {
-                12
-            } else {
-                TRAY_IDLE_DESTROY_SECS
-            };
-            let app_idle = app.clone();
-            let shared_idle = shared.clone();
-            std::thread::spawn(move || {
-                std::thread::sleep(Duration::from_secs(idle_secs));
-                let still_idle = {
-                    let s = lock_or_recover(&shared_idle);
-                    !s.shutting_down
-                        && s.tray_popover_last_hidden
-                            .is_some_and(|t| t.elapsed() >= Duration::from_secs(idle_secs.saturating_sub(1)))
-                };
-                if still_idle {
-                    if let Some(w) = app_idle.get_webview_window("tray-panel") {
-                        if !w.is_visible().unwrap_or(false) {
-                            let _ = w.destroy();
-                            trim_process_working_set();
-                            log!("SHELL_TRAY_POPOVER_IDLE_DESTROYED");
-                        }
-                    }
-                }
-            });
         }
     }
 }
@@ -220,7 +192,7 @@ pub fn toggle_tray_popover(app: &AppHandle, shared: &Shared, click_phys: Option<
     }
     let just_hidden = lock_or_recover(shared)
         .tray_popover_last_hidden
-        .is_some_and(|t| t.elapsed() < Duration::from_millis(280));
+        .is_some_and(|t| t.elapsed() < Duration::from_millis(240));
     if just_hidden {
         return;
     }
@@ -233,7 +205,6 @@ pub fn toggle_tray_popover(app: &AppHandle, shared: &Shared, click_phys: Option<
     }
     position_tray_popover_win(&win, ar, ab, wx, false);
     resume_webview(&win);
-    set_webview_memory_low(&win, true);
     let _ = win.show();
     let _ = win.set_focus();
     let _ = win.eval("window.dispatchEvent(new CustomEvent('ohlao:tray-popover-show'));");

@@ -706,4 +706,13 @@ fn on_core_ready(app: &AppHandle, shared: &Shared) {
     if shell_prefs().pet_visible && std::env::var("OHLAO_SHELL_PET").as_deref() != Ok("0") {
         create_or_show_pet(app, shared);
     }
+    // Pre-warm hidden tray popover 1.2s after core ready so right-clicking the tray pops up in <15ms
+    let app_tray = app.clone();
+    let shared_tray = shared.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(1200));
+        if !lock_or_recover(&shared_tray).shutting_down {
+            crate::tray_popover::ensure_tray_popover(&app_tray, &shared_tray);
+        }
+    });
 }

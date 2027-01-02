@@ -723,6 +723,58 @@ body,
   background: var(--ui-desk-island, var(--ui-surface));
 }
 
+/* Cohesive Liquid Glass Desktop Shell (VisionOS / macOS Tahoe frosted harmony — Light & Dark) */
+.ohlao-root[data-ui-pack='liquid']:not([data-ui-mode='dark']),
+.ohlao-root[data-ui-design='ios']:not([data-ui-mode='dark']),
+.ohlao-root[data-ui-material='liquid']:not([data-ui-mode='dark']) {
+  background:
+    radial-gradient(900px 520px at 8% -10%, hsla(208, 92%, 86%, 0.42), transparent 62%),
+    radial-gradient(760px 480px at 94% 4%, hsla(224, 86%, 90%, 0.34), transparent 58%),
+    linear-gradient(160deg, hsl(212 38% 95%) 0%, hsl(216 30% 93%) 52%, hsl(210 34% 95%) 100%);
+}
+
+.ohlao-root[data-ui-pack='liquid']:not([data-ui-mode='dark']) .ohlao-main-stage,
+.ohlao-root[data-ui-design='ios']:not([data-ui-mode='dark']) .ohlao-main-stage,
+.ohlao-root[data-ui-material='liquid']:not([data-ui-mode='dark']) .ohlao-main-stage {
+  background: transparent;
+}
+
+.ohlao-root[data-ui-pack='liquid']:not([data-ui-mode='dark']) .ohlao-desk-island,
+.ohlao-root[data-ui-design='ios']:not([data-ui-mode='dark']) .ohlao-desk-island,
+.ohlao-root[data-ui-material='liquid']:not([data-ui-mode='dark']) .ohlao-desk-island {
+  background: hsla(210, 45%, 99%, 0.78);
+  border-color: hsla(214, 42%, 78%, 0.42);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.94),
+    0 2px 6px hsla(214, 48%, 24%, 0.04),
+    0 14px 36px -18px hsla(214, 54%, 30%, 0.14);
+}
+
+.ohlao-root[data-ui-pack='liquid'][data-ui-mode='dark'],
+.ohlao-root[data-ui-design='ios'][data-ui-mode='dark'],
+.ohlao-root[data-ui-material='liquid'][data-ui-mode='dark'] {
+  background:
+    radial-gradient(880px 520px at 10% -8%, hsla(212, 84%, 28%, 0.34), transparent 60%),
+    radial-gradient(720px 460px at 92% 6%, hsla(196, 80%, 24%, 0.24), transparent 58%),
+    linear-gradient(160deg, hsl(222 30% 10%) 0%, hsl(224 32% 8%) 100%);
+}
+
+.ohlao-root[data-ui-pack='liquid'][data-ui-mode='dark'] .ohlao-main-stage,
+.ohlao-root[data-ui-design='ios'][data-ui-mode='dark'] .ohlao-main-stage,
+.ohlao-root[data-ui-material='liquid'][data-ui-mode='dark'] .ohlao-main-stage {
+  background: transparent;
+}
+
+.ohlao-root[data-ui-pack='liquid'][data-ui-mode='dark'] .ohlao-desk-island,
+.ohlao-root[data-ui-design='ios'][data-ui-mode='dark'] .ohlao-desk-island,
+.ohlao-root[data-ui-material='liquid'][data-ui-mode='dark'] .ohlao-desk-island {
+  background: hsla(222, 30%, 13%, 0.78);
+  border-color: hsla(210, 60%, 80%, 0.14);
+  box-shadow:
+    inset 0 1px 0 hsla(210, 80%, 92%, 0.12),
+    0 18px 42px -18px rgba(0, 0, 0, 0.56);
+}
+
 .ohlao-split {
   flex: 1;
   min-height: 0;
@@ -1305,6 +1357,122 @@ body,
   display: none;
 }
 
+.ohlao-winbtn.is-active {
+  color: var(--ui-accent);
+  background: color-mix(in srgb, var(--ui-accent) 12%, transparent);
+}
+
+/* Mini-Screen Floating Mode (略缩屏模式: 420×640 docked widget shell) */
+html.ohlao-mini-mode .ohlao-top-nav,
+html.ohlao-mini-mode .ohlao-caption-cmd,
+html.ohlao-mini-mode .ohlao-update-pill,
+html.ohlao-mini-mode .ohlao-sidebar .rail-apps-title,
+html.ohlao-mini-mode .ohlao-sidebar .rail-apps-count,
+html.ohlao-mini-mode .ohlao-sidebar .rail-apps-actions,
+html.ohlao-mini-mode .ohlao-sidebar .rail-app-tail,
+html.ohlao-mini-mode .ohlao-sidebar .rail-app-acts,
+html.ohlao-mini-mode .ohlao-sidebar .rail-hidden-hint,
+html.ohlao-mini-mode .ohlao-sidebar .rail-nav-label,
+html.ohlao-mini-mode .ohlao-sidebar .rail-resizer,
+html.ohlao-mini-mode .ohlao-sidebar .rail-brand-meta,
+html.ohlao-mini-mode .ohlao-sidebar .rail-foot-route-btn span,
+html.ohlao-mini-mode .ohlao-sidebar .rail-foot-btn span {
+  display: none !important;
+}
+
+html.ohlao-mini-mode .ohlao-sidebar {
+  width: 54px !important;
+  padding: 0 6px 64px;
+  align-items: center;
+}
+
+html.ohlao-mini-mode .ohlao-sidebar .rail-apps-head,
+html.ohlao-mini-mode .ohlao-sidebar .rail-apps-main-btn,
+html.ohlao-mini-mode .ohlao-sidebar .rail-app-item,
+html.ohlao-mini-mode .ohlao-sidebar .rail-app-btn,
+html.ohlao-mini-mode .ohlao-sidebar .rail-brand-drag,
+html.ohlao-mini-mode .ohlao-sidebar .rail-foot-route-btn,
+html.ohlao-mini-mode .ohlao-sidebar .rail-foot-btn {
+  padding: 0;
+  justify-content: center;
+}
+
+html.ohlao-mini-mode .ohlao-sidebar .rail-app-item {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+}
+
+html.ohlao-mini-mode .ohlao-sidebar .rail-foot-bar {
+  flex-direction: column;
+  width: 100%;
+}
+
+html.ohlao-mini-mode .ohlao-desk-right {
+  padding: 0;
+}
+
+html.ohlao-mini-mode .ohlao-desk-island {
+  border-radius: 0;
+  border-right: 0;
+  border-bottom: 0;
+  box-shadow: none;
+}
+
+/* Mini-Screen Workbench: hide redundant top client strip & tall token telemetry strip so account cards sit immediately above the fold */
+html.ohlao-mini-mode .wb-breadcrumb-bar,
+html.ohlao-mini-mode .lts-bar {
+  display: none !important;
+}
+
+html.ohlao-mini-mode .wb-pane {
+  padding: 12px 12px 76px;
+}
+
+html.ohlao-mini-mode .wb-container {
+  gap: 10px;
+}
+
+html.ohlao-mini-mode .wb-plat-head {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+html.ohlao-mini-mode .wb-plat-title-group {
+  width: 100%;
+  min-width: 0;
+}
+
+html.ohlao-mini-mode .wb-plat-actions {
+  width: 100%;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+html.ohlao-mini-mode .wb-toolbar {
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 10px;
+}
+
+html.ohlao-mini-mode .ohlao-compact-dock {
+  display: flex;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: 4px 8px 6px;
+  background: var(--ui-canvas);
+  border-top: 1px solid color-mix(in srgb, var(--ui-border) 72%, transparent);
+  position: relative;
+  z-index: 30;
+}
+
+html.ohlao-mini-mode .ac-card-grid,
+html.ohlao-mini-mode .ac-card-compact-grid {
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
 @media (max-width: 1120px) {
   .ohlao-tab-full {
     display: none;
@@ -1385,6 +1553,7 @@ body,
   .ohlao-sidebar .rail-more-toggle,
   .ohlao-sidebar .rail-resizer,
   .ohlao-sidebar .rail-brand-meta,
+  .ohlao-sidebar .rail-foot-route-btn span,
   .ohlao-sidebar .rail-foot-btn span {
     display: none !important;
   }
@@ -1400,6 +1569,7 @@ body,
     padding: 0 6px;
   }
   .ohlao-sidebar .rail-nav-row,
+  .ohlao-sidebar .rail-foot-route-btn,
   .ohlao-sidebar .rail-foot-btn {
     justify-content: center;
   }

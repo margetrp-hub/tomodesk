@@ -26,7 +26,6 @@ pub const PET_WIN_H: f64 = 390.0;
 pub const TRAY_COMPACT_W: f64 = 356.0;
 pub const TRAY_EXPANDED_W: f64 = 640.0;
 pub const TRAY_WIN_H: f64 = 576.0;
-pub const TRAY_IDLE_DESTROY_SECS: u64 = 45;
 
 pub struct Inner {
     pub child: Option<Child>,
@@ -55,6 +54,10 @@ pub struct Inner {
     pub tray_popover_last_hidden: Option<Instant>,
     pub active_hotkey: Option<Shortcut>,
     pub last_geom_flush: Option<Instant>,
+    pub last_maximized: Option<bool>,
+    pub mini_mode: bool,
+    pub pre_mini_maximized: bool,
+    pub pre_mini_geom: Option<(i32, i32, u32, u32)>,
 }
 
 pub type Shared = Arc<Mutex<Inner>>;
@@ -89,6 +92,10 @@ pub fn new_shared() -> Shared {
         tray_popover_last_hidden: None,
         active_hotkey: None,
         last_geom_flush: None,
+        last_maximized: None,
+        mini_mode: false,
+        pre_mini_maximized: true,
+        pre_mini_geom: None,
     }))
 }
 
@@ -121,7 +128,7 @@ impl Default for ShellPrefs {
             window_y: None,
             window_w: None,
             window_h: None,
-            window_maximized: false,
+            window_maximized: true,
             hotkey_enabled: true,
             hotkey_combo: "Ctrl+Alt+O".to_string(),
         }

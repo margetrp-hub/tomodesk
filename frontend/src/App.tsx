@@ -116,6 +116,27 @@ function ShellView() {
   } = useApp();
   const mainStageRef = useRef<HTMLDivElement | null>(null);
 
+  // Idle-preload primary route chunks right after first paint so tab switching is 0ms instant
+  useEffect(() => {
+    const preload = () => {
+      void import('@/features/workbench');
+      void import('@/features/usage');
+      void import('@/features/memory');
+      void import('@/features/plugins');
+      void import('@/features/appearance');
+    };
+    const w = window as unknown as {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof w.requestIdleCallback === 'function') {
+      const id = w.requestIdleCallback(preload, { timeout: 1800 });
+      return () => w.cancelIdleCallback?.(id);
+    }
+    const timer = window.setTimeout(preload, 900);
+    return () => window.clearTimeout(timer);
+  }, []);
+
   useEffect(() => {
     const onTrayNav = (ev: Event) => {
       const detail = (ev as CustomEvent<{ tab?: string; platformId?: string; openSettings?: boolean }>).detail;

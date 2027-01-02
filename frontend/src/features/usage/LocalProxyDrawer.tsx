@@ -177,7 +177,7 @@ export function LocalProxyDrawer() {
           <div className="lp-power-card">
             <div className="lp-power-meta">
               <div className="lp-mono-val">{endpoint}</div>
-              <div className="lp-sub-meta">本地聚合路由 · 自动容灾切号</div>
+              <div className="lp-sub-meta">本机聚合代理 · 自动容灾切号</div>
             </div>
             <UiButton
               variant={status?.running ? 'outline' : 'primary'}

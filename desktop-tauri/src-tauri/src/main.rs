@@ -33,8 +33,8 @@ use std::time::{Duration, Instant};
 
 use tauri::{
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    AppHandle, Manager, PhysicalPosition, PhysicalSize, State, WebviewUrl, WebviewWindow,
-    WebviewWindowBuilder, WindowEvent,
+    AppHandle, LogicalSize, Manager, PhysicalPosition, PhysicalSize, State, WebviewUrl,
+    WebviewWindow, WebviewWindowBuilder, WindowEvent,
 };
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt as AutostartManagerExt};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
@@ -247,6 +247,96 @@ fn apply_shell_hotkey(
 
 // ---------------------------------------------------------------- 主窗口几何边界夹紧与持久化
 
+const DEFAULT_RESTORE_LOGICAL_W: f64 = 1040.0;
+const DEFAULT_RESTORE_LOGICAL_H: f64 = 680.0;
+const MIN_WINDOW_LOGICAL_W: f64 = 800.0;
+const MIN_WINDOW_LOGICAL_H: f64 = 600.0;
+const MINI_WIN_LOGICAL_W: f64 = 420.0;
+const MINI_WIN_LOGICAL_H: f64 = 640.0;
+const MINI_MIN_LOGICAL_W: f64 = 360.0;
+const MINI_MIN_LOGICAL_H: f64 = 480.0;
+
+fn mini_window_geometry(mx: i32, my: i32, mw: u32, mh: u32, scale: f64) -> (i32, i32, u32, u32) {
+    let s = if scale.is_finite() && scale > 0.25 {
+        scale
+    } else {
+        1.0
+    };
+    let mon_lw = (mw as f64) / s;
+    let mon_lh = (mh as f64) / s;
+    let lw = MINI_WIN_LOGICAL_W.min((mon_lw * 0.42).max(MINI_MIN_LOGICAL_W));
+    let lh = MINI_WIN_LOGICAL_H.min((mon_lh * 0.82).max(MINI_MIN_LOGICAL_H));
+    let pw = (lw * s).round().clamp(340.0, mw.max(340) as f64) as u32;
+    let ph = (lh * s).round().clamp(440.0, mh.max(440) as f64) as u32;
+    let margin = (22.0 * s).round() as u32;
+    let px = mx + mw.saturating_sub(pw + margin) as i32;
+    let py = my + (mh.saturating_sub(ph) / 2) as i32;
+    (px, py, pw, ph)
+}
+
+fn emit_mini_state(win: &WebviewWindow, is_mini: bool) {
+    let flag = if is_mini { "true" } else { "false" };
+    let script = format!(
+        "window.__OHLAO_WIN_MINI__={flag};window.dispatchEvent(new CustomEvent('ohlao:win-mini',{{detail:{{mini:{flag}}}}}));"
+    );
+    let _ = win.eval(&script);
+}
+
+fn is_oversized_restore_rect(w: u32, h: u32, monitor_w: u32, monitor_h: u32) -> bool {
+    if monitor_w == 0 || monitor_h == 0 {
+        return false;
+    }
+    (w as u64) * 100 >= (monitor_w as u64) * 84 || (h as u64) * 100 >= (monitor_h as u64) * 84
+}
+
+fn compact_restore_geometry(
+    mx: i32,
+    my: i32,
+    mw: u32,
+    mh: u32,
+    scale: f64,
+) -> (i32, i32, u32, u32) {
+    let s = if scale.is_finite() && scale > 0.25 {
+        scale
+    } else {
+        1.0
+    };
+    let mon_lw = (mw as f64) / s;
+    let mon_lh = (mh as f64) / s;
+    let min_lw = MIN_WINDOW_LOGICAL_W.min((mon_lw * 0.80).max(640.0));
+    let min_lh = MIN_WINDOW_LOGICAL_H.min((mon_lh * 0.80).max(480.0));
+    let target_lw = DEFAULT_RESTORE_LOGICAL_W
+        .min(mon_lw * 0.72)
+        .max(min_lw);
+    let target_lh = DEFAULT_RESTORE_LOGICAL_H
+        .min(mon_lh * 0.74)
+        .max(min_lh);
+    let pw = (target_lw * s).round().clamp(640.0, mw.max(640) as f64) as u32;
+    let ph = (target_lh * s).round().clamp(480.0, mh.max(480) as f64) as u32;
+    let px = mx + (mw.saturating_sub(pw) / 2) as i32;
+    let py = my + (mh.saturating_sub(ph) / 2) as i32;
+    (px, py, pw, ph)
+}
+
+fn active_monitor_info(win: &WebviewWindow) -> Option<(i32, i32, u32, u32, f64)> {
+    let m = win
+        .current_monitor()
+        .ok()
+        .flatten()
+        .or_else(|| win.primary_monitor().ok().flatten())?;
+    let p = m.position();
+    let s = m.size();
+    Some((p.x, p.y, s.width, s.height, m.scale_factor()))
+}
+
+fn emit_maximized_state(win: &WebviewWindow, is_max: bool) {
+    let flag = if is_max { "true" } else { "false" };
+    let script = format!(
+        "window.__OHLAO_WIN_MAXIMIZED__={flag};window.dispatchEvent(new CustomEvent('ohlao:win-maximized',{{detail:{{maximized:{flag}}}}}));"
+    );
+    let _ = win.eval(&script);
+}
+
 fn clamp_window_geometry(
     x: i32,
     y: i32,
@@ -303,22 +393,36 @@ fn collect_monitor_rects(app: &AppHandle) -> Vec<(i32, i32, u32, u32)> {
 }
 
 fn capture_main_window_geometry(win: &WebviewWindow, shared: &Shared, force_flush: bool) {
-    if win.is_minimized().unwrap_or(false) {
+    if win.is_minimized().unwrap_or(false) || lock_or_recover(shared).mini_mode {
         return;
     }
     let is_max = win.is_maximized().unwrap_or(false);
+    let max_changed = {
+        let mut s = lock_or_recover(shared);
+        let changed = s.last_maximized != Some(is_max);
+        s.last_maximized = Some(is_max);
+        changed
+    };
+    if max_changed {
+        emit_maximized_state(win, is_max);
+    }
     if is_max {
         update_shell_prefs_in_memory(|p| {
             p.window_maximized = true;
         });
     } else if let (Ok(pos), Ok(size)) = (win.outer_position(), win.inner_size()) {
-        // 过滤 Windows 最小化/异常坐标 (-32000, -32000) 与退化尺寸
+        // 过滤 Windows 最小化/异常坐标 (-32000, -32000)、退化尺寸，以及最大化过渡期的近全屏尺寸污染
+        let oversized = active_monitor_info(win)
+            .map(|(_, _, mw, mh, _)| is_oversized_restore_rect(size.width, size.height, mw, mh))
+            .unwrap_or(false);
         if pos.x > -16000 && pos.y > -16000 && size.width >= 640 && size.height >= 480 {
             update_shell_prefs_in_memory(|p| {
-                p.window_x = Some(pos.x);
-                p.window_y = Some(pos.y);
-                p.window_w = Some(size.width);
-                p.window_h = Some(size.height);
+                if !oversized {
+                    p.window_x = Some(pos.x);
+                    p.window_y = Some(pos.y);
+                    p.window_w = Some(size.width);
+                    p.window_h = Some(size.height);
+                }
                 p.window_maximized = false;
             });
         }
@@ -371,10 +475,14 @@ fn build_main_window(
         .title(APP_TITLE)
         .decorations(false)
         .shadow(true)
-        .inner_size(1180.0, 780.0)
-        .min_inner_size(800.0, 620.0)
+        .inner_size(DEFAULT_RESTORE_LOGICAL_W, DEFAULT_RESTORE_LOGICAL_H)
+        .min_inner_size(MIN_WINDOW_LOGICAL_W, MIN_WINDOW_LOGICAL_H)
         .always_on_top(always_on_top)
-        .visible(!(has_saved_geom || prefs.window_maximized));
+        .visible(false);
+
+    let init_max_flag = if prefs.window_maximized { "true" } else { "false" };
+    let max_init_script = format!("window.__OHLAO_WIN_MAXIMIZED__={init_max_flag};window.__OHLAO_WIN_MINI__=false;");
+    builder = builder.initialization_script(&max_init_script);
 
     if let Some(safe_json) = init_nav_json {
         let script = format!(
@@ -388,25 +496,62 @@ fn build_main_window(
     }
 
     let win = builder.build()?;
+    let mut restored_geom_applied = false;
     if has_saved_geom {
         let rects = collect_monitor_rects(app);
         let (cx, cy, cw, ch) = clamp_window_geometry(
             prefs.window_x.unwrap_or(0),
             prefs.window_y.unwrap_or(0),
-            prefs.window_w.unwrap_or(1180),
-            prefs.window_h.unwrap_or(780),
+            prefs.window_w.unwrap_or(DEFAULT_RESTORE_LOGICAL_W as u32),
+            prefs.window_h.unwrap_or(DEFAULT_RESTORE_LOGICAL_H as u32),
             &rects,
         );
-        let _ = win.set_size(PhysicalSize::new(cw, ch));
-        let _ = win.set_position(PhysicalPosition::new(cx, cy));
+        let target_mon = rects
+            .iter()
+            .copied()
+            .find(|&(mx, my, mw, mh)| {
+                let mid_x = cx as i64 + (cw as i64) / 2;
+                let mid_y = cy as i64 + (ch as i64) / 2;
+                mid_x >= mx as i64
+                    && mid_x < mx as i64 + mw as i64
+                    && mid_y >= my as i64
+                    && mid_y < my as i64 + mh as i64
+            })
+            .or_else(|| rects.first().copied());
+        let saved_oversized = target_mon
+            .map(|(_, _, mw, mh)| is_oversized_restore_rect(cw, ch, mw, mh))
+            .unwrap_or(false);
+        if !saved_oversized {
+            let _ = win.set_size(PhysicalSize::new(cw, ch));
+            let _ = win.set_position(PhysicalPosition::new(cx, cy));
+            restored_geom_applied = true;
+        }
+    }
+    if !restored_geom_applied {
+        if let Some((mx, my, mw, mh, scale)) = active_monitor_info(&win) {
+            let (px, py, pw, ph) = compact_restore_geometry(mx, my, mw, mh, scale);
+            let _ = win.set_size(PhysicalSize::new(pw, ph));
+            let _ = win.set_position(PhysicalPosition::new(px, py));
+            update_shell_prefs_in_memory(|p| {
+                p.window_x = Some(px);
+                p.window_y = Some(py);
+                p.window_w = Some(pw);
+                p.window_h = Some(ph);
+            });
+            save_shell_prefs();
+        }
     }
     apply_win11_chrome(&win, dark);
+    {
+        let mut s = lock_or_recover(shared);
+        s.last_maximized = Some(prefs.window_maximized);
+        s.mini_mode = false;
+    }
+    let _ = win.show();
     if prefs.window_maximized {
         let _ = win.maximize();
     }
-    if has_saved_geom || prefs.window_maximized {
-        let _ = win.show();
-    }
+    emit_maximized_state(&win, prefs.window_maximized);
 
     let app_handle = app.clone();
     let shared_ev = shared.clone();
@@ -473,8 +618,16 @@ pub fn show_main_with_nav(app: &AppHandle, route_json: Option<String>) {
 
     if let Some(win) = app.get_webview_window("main") {
         resume_webview(&win);
+        let want_max = shell_prefs().window_maximized
+            && app
+                .try_state::<SharedState>()
+                .map(|st| !lock_or_recover(&st.0).mini_mode)
+                .unwrap_or(false);
         let _ = win.show();
         let _ = win.unminimize();
+        if want_max {
+            let _ = win.maximize();
+        }
         let _ = win.set_focus();
         if let Some(safe) = safe_nav {
             let _ = win.eval(format!(
@@ -488,7 +641,7 @@ pub fn show_main_with_nav(app: &AppHandle, route_json: Option<String>) {
     if let Some(state) = app.try_state::<SharedState>() {
         match build_main_window(app, &state.0, safe_nav.as_deref()) {
             Ok(win) => {
-                let _ = win.show();
+                // build_main_window 已按偏好完成 show 与 maximize，切勿再次调用 win.show() 避免 Windows 还原最大化
                 let _ = win.set_focus();
                 log!("SHELL_MAIN_RECREATED_ON_DEMAND");
             }
@@ -689,16 +842,141 @@ fn shell_win_minimize(window: WebviewWindow) -> Result<(), String> {
     window.minimize().map_err(|e| e.to_string())
 }
 
+fn exit_mini_mode_inner(
+    window: &WebviewWindow,
+    shared: &Shared,
+    force_maximize: Option<bool>,
+) -> Result<bool, String> {
+    let (want_max, saved_geom, orig_top) = {
+        let mut s = lock_or_recover(shared);
+        s.mini_mode = false;
+        let wm = force_maximize.unwrap_or(s.pre_mini_maximized);
+        let g = s.pre_mini_geom.take();
+        (wm, g, s.always_on_top)
+    };
+    let _ = window.set_always_on_top(orig_top);
+    let _ = window.set_min_size(Some(LogicalSize::new(
+        MIN_WINDOW_LOGICAL_W,
+        MIN_WINDOW_LOGICAL_H,
+    )));
+    if let Some((x, y, w, h)) = saved_geom {
+        let _ = window.set_size(PhysicalSize::new(w, h));
+        let _ = window.set_position(PhysicalPosition::new(x, y));
+    } else if let Some((mx, my, mw, mh, scale)) = active_monitor_info(window) {
+        let (px, py, pw, ph) = compact_restore_geometry(mx, my, mw, mh, scale);
+        let _ = window.set_size(PhysicalSize::new(pw, ph));
+        let _ = window.set_position(PhysicalPosition::new(px, py));
+    }
+    if want_max {
+        window.maximize().map_err(|e| e.to_string())?;
+    }
+    update_shell_prefs(|p| {
+        p.window_maximized = want_max;
+    });
+    lock_or_recover(shared).last_maximized = Some(want_max);
+    emit_mini_state(window, false);
+    emit_maximized_state(window, want_max);
+    Ok(want_max)
+}
+
 #[tauri::command]
-fn shell_win_toggle_maximize(window: WebviewWindow) -> Result<bool, String> {
+fn shell_win_toggle_maximize(
+    window: WebviewWindow,
+    state: State<'_, SharedState>,
+) -> Result<bool, String> {
+    if lock_or_recover(&state.0).mini_mode {
+        return exit_mini_mode_inner(&window, &state.0, Some(true));
+    }
     let is_max = window.is_maximized().map_err(|e| e.to_string())?;
     if is_max {
         window.unmaximize().map_err(|e| e.to_string())?;
+        if let Some((mx, my, mw, mh, scale)) = active_monitor_info(&window) {
+            let needs_compact = window
+                .inner_size()
+                .map(|sz| is_oversized_restore_rect(sz.width, sz.height, mw, mh))
+                .unwrap_or(true);
+            if needs_compact {
+                let (px, py, pw, ph) = compact_restore_geometry(mx, my, mw, mh, scale);
+                let _ = window.set_size(PhysicalSize::new(pw, ph));
+                let _ = window.set_position(PhysicalPosition::new(px, py));
+                update_shell_prefs(|p| {
+                    p.window_x = Some(px);
+                    p.window_y = Some(py);
+                    p.window_w = Some(pw);
+                    p.window_h = Some(ph);
+                    p.window_maximized = false;
+                });
+            }
+        }
+        emit_maximized_state(&window, false);
         Ok(false)
     } else {
         window.maximize().map_err(|e| e.to_string())?;
+        update_shell_prefs(|p| {
+            p.window_maximized = true;
+        });
+        emit_maximized_state(&window, true);
         Ok(true)
     }
+}
+
+#[tauri::command]
+fn shell_win_toggle_mini(
+    window: WebviewWindow,
+    state: State<'_, SharedState>,
+) -> Result<bool, String> {
+    let currently_mini = lock_or_recover(&state.0).mini_mode;
+    if currently_mini {
+        let _ = exit_mini_mode_inner(&window, &state.0, None)?;
+        return Ok(false);
+    }
+
+    let is_max = window.is_maximized().unwrap_or(false);
+    let saved_geom = if !is_max {
+        if let (Ok(pos), Ok(sz)) = (window.outer_position(), window.inner_size()) {
+            let oversized = active_monitor_info(&window)
+                .map(|(_, _, mw, mh, _)| is_oversized_restore_rect(sz.width, sz.height, mw, mh))
+                .unwrap_or(false);
+            if !oversized && pos.x > -16000 && pos.y > -16000 {
+                Some((pos.x, pos.y, sz.width, sz.height))
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    } else {
+        let p = shell_prefs();
+        match (p.window_x, p.window_y, p.window_w, p.window_h) {
+            (Some(x), Some(y), Some(w), Some(h)) => Some((x, y, w, h)),
+            _ => None,
+        }
+    };
+
+    {
+        let mut s = lock_or_recover(&state.0);
+        s.mini_mode = true;
+        s.pre_mini_maximized = is_max;
+        s.pre_mini_geom = saved_geom;
+        s.last_maximized = Some(false);
+    }
+
+    if is_max {
+        let _ = window.unmaximize();
+    }
+    let _ = window.set_min_size(Some(LogicalSize::new(
+        MINI_MIN_LOGICAL_W,
+        MINI_MIN_LOGICAL_H,
+    )));
+    if let Some((mx, my, mw, mh, scale)) = active_monitor_info(&window) {
+        let (px, py, pw, ph) = mini_window_geometry(mx, my, mw, mh, scale);
+        let _ = window.set_size(PhysicalSize::new(pw, ph));
+        let _ = window.set_position(PhysicalPosition::new(px, py));
+    }
+    let _ = window.set_always_on_top(true);
+    emit_maximized_state(&window, false);
+    emit_mini_state(&window, true);
+    Ok(true)
 }
 
 #[tauri::command]
@@ -864,6 +1142,7 @@ fn main() {
             shell_win_resize,
             shell_win_minimize,
             shell_win_toggle_maximize,
+            shell_win_toggle_mini,
             shell_win_hide_tray,
             shell_win_quit,
             shell_apply_staged_update,
@@ -1126,5 +1405,30 @@ mod tests {
         // Oversized window shrinks to primary monitor bounds
         let (x3, y3, w3, h3) = clamp_window_geometry(100, 100, 3000, 2000, &[(0, 0, 1920, 1080)]);
         assert_eq!((x3, y3, w3, h3), (0, 0, 1920, 1080));
+    }
+
+    #[test]
+    fn test_default_maximized_and_compact_restore_geometry() {
+        // Fresh default launches maximized
+        assert!(state::ShellPrefs::default().window_maximized);
+
+        // Near-fullscreen polluted restore rect (e.g. 1920x1032 on 1920x1080) is caught as oversized
+        assert!(is_oversized_restore_rect(1920, 1032, 1920, 1080));
+        assert!(!is_oversized_restore_rect(1040, 680, 1920, 1080));
+
+        // 1080p @ 100% centers cleanly at 1040x680
+        let (x, y, w, h) = compact_restore_geometry(0, 0, 1920, 1080, 1.0);
+        assert_eq!((w, h), (1040, 680));
+        assert_eq!((x, y), (440, 200));
+
+        // 1080p @ 150% (1280x720 logical) stays compact and centered without touching edges
+        let (x2, y2, w2, h2) = compact_restore_geometry(0, 0, 1920, 1080, 1.5);
+        assert!(w2 < 1920 * 80 / 100 && h2 < 1080 * 84 / 100);
+        assert!(x2 > 100 && y2 > 60);
+
+        // Mini-screen mode docks cleanly on right edge of monitor at 420x640
+        let (mx, my, mw, mh) = mini_window_geometry(0, 0, 1920, 1080, 1.0);
+        assert_eq!((mw, mh), (420, 640));
+        assert_eq!((mx, my), (1478, 220));
     }
 }

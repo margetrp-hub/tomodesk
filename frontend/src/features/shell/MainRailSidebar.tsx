@@ -6,15 +6,16 @@ import {
   ChevronRight,
   Download,
   EyeOff,
+  Globe,
   GripVertical,
   LayoutGrid,
+  Network,
   PanelLeftClose,
   PanelLeftOpen,
   Pin,
   PinOff,
   Plus,
   RotateCcw,
-  Route,
   Settings,
   SlidersHorizontal,
   Terminal,
@@ -421,22 +422,26 @@ export function MainRailSidebar() {
           </div>
         </div>
 
-        {/* Pinned Quiet Footer: 本地路由 + 设置 + 日志 + 收起侧栏 */}
+        {/* Pinned Quiet Footer: 本地网关（仅开启本地聚合代理版）或 中转线路 + 设置 + 日志 + 收起侧栏 */}
         <div className="rail-foot-util">
           <button
             type="button"
             className={`rail-foot-route-btn${
-              localProxyDrawerOpen || (settingsModal.open && settingsModal.tab === 'ext')
-                ? ' active'
-                : ''
+              state?.brand?.localProxyEnabled
+                ? localProxyDrawerOpen
+                  ? ' active'
+                  : ''
+                : settingsModal.open && settingsModal.tab === 'ext'
+                  ? ' active'
+                  : ''
             }`}
             data-testid="sidebar-local-route-btn"
             title={
               state?.brand?.localProxyEnabled
-                ? `本地路由 · 本地聚合网关 (:${state?.brand?.localProxyDefaultPort || 8317})`
-                : '本地路由 · 中转线路与节点测速'
+                ? `本地网关 · 本机聚合代理池 (:${state?.brand?.localProxyDefaultPort || 8317})`
+                : `中转线路 · 站点管理与节点测速${epHost ? ` (${epHost})` : ''}`
             }
-            aria-label="本地路由"
+            aria-label={state?.brand?.localProxyEnabled ? '本地网关' : '中转线路'}
             onClick={() => {
               if (state?.brand?.localProxyEnabled) {
                 setLocalProxyDrawerOpen(true);
@@ -446,9 +451,15 @@ export function MainRailSidebar() {
             }}
           >
             <span className="rail-foot-ico-wrap">
-              <Route size={16} strokeWidth={1.85} />
+              {state?.brand?.localProxyEnabled ? (
+                <Network size={16} strokeWidth={1.85} />
+              ) : (
+                <Globe size={16} strokeWidth={1.85} />
+              )}
             </span>
-            {!sidebarCollapsed && <span>本地路由</span>}
+            {!sidebarCollapsed && (
+              <span>{state?.brand?.localProxyEnabled ? '本地网关' : '中转线路'}</span>
+            )}
           </button>
         </div>
 
