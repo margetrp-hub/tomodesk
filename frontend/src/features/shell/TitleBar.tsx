@@ -223,7 +223,9 @@ export function TitleBar() {
         onMouseDown={handleMouseDown}
         onDoubleClick={handleDoubleClick}
       >
-        <div className="ohlao-caption-left">
+        <div className="ohlao-caption-spacer" aria-hidden="true" />
+
+        <div className="ohlao-caption-center">
           <nav className="ohlao-top-nav" aria-label="全局功能导航">
             <button
               type="button"
@@ -298,7 +300,7 @@ export function TitleBar() {
             onClick={() => setCommandPaletteOpen(true)}
           >
             <Search size={12.5} strokeWidth={1.9} />
-            <span className="ohlao-caption-cmd-label">快速跳转…</span>
+            <span className="ohlao-caption-cmd-label">搜索</span>
             <kbd className="ohlao-kbd">Ctrl K</kbd>
           </button>
 

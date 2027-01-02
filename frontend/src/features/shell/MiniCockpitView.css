@@ -11,21 +11,19 @@
   color: var(--ui-text);
 }
 
-/* Liquid Glass subtle atmospheric shell backdrop */
+/* Liquid Glass architectural porcelain / anodized obsidian backdrop */
 [data-ui-pack='liquid']:not([data-ui-mode='dark']) .mc-shell,
 [data-ui-design='ios']:not([data-ui-mode='dark']) .mc-shell {
   background:
-    radial-gradient(280px circle at 12% 0%, hsla(208, 96%, 72%, 0.2), transparent 60%),
-    radial-gradient(240px circle at 92% 100%, hsla(224, 88%, 74%, 0.16), transparent 62%),
-    linear-gradient(180deg, #edf4fc 0%, #f4f7fc 100%);
+    radial-gradient(320px circle at 50% -10%, rgba(255, 255, 255, 0.85), transparent 64%),
+    linear-gradient(180deg, hsl(220 14% 95.5%) 0%, hsl(220 12% 93.4%) 100%);
 }
 
 [data-ui-pack='liquid'][data-ui-mode='dark'] .mc-shell,
 [data-ui-design='ios'][data-ui-mode='dark'] .mc-shell {
   background:
-    radial-gradient(280px circle at 12% 0%, hsla(212, 92%, 44%, 0.22), transparent 62%),
-    radial-gradient(240px circle at 92% 100%, hsla(230, 82%, 46%, 0.18), transparent 64%),
-    linear-gradient(180deg, #0b111d 0%, #090e18 100%);
+    radial-gradient(320px circle at 50% -10%, rgba(255, 255, 255, 0.055), transparent 64%),
+    linear-gradient(180deg, hsl(225 14% 7%) 0%, hsl(225 14% 5.8%) 100%);
 }
 
 /* Slim draggable top bar */

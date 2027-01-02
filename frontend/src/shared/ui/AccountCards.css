@@ -2666,13 +2666,14 @@
 [data-ui-material='frosted'] .ac-ti-row:not(.is-active) {
   background:
     radial-gradient(280px circle at var(--ti-mx, 50%) var(--ti-my, 0%), rgb(255 255 255 / calc(0.24 * var(--ti-spot-o))), transparent 64%),
-    linear-gradient(144deg, color-mix(in srgb, var(--ui-surface) 84%, transparent) 0%, color-mix(in srgb, var(--ui-soft) 72%, transparent) 100%);
-  border-color: color-mix(in srgb, var(--ui-accent) 14%, var(--ui-border));
+    linear-gradient(155deg, color-mix(in srgb, var(--ui-surface) 94%, transparent) 0%, color-mix(in srgb, var(--ui-soft) 60%, var(--ui-surface)) 100%);
+  border-color: color-mix(in srgb, var(--ui-text) 9%, transparent);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.72),
-    0 2px 10px -6px color-mix(in srgb, var(--ui-text) 8%, transparent);
-  backdrop-filter: blur(12px) saturate(1.2);
-  -webkit-backdrop-filter: blur(12px) saturate(1.2);
+    inset 0 1px 0 rgba(255, 255, 255, 0.88),
+    0 1px 3px rgba(15, 23, 42, 0.03),
+    0 6px 18px -10px rgba(15, 23, 42, 0.07);
+  backdrop-filter: blur(12px) saturate(1.14);
+  -webkit-backdrop-filter: blur(12px) saturate(1.14);
 }
 
 /* Dark Glass / Liquid / Frosted Standby: refined low-glare bevel & hover-only specular */

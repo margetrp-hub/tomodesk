@@ -153,66 +153,100 @@ body,
 .ohlao-rz-sw { bottom: 0; left: 0; width: 8px; height: 8px; cursor: nesw-resize; }
 .ohlao-rz-se { bottom: 0; right: 0; width: 8px; height: 8px; cursor: nwse-resize; }
 
-/* 44px Transparent Desktop Caption Strip above Floating Right Content Island */
+/* 48px Transparent Desktop Caption Strip above Floating Right Content Island */
 .ohlao-titlebar.ohlao-desk-captionbar {
-  height: 44px;
+  height: 48px;
   flex-shrink: 0;
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr);
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 0 8px 0 6px;
+  gap: 12px;
+  padding: 0 2px 0 4px;
   background: transparent;
   border-bottom: 0;
   position: relative;
   z-index: 40;
 }
 
-.ohlao-caption-left {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+.ohlao-caption-spacer {
   min-width: 0;
-  overflow: hidden;
+  height: 100%;
 }
 
+.ohlao-caption-center {
+  justify-self: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Machined Floating Segmented Capsule for Global Top Navigation */
 .ohlao-top-nav {
   display: inline-flex;
   align-items: center;
   gap: 2px;
+  padding: 3px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--ui-text) 4.2%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ui-text) 6.5%, transparent);
+  box-shadow:
+    inset 0 1px 1.5px color-mix(in srgb, var(--ui-text) 3.5%, transparent),
+    0 1px 0 color-mix(in srgb, var(--ui-desk-raised, var(--ui-surface)) 72%, transparent);
   min-width: 0;
 }
 
+[data-ui-mode='dark'] .ohlao-top-nav {
+  background: rgba(255, 255, 255, 0.042);
+  border-color: rgba(255, 255, 255, 0.075);
+  box-shadow:
+    inset 0 1px 1px rgba(0, 0, 0, 0.28),
+    0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
 .ohlao-top-nav-btn {
-  height: 30px;
-  padding: 0 10px;
+  height: 28px;
+  padding: 0 11px;
   border-radius: 8px;
   border: 1px solid transparent;
   background: transparent;
-  color: var(--ui-muted);
+  color: color-mix(in srgb, var(--ui-text) 66%, var(--ui-muted));
   font-family: inherit;
   font-size: 12.5px;
   font-weight: 500;
+  letter-spacing: -0.005em;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   cursor: pointer;
   white-space: nowrap;
   flex-shrink: 0;
-  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
 }
 
 .ohlao-top-nav-btn:hover {
-  background: color-mix(in srgb, var(--ui-text) 6%, transparent);
+  background: color-mix(in srgb, var(--ui-text) 5.5%, transparent);
   color: var(--ui-text);
 }
 
 .ohlao-top-nav-btn.is-active {
-  background: var(--ui-desk-island, var(--ui-surface));
-  border-color: var(--ui-desk-hairline, var(--ui-border));
+  background: var(--ui-desk-raised, var(--ui-surface));
+  border-color: color-mix(in srgb, var(--ui-text) 8.5%, transparent);
   color: var(--ui-text);
   font-weight: 600;
-  box-shadow: 0 1px 2px color-mix(in srgb, var(--ui-text) 5%, transparent);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--ui-surface) 92%, transparent),
+    0 1px 3px color-mix(in srgb, var(--ui-text) 8%, transparent),
+    0 1px 1px color-mix(in srgb, var(--ui-text) 4%, transparent);
+}
+
+[data-ui-mode='dark'] .ohlao-top-nav-btn.is-active {
+  background: color-mix(in srgb, var(--ui-desk-raised, var(--ui-surface)) 96%, rgba(255, 255, 255, 0.06));
+  border-color: rgba(255, 255, 255, 0.11);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 2px 6px rgba(0, 0, 0, 0.36);
 }
 
 .ohlao-top-nav-btn.is-active svg:first-child {
@@ -220,13 +254,13 @@ body,
 }
 
 .ohlao-top-nav-badge {
-  height: 17px;
+  height: 16px;
   padding: 0 5px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--ui-text) 7%, transparent);
-  color: var(--ui-muted);
-  font-size: 11px;
-  font-weight: 550;
+  background: color-mix(in srgb, var(--ui-text) 7.5%, transparent);
+  color: color-mix(in srgb, var(--ui-text) 62%, var(--ui-muted));
+  font-size: 10.5px;
+  font-weight: 560;
   font-variant-numeric: tabular-nums;
   display: inline-flex;
   align-items: center;
@@ -267,10 +301,13 @@ body,
   50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--ui-accent) 30%, transparent); }
 }
 
-@media (max-width: 1060px) {
+@media (max-width: 1180px) {
   .ohlao-caption-cmd-label {
     display: none;
   }
+}
+
+@media (max-width: 1080px) {
   .ohlao-top-nav-btn {
     padding: 0 8px;
     gap: 4px;
@@ -278,12 +315,29 @@ body,
   }
 }
 
+@media (max-width: 960px) {
+  .ohlao-titlebar.ohlao-desk-captionbar {
+    grid-template-columns: auto minmax(max-content, 1fr);
+    padding: 0 2px;
+    gap: 8px;
+  }
+  .ohlao-caption-spacer {
+    display: none;
+  }
+  .ohlao-caption-center {
+    justify-self: start;
+  }
+  .ohlao-top-nav-badge {
+    display: none;
+  }
+}
+
 .ohlao-caption-cmd {
-  height: 28px;
-  padding: 0 8px 0 9px;
-  border-radius: 7px;
-  border: 1px solid var(--ui-desk-hairline, var(--ui-border));
-  background: color-mix(in srgb, var(--ui-desk-island, var(--ui-surface)) 68%, transparent);
+  height: 30px;
+  padding: 0 7px 0 10px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--ui-text) 7.5%, transparent);
+  background: color-mix(in srgb, var(--ui-desk-raised, var(--ui-surface)) 76%, transparent);
   color: var(--ui-muted);
   font-family: inherit;
   font-size: 12px;
@@ -293,21 +347,33 @@ body,
   gap: 6px;
   cursor: pointer;
   flex-shrink: 0;
-  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--ui-text) 3.5%, transparent);
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
 }
 
 .ohlao-caption-cmd:hover {
-  background: var(--ui-desk-island, var(--ui-surface));
-  border-color: var(--ui-desk-hairline-strong, var(--ui-border));
+  background: var(--ui-desk-raised, var(--ui-surface));
+  border-color: color-mix(in srgb, var(--ui-text) 14%, transparent);
   color: var(--ui-text);
+  box-shadow: 0 2px 6px -2px color-mix(in srgb, var(--ui-text) 8%, transparent);
+}
+
+[data-ui-mode='dark'] .ohlao-caption-cmd {
+  background: rgba(255, 255, 255, 0.045);
+  border-color: rgba(255, 255, 255, 0.085);
+}
+
+[data-ui-mode='dark'] .ohlao-caption-cmd:hover {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.14);
 }
 
 /* Native Windows 11 Precision Caption Controls */
 .ohlao-winbtn {
-  width: 36px;
+  width: 32px;
   height: 28px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 7px;
   background: transparent;
   color: var(--ui-muted);
   display: inline-flex;
@@ -626,9 +692,10 @@ body,
 
 /* Titlebar Right Window Controls */
 .ohlao-winbtns {
+  justify-self: end;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   flex-shrink: 0;
 }
 
@@ -704,33 +771,37 @@ body,
   min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: 0 8px 8px 0;
+  padding: 0 10px 10px 0;
   overflow: hidden;
 }
 
 .ohlao-desk-island {
-  background: var(--ui-desk-subtle, var(--ui-canvas));
-  border: 1px solid var(--ui-desk-hairline, var(--ui-border));
-  border-radius: 14px;
+  background: var(--ui-desk-island, var(--ui-surface));
+  border: 1px solid color-mix(in srgb, var(--ui-text) 7.5%, transparent);
+  border-radius: 16px;
   box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--ui-desk-raised, var(--ui-surface)) 86%, transparent),
-    0 1px 2px color-mix(in srgb, var(--ui-text) 4%, transparent),
-    0 8px 24px -12px color-mix(in srgb, var(--ui-text) 10%, transparent);
+    inset 0 1px 0 color-mix(in srgb, var(--ui-desk-raised, var(--ui-surface)) 92%, transparent),
+    0 1px 2px color-mix(in srgb, var(--ui-text) 3.5%, transparent),
+    0 12px 32px -16px color-mix(in srgb, var(--ui-text) 10%, transparent);
   overflow: hidden;
 }
 
 [data-ui-mode='dark'] .ohlao-desk-island {
   background: var(--ui-desk-island, var(--ui-surface));
+  border-color: rgba(255, 255, 255, 0.075);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 16px 40px -18px rgba(0, 0, 0, 0.62);
 }
 
-/* Cohesive Liquid Glass Desktop Shell (VisionOS / macOS Tahoe frosted harmony — Light & Dark) */
+/* Quiet-Luxury Architectural Liquid Shell (Satin Pearl Porcelain Light & Anodized Obsidian Dark) */
 .ohlao-root[data-ui-pack='liquid']:not([data-ui-mode='dark']),
 .ohlao-root[data-ui-design='ios']:not([data-ui-mode='dark']),
 .ohlao-root[data-ui-material='liquid']:not([data-ui-mode='dark']) {
   background:
-    radial-gradient(900px 520px at 8% -10%, hsla(208, 92%, 86%, 0.42), transparent 62%),
-    radial-gradient(760px 480px at 94% 4%, hsla(224, 86%, 90%, 0.34), transparent 58%),
-    linear-gradient(160deg, hsl(212 38% 95%) 0%, hsl(216 30% 93%) 52%, hsl(210 34% 95%) 100%);
+    radial-gradient(1100px 440px at 52% -16%, rgba(255, 255, 255, 0.88), transparent 64%),
+    radial-gradient(720px 480px at 4% 100%, hsla(220, 14%, 87%, 0.44), transparent 62%),
+    linear-gradient(180deg, hsl(220 14% 95.5%) 0%, hsl(220 12% 93.2%) 56%, hsl(220 13% 94.6%) 100%);
 }
 
 .ohlao-root[data-ui-pack='liquid']:not([data-ui-mode='dark']) .ohlao-main-stage,
@@ -742,21 +813,21 @@ body,
 .ohlao-root[data-ui-pack='liquid']:not([data-ui-mode='dark']) .ohlao-desk-island,
 .ohlao-root[data-ui-design='ios']:not([data-ui-mode='dark']) .ohlao-desk-island,
 .ohlao-root[data-ui-material='liquid']:not([data-ui-mode='dark']) .ohlao-desk-island {
-  background: hsla(210, 45%, 99%, 0.78);
-  border-color: hsla(214, 42%, 78%, 0.42);
+  background: hsla(0, 0%, 100%, 0.96);
+  border-color: rgba(15, 23, 42, 0.075);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.94),
-    0 2px 6px hsla(214, 48%, 24%, 0.04),
-    0 14px 36px -18px hsla(214, 54%, 30%, 0.14);
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    0 1px 2px rgba(15, 23, 42, 0.03),
+    0 14px 36px -16px rgba(15, 23, 42, 0.09);
 }
 
 .ohlao-root[data-ui-pack='liquid'][data-ui-mode='dark'],
 .ohlao-root[data-ui-design='ios'][data-ui-mode='dark'],
 .ohlao-root[data-ui-material='liquid'][data-ui-mode='dark'] {
   background:
-    radial-gradient(880px 520px at 10% -8%, hsla(212, 84%, 28%, 0.34), transparent 60%),
-    radial-gradient(720px 460px at 92% 6%, hsla(196, 80%, 24%, 0.24), transparent 58%),
-    linear-gradient(160deg, hsl(222 30% 10%) 0%, hsl(224 32% 8%) 100%);
+    radial-gradient(1040px 400px at 52% -16%, rgba(255, 255, 255, 0.05), transparent 62%),
+    radial-gradient(640px 420px at 8% 0%, color-mix(in srgb, var(--ui-accent) 7%, transparent), transparent 58%),
+    linear-gradient(180deg, hsl(225 14% 6.5%) 0%, hsl(225 13% 8%) 56%, hsl(225 14% 6.2%) 100%);
 }
 
 .ohlao-root[data-ui-pack='liquid'][data-ui-mode='dark'] .ohlao-main-stage,
@@ -768,11 +839,11 @@ body,
 .ohlao-root[data-ui-pack='liquid'][data-ui-mode='dark'] .ohlao-desk-island,
 .ohlao-root[data-ui-design='ios'][data-ui-mode='dark'] .ohlao-desk-island,
 .ohlao-root[data-ui-material='liquid'][data-ui-mode='dark'] .ohlao-desk-island {
-  background: hsla(222, 30%, 13%, 0.78);
-  border-color: hsla(210, 60%, 80%, 0.14);
+  background: hsla(224, 15%, 10.5%, 0.94);
+  border-color: rgba(255, 255, 255, 0.075);
   box-shadow:
-    inset 0 1px 0 hsla(210, 80%, 92%, 0.12),
-    0 18px 42px -18px rgba(0, 0, 0, 0.56);
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    0 20px 48px -18px rgba(0, 0, 0, 0.68);
 }
 
 .ohlao-split {
@@ -1129,10 +1200,10 @@ body,
 .ohlao-log-line.warn { color: var(--ui-warning); }
 .ohlao-log-line.dim { color: var(--ui-muted); }
 
-/* Undoable Spring Toast Stack (top-right above UiDialog/UiDrawer 2200, clears 38px TitleBar) */
+/* Undoable Spring Toast Stack (top-right above UiDialog/UiDrawer 2200, clears 48px TitleBar) */
 .ohlao-toast-stack {
   position: fixed;
-  top: 46px;
+  top: 50px;
   right: 16px;
   bottom: auto;
   z-index: 2300;
