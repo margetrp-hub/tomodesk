@@ -53,23 +53,15 @@ export function TitleBar() {
     updateInfo,
     setUpdatePromptOpen,
     setCommandPaletteOpen,
+    miniMode,
+    setMiniMode,
   } = useApp();
 
   const [maximized, setMaximized] = useState<boolean>(() =>
     Boolean((window as unknown as { __OHLAO_WIN_MAXIMIZED__?: boolean }).__OHLAO_WIN_MAXIMIZED__),
   );
-  const [miniMode, setMiniMode] = useState<boolean>(() =>
-    Boolean((window as unknown as { __OHLAO_WIN_MINI__?: boolean }).__OHLAO_WIN_MINI__),
-  );
   const [todayCostUsd, setTodayCostUsd] = useState<number | null>(null);
   const [spotlight, setSpotlight] = useState<{ rect: DOMRect; tip: string } | null>(null);
-
-  useEffect(() => {
-    document.documentElement.classList.toggle('ohlao-mini-mode', miniMode);
-    return () => {
-      document.documentElement.classList.remove('ohlao-mini-mode');
-    };
-  }, [miniMode]);
 
   useEffect(() => {
     const onWinMax = (ev: Event) => {
@@ -78,17 +70,9 @@ export function TitleBar() {
         setMaximized(detail.maximized);
       }
     };
-    const onWinMini = (ev: Event) => {
-      const detail = (ev as CustomEvent<{ mini?: boolean }>).detail;
-      if (typeof detail?.mini === 'boolean') {
-        setMiniMode(detail.mini);
-      }
-    };
     window.addEventListener('ohlao:win-maximized', onWinMax);
-    window.addEventListener('ohlao:win-mini', onWinMini);
     return () => {
       window.removeEventListener('ohlao:win-maximized', onWinMax);
-      window.removeEventListener('ohlao:win-mini', onWinMini);
     };
   }, []);
 

@@ -14,6 +14,7 @@ import {
   CommandPaletteModal,
   DeeplinkModal,
   MainRailSidebar,
+  MiniCockpitView,
   SettingsModal,
   StatusBar,
   TitleBar,
@@ -110,6 +111,7 @@ function ShellView() {
     workshopPublishOpen,
     updatePromptOpen,
     localProxyDrawerOpen,
+    miniMode,
     appearance,
     resolvedMode,
     liveWallpaper,
@@ -216,47 +218,53 @@ function ShellView() {
           <div className="ohlao-live-wp-scrim" />
         </div>
       )}
-      <div ref={mainStageRef} className="ohlao-main-stage">
-          <div className="ohlao-split ohlao-shell-split">
-            <MainRailSidebar />
-            <div className="ohlao-desk-right">
-              <TitleBar />
-              <div className="ohlao-shell-content ohlao-desk-island">
-                <Suspense fallback={null}>
-                  {activeTab === 'main' && (agentView === 'home' ? <AgentHomePage /> : <WorkbenchPage />)}
-                  {activeTab === 'providers' && <ProvidersPage />}
-                  {activeTab === 'usage' && <UsageQuotaPage />}
-                  {activeTab === 'plugins' && <PluginsPage />}
-                  {activeTab === 'memory' && <MemoryPage />}
-                  {activeTab === 'enhance' && <AppearancePage />}
-                </Suspense>
+      {miniMode ? (
+        <MiniCockpitView />
+      ) : (
+        <>
+          <div ref={mainStageRef} className="ohlao-main-stage">
+            <div className="ohlao-split ohlao-shell-split">
+              <MainRailSidebar />
+              <div className="ohlao-desk-right">
+                <TitleBar />
+                <div className="ohlao-shell-content ohlao-desk-island">
+                  <Suspense fallback={null}>
+                    {activeTab === 'main' && (agentView === 'home' ? <AgentHomePage /> : <WorkbenchPage />)}
+                    {activeTab === 'providers' && <ProvidersPage />}
+                    {activeTab === 'usage' && <UsageQuotaPage />}
+                    {activeTab === 'plugins' && <PluginsPage />}
+                    {activeTab === 'memory' && <MemoryPage />}
+                    {activeTab === 'enhance' && <AppearancePage />}
+                  </Suspense>
+                </div>
               </div>
             </div>
           </div>
-        </div>
 
-        <div className="ohlao-compact-dock">
-          <UiBottomNav
-            className="ohlao-compact-dock-nav"
-            value={activeTab}
-            onValueChange={(next) => {
-              if (next === 'settings') {
-                openSettingsModal('general');
-                return;
-              }
-              const tab = next as TopTabId;
-              if (tab === 'main') {
-                openAgentHome();
-                return;
-              }
-              if (tab === 'enhance') setAppearanceView('themes');
-              setActiveTab(tab);
-            }}
-            items={COMPACT_NAV_ITEMS}
-            variant={compactDockVariant}
-            label="主工作区导航"
-          />
-        </div>
+          <div className="ohlao-compact-dock">
+            <UiBottomNav
+              className="ohlao-compact-dock-nav"
+              value={activeTab}
+              onValueChange={(next) => {
+                if (next === 'settings') {
+                  openSettingsModal('general');
+                  return;
+                }
+                const tab = next as TopTabId;
+                if (tab === 'main') {
+                  openAgentHome();
+                  return;
+                }
+                if (tab === 'enhance') setAppearanceView('themes');
+                setActiveTab(tab);
+              }}
+              items={COMPACT_NAV_ITEMS}
+              variant={compactDockVariant}
+              label="主工作区导航"
+            />
+          </div>
+        </>
+      )}
 
         <StatusBar />
         <Suspense fallback={null}>

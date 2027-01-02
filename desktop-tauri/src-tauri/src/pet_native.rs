@@ -39,23 +39,24 @@ use windows::Win32::System::Threading::{
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetCursorPos,
-    GetForegroundWindow, GetMessageW, GetWindowLongPtrW, GetWindowTextW, GetWindowThreadProcessId,
-    KillTimer, LoadCursorW, PostMessageW, PostQuitMessage, RegisterClassExW, SetTimer,
-    SetWindowLongPtrW, SetWindowPos, ShowWindow, TranslateMessage, UpdateLayeredWindow, CS_DBLCLKS,
-    CS_HREDRAW, CS_VREDRAW, GWLP_USERDATA, HWND_TOPMOST, IDC_ARROW, MSG, SWP_NOACTIVATE,
-    SWP_NOSIZE, SW_SHOWNOACTIVATE, ULW_ALPHA, WM_CLOSE, WM_DESTROY, WM_LBUTTONDBLCLK,
-    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_RBUTTONUP, WM_TIMER, WNDCLASSEXW,
-    WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+    AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu, DestroyWindow,
+    DispatchMessageW, GetCursorPos, GetForegroundWindow, GetMessageW, GetWindowLongPtrW,
+    GetWindowTextW, GetWindowThreadProcessId, KillTimer, LoadCursorW, PostMessageW, PostQuitMessage,
+    RegisterClassExW, SetForegroundWindow, SetTimer, SetWindowLongPtrW, SetWindowPos, ShowWindow,
+    TrackPopupMenuEx, TranslateMessage, UpdateLayeredWindow, CS_DBLCLKS, CS_HREDRAW, CS_VREDRAW,
+    GWLP_USERDATA, HWND_TOPMOST, IDC_ARROW, MF_CHECKED, MF_POPUP, MF_SEPARATOR, MF_STRING, MSG,
+    SWP_NOACTIVATE, SWP_NOSIZE, SW_SHOWNOACTIVATE, TPM_RETURNCMD, TPM_RIGHTBUTTON, ULW_ALPHA,
+    WM_CLOSE, WM_DESTROY, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_NULL,
+    WM_RBUTTONUP, WM_TIMER, WNDCLASSEXW, WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
 };
 
 use crate::logging::logln;
+use crate::pet::set_pet_visible;
 use crate::pet_video::{decode_member_clips_progressive, LoadedVideoClips};
 use crate::sidecar::http_request;
 use crate::state::{pet_pos_path, Shared, APP_TITLE};
-use crate::tray_popover::toggle_tray_popover;
 use crate::util::{atomic_write_file, clamp_pet_position, lock_or_recover, MonitorRect};
-use crate::show_main;
+use crate::{show_main, show_main_with_nav, toggle_main_mini};
 
 const PET_CANVAS_W: i32 = 284;
 const PET_CANVAS_H: i32 = 236;
@@ -246,7 +247,7 @@ fn persona_meta(member: &str) -> PersonaMeta {
             greeting: "已就位！随时陪你高效编码，点我可随时互动~",
             pokes: &[
                 "状态全绿待命中，双击可唤出主窗口~",
-                "右键点我可以弹出快捷切换与今日用量面板~",
+                "右键点我可以换角色、开略缩屏或调整桌宠~",
             ],
             working_tpl: "检测到你正在使用 {tool}，全速护航中~",
         },
@@ -2012,7 +2013,7 @@ unsafe extern "system" fn pet_wnd_proc(
         WM_RBUTTONUP => {
             let mut pt = POINT::default();
             let _ = GetCursorPos(&mut pt);
-            toggle_tray_popover(&ctx.app, &ctx.shared, Some((pt.x as f64, pt.y as f64)));
+            show_pet_context_menu(hwnd, ctx, pt);
             LRESULT(0)
         }
         WM_CLOSE => {
@@ -2029,6 +2030,180 @@ unsafe extern "system" fn pet_wnd_proc(
             LRESULT(0)
         }
         _ => DefWindowProcW(hwnd, msg, wparam, lparam),
+    }
+}
+
+const PET_PERSONA_MENU_ITEMS: &[(&str, &str)] = &[
+    ("gmei", "G 妹"),
+    ("hajimi", "哈吉米"),
+    ("cmei", "C 妹"),
+    ("dafeiyu", "大肥鱼"),
+    ("luna-lab", "红后"),
+    ("doubao", "豆包"),
+    ("kmei", "K 妹"),
+];
+
+const IDM_PET_POKE: u32 = 1001;
+const IDM_PET_MINI: u32 = 1002;
+const IDM_PET_MAIN: u32 = 1003;
+const IDM_PET_APPEARANCE: u32 = 1004;
+const IDM_PET_HIDE: u32 = 1005;
+const IDM_PET_PERSONA_BASE: u32 = 2000;
+
+fn to_wide_z(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+fn switch_pet_persona_async(shared: Shared, member_id: &'static str) {
+    let creds = {
+        let s = lock_or_recover(&shared);
+        s.url.clone().zip(s.core_token.clone())
+    };
+    let Some((core_url, token)) = creds else {
+        return;
+    };
+    std::thread::spawn(move || {
+        let body = format!(
+            r#"{{"diy":{{"mascotMember":"{member_id}","mascotEnabled":true,"petType":"3d","composerPetDisabled":true}},"scopes":["mascot"],"applyNow":false}}"#
+        );
+        let _ = http_request(
+            &core_url,
+            "POST",
+            "/api/skins/diy",
+            &[("Content-Type", "application/json"), ("X-AG-Token", &token)],
+            Some(&body),
+            Duration::from_secs(4),
+        );
+        PET_CONFIG_DIRTY.store(true, Ordering::SeqCst);
+    });
+}
+
+/// 桌宠专属 0ms 原生 Win32 右键菜单（与系统托盘快捷面板独立，避免串用）
+unsafe fn show_pet_context_menu(hwnd: HWND, ctx: &mut NativePetCtx, pt: POINT) {
+    let Ok(menu) = CreatePopupMenu() else {
+        return;
+    };
+    let Ok(sub_persona) = CreatePopupMenu() else {
+        let _ = DestroyMenu(menu);
+        return;
+    };
+
+    let current_member = lock_or_recover(&ctx.pet_state).member_id.clone();
+    let in_mini = lock_or_recover(&ctx.shared).mini_mode;
+
+    for (idx, (id, label)) in PET_PERSONA_MENU_ITEMS.iter().enumerate() {
+        let wide = to_wide_z(label);
+        let flags = if current_member.eq_ignore_ascii_case(id) {
+            MF_STRING | MF_CHECKED
+        } else {
+            MF_STRING
+        };
+        let _ = AppendMenuW(
+            sub_persona,
+            flags,
+            (IDM_PET_PERSONA_BASE as usize) + idx,
+            PCWSTR(wide.as_ptr()),
+        );
+    }
+
+    let w_poke = to_wide_z("打个招呼 · 互动一下");
+    let w_persona = to_wide_z("切换桌宠角色");
+    let w_mini = to_wide_z("略缩屏模式（悬浮小窗）");
+    let w_main = to_wide_z("打开主窗口");
+    let w_appearance = to_wide_z("桌宠与外观设置");
+    let w_hide = to_wide_z("隐藏桌宠");
+
+    let _ = AppendMenuW(menu, MF_STRING, IDM_PET_POKE as usize, PCWSTR(w_poke.as_ptr()));
+    let _ = AppendMenuW(
+        menu,
+        MF_POPUP,
+        sub_persona.0 as usize,
+        PCWSTR(w_persona.as_ptr()),
+    );
+    let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
+    let mini_flags = if in_mini {
+        MF_STRING | MF_CHECKED
+    } else {
+        MF_STRING
+    };
+    let _ = AppendMenuW(menu, mini_flags, IDM_PET_MINI as usize, PCWSTR(w_mini.as_ptr()));
+    let _ = AppendMenuW(menu, MF_STRING, IDM_PET_MAIN as usize, PCWSTR(w_main.as_ptr()));
+    let _ = AppendMenuW(
+        menu,
+        MF_STRING,
+        IDM_PET_APPEARANCE as usize,
+        PCWSTR(w_appearance.as_ptr()),
+    );
+    let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
+    let _ = AppendMenuW(menu, MF_STRING, IDM_PET_HIDE as usize, PCWSTR(w_hide.as_ptr()));
+
+    let _ = SetForegroundWindow(hwnd);
+    let cmd = TrackPopupMenuEx(
+        menu,
+        TPM_RETURNCMD.0 | TPM_RIGHTBUTTON.0,
+        pt.x,
+        pt.y,
+        hwnd,
+        None,
+    )
+    .0 as u32;
+    let _ = PostMessageW(Some(hwnd), WM_NULL, WPARAM(0), LPARAM(0));
+    let _ = DestroyMenu(menu);
+
+    match cmd {
+        0 => {}
+        IDM_PET_POKE => {
+            ctx.poke_until = Some(Instant::now() + Duration::from_millis(750));
+            let member_id = lock_or_recover(&ctx.pet_state).member_id.clone();
+            let meta = persona_meta(&member_id);
+            let pname = ctx.pet_display_name();
+            let line = meta.pokes[ctx.poke_idx % meta.pokes.len()].to_string();
+            ctx.poke_idx = ctx.poke_idx.wrapping_add(1);
+            ctx.say(format!("{pname} · 开心雀跃 ✦"), line, PetMood::Cheer, 5);
+            ctx.render_and_present();
+        }
+        IDM_PET_MINI => {
+            let app2 = ctx.app.clone();
+            let sh2 = ctx.shared.clone();
+            let _ = ctx.app.run_on_main_thread(move || {
+                toggle_main_mini(&app2, &sh2);
+            });
+        }
+        IDM_PET_MAIN => {
+            let app2 = ctx.app.clone();
+            let _ = ctx.app.run_on_main_thread(move || {
+                show_main(&app2);
+            });
+        }
+        IDM_PET_APPEARANCE => {
+            let app2 = ctx.app.clone();
+            let _ = ctx.app.run_on_main_thread(move || {
+                show_main_with_nav(&app2, Some(r#"{"tab":"enhance"}"#.to_string()));
+            });
+        }
+        IDM_PET_HIDE => {
+            let app2 = ctx.app.clone();
+            let sh2 = ctx.shared.clone();
+            let _ = ctx.app.run_on_main_thread(move || {
+                set_pet_visible(&app2, &sh2, false);
+            });
+        }
+        c if c >= IDM_PET_PERSONA_BASE
+            && ((c - IDM_PET_PERSONA_BASE) as usize) < PET_PERSONA_MENU_ITEMS.len() =>
+        {
+            let idx = (c - IDM_PET_PERSONA_BASE) as usize;
+            let (member_id, label) = PET_PERSONA_MENU_ITEMS[idx];
+            let meta = persona_meta(member_id);
+            ctx.say(
+                format!("{label} · 已切班"),
+                meta.greeting.to_string(),
+                PetMood::Cheer,
+                5,
+            );
+            ctx.render_and_present();
+            switch_pet_persona_async(ctx.shared.clone(), member_id);
+        }
+        _ => {}
     }
 }
 

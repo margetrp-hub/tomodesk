@@ -130,14 +130,14 @@ export function resolveOfficialTierInfo(account: OfficialAccount): {
   return { tier, tone, provider };
 }
 
-interface QuotaWindowCell {
+export interface QuotaWindowCell {
   label: string;
   pct: number | null;
   subLabel: string;
   level: 'ok' | 'warn' | 'err' | 'muted';
 }
 
-interface QuotaFamilyRow {
+export interface QuotaFamilyRow {
   id: string;
   logoId: string;
   name: string;
@@ -252,7 +252,7 @@ function makeWindowCell(
   };
 }
 
-function groupBucketsIntoFamilies(platform: string, buckets: OfficialQuotaBucket[]): QuotaFamilyRow[] {
+export function groupBucketsIntoFamilies(platform: string, buckets: OfficialQuotaBucket[]): QuotaFamilyRow[] {
   if (!buckets.length) return [];
   const byKey = new Map<string, OfficialQuotaBucket>();
   for (const b of buckets) {

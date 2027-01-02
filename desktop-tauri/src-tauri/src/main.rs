@@ -920,21 +920,17 @@ fn shell_win_toggle_maximize(
     }
 }
 
-#[tauri::command]
-fn shell_win_toggle_mini(
-    window: WebviewWindow,
-    state: State<'_, SharedState>,
-) -> Result<bool, String> {
-    let currently_mini = lock_or_recover(&state.0).mini_mode;
+pub fn toggle_mini_window(window: &WebviewWindow, shared: &Shared) -> Result<bool, String> {
+    let currently_mini = lock_or_recover(shared).mini_mode;
     if currently_mini {
-        let _ = exit_mini_mode_inner(&window, &state.0, None)?;
+        let _ = exit_mini_mode_inner(window, shared, None)?;
         return Ok(false);
     }
 
     let is_max = window.is_maximized().unwrap_or(false);
     let saved_geom = if !is_max {
         if let (Ok(pos), Ok(sz)) = (window.outer_position(), window.inner_size()) {
-            let oversized = active_monitor_info(&window)
+            let oversized = active_monitor_info(window)
                 .map(|(_, _, mw, mh, _)| is_oversized_restore_rect(sz.width, sz.height, mw, mh))
                 .unwrap_or(false);
             if !oversized && pos.x > -16000 && pos.y > -16000 {
@@ -954,7 +950,7 @@ fn shell_win_toggle_mini(
     };
 
     {
-        let mut s = lock_or_recover(&state.0);
+        let mut s = lock_or_recover(shared);
         s.mini_mode = true;
         s.pre_mini_maximized = is_max;
         s.pre_mini_geom = saved_geom;
@@ -968,15 +964,36 @@ fn shell_win_toggle_mini(
         MINI_MIN_LOGICAL_W,
         MINI_MIN_LOGICAL_H,
     )));
-    if let Some((mx, my, mw, mh, scale)) = active_monitor_info(&window) {
+    if let Some((mx, my, mw, mh, scale)) = active_monitor_info(window) {
         let (px, py, pw, ph) = mini_window_geometry(mx, my, mw, mh, scale);
         let _ = window.set_size(PhysicalSize::new(pw, ph));
         let _ = window.set_position(PhysicalPosition::new(px, py));
     }
     let _ = window.set_always_on_top(true);
-    emit_maximized_state(&window, false);
-    emit_mini_state(&window, true);
+    emit_maximized_state(window, false);
+    emit_mini_state(window, true);
     Ok(true)
+}
+
+pub fn toggle_main_mini(app: &AppHandle, shared: &Shared) {
+    if app.get_webview_window("main").is_none() {
+        show_main(app);
+    }
+    if let Some(win) = app.get_webview_window("main") {
+        resume_webview(&win);
+        let _ = win.show();
+        let _ = win.unminimize();
+        let _ = toggle_mini_window(&win, shared);
+        let _ = win.set_focus();
+    }
+}
+
+#[tauri::command]
+fn shell_win_toggle_mini(
+    window: WebviewWindow,
+    state: State<'_, SharedState>,
+) -> Result<bool, String> {
+    toggle_mini_window(&window, &state.0)
 }
 
 #[tauri::command]

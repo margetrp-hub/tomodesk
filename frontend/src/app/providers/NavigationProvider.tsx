@@ -38,6 +38,8 @@ export interface NavigationContextValue {
   sidebarCollapsed: boolean;
   toggleSidebarCollapsed: () => void;
   setSidebarCollapsed: (collapsed: boolean) => void;
+  miniMode: boolean;
+  setMiniMode: React.Dispatch<React.SetStateAction<boolean>>;
 }
 
 const STORAGE_SIDE_COLLAPSED = 'ohlao_side_collapsed';
@@ -120,6 +122,29 @@ export function NavigationProvider({ children }: { children: React.ReactNode }) 
   const [pluginSection, setPluginSection] = useState<PluginSectionId>(initialNav.pluginSection ?? 'mcp');
   const [guardSubTab, setGuardSubTab] = useState<GuardSubTabId>(initialNav.guardSubTab ?? 'guard');
   const [sidebarCollapsed, setSidebarCollapsedState] = useState<boolean>(readSavedSidebarCollapsed);
+  const [miniMode, setMiniMode] = useState<boolean>(() =>
+    Boolean((window as unknown as { __OHLAO_WIN_MINI__?: boolean }).__OHLAO_WIN_MINI__),
+  );
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('ohlao-mini-mode', miniMode);
+    return () => {
+      document.documentElement.classList.remove('ohlao-mini-mode');
+    };
+  }, [miniMode]);
+
+  useEffect(() => {
+    const onWinMini = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ mini?: boolean }>).detail;
+      if (typeof detail?.mini === 'boolean') {
+        setMiniMode(detail.mini);
+      }
+    };
+    window.addEventListener('ohlao:win-mini', onWinMini);
+    return () => {
+      window.removeEventListener('ohlao:win-mini', onWinMini);
+    };
+  }, []);
 
   useEffect(() => {
     writeJsonPref(STORAGE_NAV_STATE, {
@@ -233,6 +258,7 @@ export function NavigationProvider({ children }: { children: React.ReactNode }) 
       pluginSection, setPluginSection, openPluginSection,
       guardSubTab, setGuardSubTab,
       sidebarCollapsed, toggleSidebarCollapsed, setSidebarCollapsed,
+      miniMode, setMiniMode,
     }),
     [
       activeTab, agentView, openAgentHome, usageSubTab, openUsageTab, clientZoneTab,
@@ -240,6 +266,7 @@ export function NavigationProvider({ children }: { children: React.ReactNode }) 
       memorySection, openMemorySection, pluginSection, openPluginSection,
       guardSubTab,
       sidebarCollapsed, toggleSidebarCollapsed, setSidebarCollapsed,
+      miniMode,
     ],
   );
 
