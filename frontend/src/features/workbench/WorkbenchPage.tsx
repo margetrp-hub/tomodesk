@@ -967,18 +967,28 @@ export function WorkbenchPage() {
     if (testing) return;
     setTesting(true);
     try {
-      const res = await apiPost<{ ok?: boolean; ms?: number; modelsCount?: number; error?: string }>(
-        '/api/platform/test',
-        { platform: p.id },
-      );
+      const res = await apiPost<{
+        ok?: boolean;
+        latencyMs?: number;
+        ms?: number;
+        modelCount?: number;
+        modelsCount?: number;
+        message?: string;
+        error?: string;
+      }>('/api/platform/test', {
+        platform: p.id,
+        ...(p.keyId ? { keyId: p.keyId } : {}),
+      });
+      const latency = res.latencyMs ?? res.ms;
+      const count = res.modelCount ?? res.modelsCount;
       if (res.ok) {
-        setTestResult({ platId: p.id, ok: true, ms: res.ms });
-        const detail = `${res.ms ? `${res.ms}ms` : '连通正常'}${res.modelsCount ? ` · ${res.modelsCount} 个模型` : ''}`;
+        setTestResult({ platId: p.id, ok: true, ms: latency });
+        const detail = `${latency ? `${latency}ms` : '连通正常'}${count ? ` · ${count} 个模型` : ''}`;
         pushToast({ text: `${p.name} 连通正常（${detail}）`, tone: 'ok' });
         appendLog(`[连通测试] ${p.name} OK (${detail})`, 'ok');
       } else {
         setTestResult({ platId: p.id, ok: false });
-        pushToast({ text: `${p.name} 测试失败：${res.error || '请检查凭证'}`, tone: 'err' });
+        pushToast({ text: `${p.name} 测试失败：${res.message || res.error || '请检查凭证'}`, tone: 'err' });
       }
     } catch (err) {
       setTestResult({ platId: p.id, ok: false });

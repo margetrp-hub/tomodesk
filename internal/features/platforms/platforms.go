@@ -979,6 +979,12 @@ func IsOHLAOURL(u string) bool {
 	if host.SettingsSnapshot != nil {
 		s := host.SettingsSnapshot()
 		eps := append([]string{s.Endpoint}, s.Endpoints...)
+		eps = append(eps, s.CustomSites...)
+		for _, k := range s.Keys {
+			if strings.TrimSpace(k.BaseURL) != "" {
+				eps = append(eps, k.BaseURL)
+			}
+		}
 		if host.DefaultEndpoint != nil {
 			eps = append(eps, host.DefaultEndpoint())
 		}
@@ -2340,14 +2346,31 @@ type PlatformTestResult struct {
 }
 
 func testPlatformConnectivity(id string) PlatformTestResult {
+	return testPlatformConnectivityWithKey(id, "")
+}
+
+func testPlatformConnectivityWithKey(id, keyID string) PlatformTestResult {
 	meta, ok := FindPlatformMeta(id)
 	if !ok {
 		return PlatformTestResult{OK: false, Platform: id, Message: "未知平台"}
 	}
-	entry, hasKey := ResolvePlatformKeyEntry(meta.ID)
+	var entry coresettings.KeyEntry
+	var hasKey bool
+	keyID = strings.TrimSpace(keyID)
+	if keyID != "" {
+		entry, hasKey = FindKeyByID(keyID)
+		if !hasKey {
+			return PlatformTestResult{OK: false, Platform: meta.ID, Message: "未找到指定 KEY"}
+		}
+	} else {
+		entry, hasKey = ResolvePlatformKeyEntry(meta.ID)
+	}
 	ep := textutil.NormalizeGatewayURL(host.EndpointForKey(entry))
 	k := strings.TrimSpace(entry.Key)
 	if !hasKey || k == "" {
+		if keyID != "" {
+			return PlatformTestResult{OK: false, Platform: meta.ID, Endpoint: ep, Message: "指定 KEY 内容为空"}
+		}
 		k = EffectiveKeyForPlatform(meta.ID)
 	}
 	if strings.TrimSpace(k) == "" {
@@ -2356,14 +2379,26 @@ func testPlatformConnectivity(id string) PlatformTestResult {
 	if ep == "" {
 		return PlatformTestResult{OK: false, Platform: meta.ID, Message: "未配置可用节点"}
 	}
-	req, err := http.NewRequest("GET", ep+"/v1/models", nil)
+	proto := strings.ToLower(strings.TrimSpace(entry.Protocol))
+	if proto == "" {
+		proto = strings.ToLower(strings.TrimSpace(PlatformProto(meta.ID)))
+	}
+	isGemini := meta.ID == "gemini" || proto == "gemini"
+	probeURL := ep + "/v1/models"
+	if isGemini {
+		probeURL = ep + "/v1beta/models"
+	}
+	req, err := http.NewRequest("GET", probeURL, nil)
 	if err != nil {
 		return PlatformTestResult{OK: false, Platform: meta.ID, Endpoint: ep, Message: err.Error()}
 	}
 	req.Header.Set("Authorization", "Bearer "+k)
-	if meta.ID == "claude" || PlatformProto(meta.ID) == "anthropic" {
+	if meta.ID == "claude" || proto == "anthropic" {
 		req.Header.Set("x-api-key", k)
 		req.Header.Set("anthropic-version", "2023-06-01")
+	}
+	if isGemini {
+		req.Header.Set("x-goog-api-key", k)
 	}
 	start := time.Now()
 	client := &http.Client{Timeout: 6 * time.Second}
@@ -2383,11 +2418,15 @@ func testPlatformConnectivity(id string) PlatformTestResult {
 	switch resp.StatusCode {
 	case 200:
 		var parsed struct {
-			Data []any `json:"data"`
+			Data   []any `json:"data"`
+			Models []any `json:"models"`
 		}
 		cnt := 0
 		if json.Unmarshal(raw, &parsed) == nil {
 			cnt = len(parsed.Data)
+			if cnt == 0 {
+				cnt = len(parsed.Models)
+			}
 		}
 		return PlatformTestResult{
 			OK:         true,
@@ -2828,9 +2867,10 @@ func HandlePlatformRestore(w http.ResponseWriter, r *http.Request) {
 func HandlePlatformTest(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Platform string `json:"platform"`
+		KeyID    string `json:"keyId"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&body)
-	res := testPlatformConnectivity(body.Platform)
+	res := testPlatformConnectivityWithKey(body.Platform, body.KeyID)
 	w.Header().Set("content-type", "application/json")
 	json.NewEncoder(w).Encode(res)
 }

@@ -443,7 +443,7 @@ export function MiniCockpitView() {
     setBusyId('refresh');
     try {
       if (activeOfficial) {
-        await apiPost('/api/official-accounts/refresh', {
+        await apiPost('/api/official-accounts/quota', {
           id: activeOfficial.id,
           platform: activeOfficial.platform,
         });
