@@ -840,10 +840,15 @@ func (s *Service) ApplyConfirmedConnect(p *ConnectPayload, targetApps []string, 
 		}
 		if existingID == "" {
 			existingID = fmt.Sprintf("k%d", time.Now().UnixNano())
+			keyBaseURL := ""
+			if epTrim := strings.TrimSpace(p.Endpoint); epTrim != "" {
+				keyBaseURL = textutil.NormalizeGatewayURL(epTrim)
+			}
 			c.Keys = append(c.Keys, settings.KeyEntry{
-				ID:    existingID,
-				Key:   p.Key,
-				Label: p.Label,
+				ID:      existingID,
+				Key:     p.Key,
+				Label:   p.Label,
+				BaseURL: keyBaseURL,
 			})
 		}
 		if setAsPrimary || c.CurrentID == "" {
@@ -851,18 +856,19 @@ func (s *Service) ApplyConfirmedConnect(p *ConnectPayload, targetApps []string, 
 			c.Key = ""
 		}
 		if useEndpoint && strings.TrimSpace(p.Endpoint) != "" {
+			normEP := textutil.NormalizeGatewayURL(p.Endpoint)
 			found := false
 			for _, ep := range c.Endpoints {
-				if textutil.NormalizeGatewayURL(ep) == p.Endpoint {
+				if textutil.NormalizeGatewayURL(ep) == normEP {
 					found = true
 					break
 				}
 			}
 			if !found {
-				c.Endpoints = append(c.Endpoints, p.Endpoint)
+				c.Endpoints = append(c.Endpoints, normEP)
 			}
-			c.PinnedEndpoint = p.Endpoint
-			c.BestEndpoint = p.Endpoint
+			c.PinnedEndpoint = normEP
+			c.BestEndpoint = normEP
 		}
 	})
 	s.host.SaveSettings()

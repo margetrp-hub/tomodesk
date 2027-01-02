@@ -403,7 +403,7 @@ export function CcsKeyModal() {
                 className="cm-input mono"
                 value={customUrl}
                 onChange={(e) => setCustomUrl(e.target.value)}
-                placeholder="https://your-sub2api.example.com"
+                placeholder="https://api.example.com"
                 autoComplete="off"
                 spellCheck={false}
               />
@@ -584,7 +584,7 @@ export function CcsKeyModal() {
               )}
               <div className="cm-field">
                 <label className="cm-label" htmlFor="ccs-group">
-                  sub2api 分组
+                  接口分组
                 </label>
                 <select
                   id="ccs-group"

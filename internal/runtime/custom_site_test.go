@@ -201,6 +201,14 @@ func TestAPISitesCustomLifecycleAndAccountHubIntegration(t *testing.T) {
 	if slices.Contains(gotCustomAfterUse, "https://ohlaoai.com") {
 		t.Fatalf("official site must never be added into customSites: %+v", gotCustomAfterUse)
 	}
+
+	// 7. 官方直连模型厂商 API 地址（如 api.openai.com / api.anthropic.com）禁止登记为全局中转站点
+	for _, directURL := range []string{"https://api.openai.com", "https://api.anthropic.com", "https://generativelanguage.googleapis.com"} {
+		wDirect := postCustom(map[string]any{"action": "add", "url": directURL})
+		if wDirect.Code != http.StatusBadRequest {
+			t.Fatalf("expected 400 rejecting non-relay upstream %s, got code=%d body=%s", directURL, wDirect.Code, wDirect.Body.String())
+		}
+	}
 }
 
 func TestAPIKeyUpdateInPlace(t *testing.T) {

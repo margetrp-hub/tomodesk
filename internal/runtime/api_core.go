@@ -823,6 +823,11 @@ func apiSitesCustom(w http.ResponseWriter, r *http.Request) {
 			_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": err.Error()})
 			return
 		}
+		if isNonRelayUpstreamHost(norm) {
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "官方直连 API 地址请在添加 API Key 时填写，无需作为全局中转站点"})
+			return
+		}
 		if isOfficialOhlaoNodeURL(norm) {
 			setMu.Lock()
 			if req.Pin {
@@ -876,6 +881,11 @@ func apiSitesCustom(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			w.WriteHeader(http.StatusBadRequest)
 			_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		if isNonRelayUpstreamHost(norm) {
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "官方直连 API 地址请在添加 API Key 时填写，不可切换为全局中转站点"})
 			return
 		}
 		if isOfficialOhlaoNodeURL(norm) {

@@ -1325,20 +1325,26 @@ func TestLegacySettingsAutoMergeOhlaoaiNodesAndPinRegister(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// 1. 模拟老版本升级上来的 settings.json（含已下线历史旧节点 + 1 个已登记自定义站点 + 官方节点）
+	// 1. 模拟老版本升级上来的 settings.json（含已下线历史旧节点 + 残留本地回环地址 + 误入全局的官方直连域名 + 1 个已登记自定义站点）
 	legacyJSON := `{
-  "endpoint": "https://api.retired-legacy.example.com",
+  "endpoint": "http://127.0.0.1:18090",
   "customSites": [
-    "https://custom-relay.example.com"
+    "https://custom-relay.example.com",
+    "https://api.openai.com",
+    "https://api.anthropic.com",
+    "http://127.0.0.1:18090"
   ],
   "endpoints": [
     "https://custom-relay.example.com",
+    "https://api.openai.com",
+    "http://127.0.0.1:18090",
     "https://api.retired-legacy.example.com/",
     "https://cn.retired-legacy.example.com/v1"
   ],
   "registerUrl": "https://retired-legacy.example.com/",
   "registerUrls": [
     "https://retired-legacy.example.com/",
+    "https://api.openai.com",
     "https://custom-relay.example.com"
   ],
   "pinnedEndpoint": "https://cn.retired-legacy.example.com"

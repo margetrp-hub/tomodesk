@@ -40,10 +40,16 @@ func cloneSettingsLocked() settings {
 
 func loadSettings() {
 	setMu.Lock()
-	defer setMu.Unlock()
 	cfg = settings{}
-	if b, err := os.ReadFile(filepath.Join(appData(), appName, "settings.json")); err == nil {
+	settingsFile := filepath.Join(appData(), appName, "settings.json")
+	hadSettingsFile := false
+	var beforeEndpoint string
+	var beforeCustomCount int
+	if b, err := os.ReadFile(settingsFile); err == nil {
+		hadSettingsFile = true
 		json.Unmarshal(b, &cfg)
+		beforeEndpoint = strings.TrimSpace(cfg.Endpoint)
+		beforeCustomCount = len(cfg.CustomSites)
 		var wrap struct {
 			KeysEnc string     `json:"keysEnc"`
 			Keys    []keyEntry `json:"keys"`
@@ -92,6 +98,13 @@ func loadSettings() {
 		cfg.RegisterURL = defaultRegisterURL
 	}
 	clientpaths.SetOverrides(cfg.PlatformConfigDirs)
+	needPersistCleaned := hadSettingsFile &&
+		(len(cfg.CustomSites) != beforeCustomCount ||
+			(beforeEndpoint != "" && !strings.EqualFold(beforeEndpoint, cfg.Endpoint) && isLoopbackNodeURL(beforeEndpoint)))
+	setMu.Unlock()
+	if needPersistCleaned {
+		saveSettings()
+	}
 }
 
 func isOfficialOhlaoNodeURL(rawURL string) bool {
@@ -112,6 +125,28 @@ func isLoopbackNodeURL(rawURL string) bool {
 	return host == "127.0.0.1" || host == "localhost" || host == "::1"
 }
 
+// isNonRelayUpstreamHost 识别官方模型厂商直连 API 域名。
+// 这类地址只应保存在单条 API Key 自身的 baseUrl 中，绝不应进入全局中转站点（CustomSites/Endpoints/RegisterURLs）。
+func isNonRelayUpstreamHost(rawURL string) bool {
+	u, err := neturl.Parse(strings.TrimSpace(rawURL))
+	if err != nil || u.Host == "" {
+		return false
+	}
+	host := strings.ToLower(strings.TrimSpace(u.Hostname()))
+	switch host {
+	case "api.openai.com",
+		"api.anthropic.com",
+		"generativelanguage.googleapis.com",
+		"api.x.ai",
+		"api.deepseek.com",
+		"api.moonshot.cn",
+		"openrouter.ai":
+		return true
+	default:
+		return false
+	}
+}
+
 func isAllLoopbackURLs(list []string) bool {
 	if len(list) == 0 {
 		return false
@@ -124,9 +159,9 @@ func isAllLoopbackURLs(list []string) bool {
 	return true
 }
 
-// stripRetiredEndpoints 清洗老版本 settings.json 中已下线的历史节点：
-// 仅保留当前官方内置 ohlaoai.com 节点、用户在 CustomSites 中登记的自定义站点以及纯本地回环测试地址，
-// 丢弃所有既非官方又未在 CustomSites 登记的历史旧节点，并清理失效的 Endpoint/PinnedEndpoint/BestEndpoint。
+// stripRetiredEndpoints 清洗老版本 settings.json 中已下线的历史节点、误入全局的官方直连域名与残留回环地址：
+// 仅保留当前官方内置 ohlaoai.com 节点与用户显式登记的合法自定义中转站点，
+// 丢弃所有既非官方又未在 CustomSites 登记的历史旧节点以及残留的 127.0.0.1/localhost 调试地址。
 func stripRetiredEndpoints(dst *settings) {
 	if dst == nil {
 		return
@@ -137,7 +172,7 @@ func stripRetiredEndpoints(dst *settings) {
 	customSet := map[string]bool{}
 	cleanCustom := make([]string, 0, len(dst.CustomSites))
 	for _, raw := range customSitesCopyFromSettings(*dst) {
-		if isOfficialOhlaoNodeURL(raw) {
+		if isOfficialOhlaoNodeURL(raw) || isLoopbackNodeURL(raw) || isNonRelayUpstreamHost(raw) {
 			continue
 		}
 		k := strings.ToLower(strings.TrimRight(raw, "/"))
@@ -149,8 +184,11 @@ func stripRetiredEndpoints(dst *settings) {
 	dst.CustomSites = cleanCustom
 
 	isAllowed := func(rawURL string) bool {
-		if isOfficialOhlaoNodeURL(rawURL) || isLoopbackNodeURL(rawURL) {
+		if isOfficialOhlaoNodeURL(rawURL) {
 			return true
+		}
+		if isLoopbackNodeURL(rawURL) || isNonRelayUpstreamHost(rawURL) {
+			return false
 		}
 		k := strings.ToLower(strings.TrimRight(normalizeGatewayURL(rawURL), "/"))
 		return k != "" && customSet[k]

@@ -52,7 +52,7 @@ func TestAll20PlatformsEndToEndRoundTrip(t *testing.T) {
 		},
 		Keys: []coresettings.KeyEntry{
 			{ID: "k-ohlao", Label: "OHLAO", Key: "test-ohlao-placeholder-key", BaseURL: "https://api.ohlaoai.com"},
-			{ID: "k-third", Label: "ThirdRelay", Key: "test-third-placeholder-key", BaseURL: "https://mdkj.lol"},
+			{ID: "k-third", Label: "ThirdRelay", Key: "test-third-placeholder-key", BaseURL: "https://relay.example.com"},
 		},
 	}
 
@@ -96,7 +96,7 @@ func TestAll20PlatformsEndToEndRoundTrip(t *testing.T) {
 		key  string
 	}{
 		{name: "ohlao", url: "https://api.ohlaoai.com", key: "test-ohlao-placeholder-key"},
-		{name: "third_party_relay", url: "https://mdkj.lol", key: "test-third-placeholder-key"},
+		{name: "third_party_relay", url: "https://relay.example.com", key: "test-third-placeholder-key"},
 	}
 
 	for _, meta := range PlatformRegistry {
