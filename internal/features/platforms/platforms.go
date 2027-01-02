@@ -714,9 +714,11 @@ func FindMagpieCLI() string {
 			return p
 		}
 	}
-	for _, c := range host.ExtraMagpieCandidates() {
-		if fsutil.Exists(c) {
-			return c
+	if host != nil && host.ExtraMagpieCandidates != nil {
+		for _, c := range host.ExtraMagpieCandidates() {
+			if fsutil.Exists(c) {
+				return c
+			}
 		}
 	}
 	return ""

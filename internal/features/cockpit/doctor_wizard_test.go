@@ -169,14 +169,15 @@ func assertBackupExists(t *testing.T, root, backupID, wantContentSubstr string) 
 	}
 }
 
-// 全量覆盖：19 端 × 7 类 + 全局 3 项，未安装端其余项 unknown。
+// 全量覆盖：全部已注册端 × 7 类 + 全局 3 项，未安装端其余项 unknown。
 func TestDoctorWizardCoversAllPlatformsAndKinds(t *testing.T) {
 	tmp := setupWizardTestEnv(t)
 	env := wizardTestEnv(tmp)
 	res := DiagnoseDoctorWizard(env)
+	wantPlats := platforms.ClientCount()
 
-	if len(res.Platforms) != 19 {
-		t.Fatalf("platforms = %d, want 19", len(res.Platforms))
+	if len(res.Platforms) != wantPlats {
+		t.Fatalf("platforms = %d, want %d", len(res.Platforms), wantPlats)
 	}
 	kinds := []string{WizardKindInstalled, WizardKindConfigured, WizardKindConfigLocation,
 		WizardKindConfigSyntax, WizardKindEndpoint, WizardKindKey, WizardKindVersion}
@@ -188,8 +189,8 @@ func TestDoctorWizardCoversAllPlatformsAndKinds(t *testing.T) {
 	mustWizardItem(t, res, "global:key")
 	mustWizardItem(t, res, "global:endpoint")
 	mustWizardItem(t, res, "global:heal")
-	if res.Summary.Total != 19*7+3 {
-		t.Fatalf("summary.total = %d, want %d", res.Summary.Total, 19*7+3)
+	if res.Summary.Total != wantPlats*7+3 {
+		t.Fatalf("summary.total = %d, want %d", res.Summary.Total, wantPlats*7+3)
 	}
 	// 沙箱里没有任何客户端：installed 应为 warn，其余 unknown，且不可自动修复。
 	claudeInstalled := mustWizardItem(t, res, "claude:installed")
@@ -464,7 +465,7 @@ func TestDoctorWizardHandlers(t *testing.T) {
 		OK     bool               `json:"ok"`
 		Wizard DoctorWizardResult `json:"wizard"`
 	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &wizardOut); err != nil || !wizardOut.OK || len(wizardOut.Wizard.Platforms) != 19 {
+	if err := json.Unmarshal(rec.Body.Bytes(), &wizardOut); err != nil || !wizardOut.OK || len(wizardOut.Wizard.Platforms) != platforms.ClientCount() {
 		t.Fatalf("wizard 响应解码失败: %v %s", err, rec.Body.String())
 	}
 	if strings.Contains(rec.Body.String(), wizardFakeKey) || strings.Contains(rec.Body.String(), tmp) {
