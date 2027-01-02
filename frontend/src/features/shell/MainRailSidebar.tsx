@@ -32,11 +32,11 @@ import { useApp } from '@/store/AppContext';
 import type { PlatformInfo } from '@/shared/types';
 import './MainRailSidebar.css';
 
-const RAIL_WIDTH_KEY = 'ohlao_rail_width_v2';
+const RAIL_WIDTH_KEY = 'ohlao_rail_width_v3';
 const RAIL_APPS_OPEN_KEY = 'ohlao_rail_apps_open_v1';
-const RAIL_DEFAULT_WIDTH = 204;
-const RAIL_MIN_WIDTH = 176;
-const RAIL_MAX_WIDTH = 264;
+const RAIL_DEFAULT_WIDTH = 236;
+const RAIL_MIN_WIDTH = 204;
+const RAIL_MAX_WIDTH = 304;
 
 function readSavedRailWidth(): number {
   try {
@@ -253,7 +253,7 @@ export function MainRailSidebar() {
           onDoubleClick={() => void windowMaximize()}
         >
           <div className="rail-brand-logo" aria-hidden="true">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round">
               <circle cx="12" cy="12" r="6.6" strokeWidth="2.1" />
               <path d="M12 3.4v2.4M12 18.2v2.4M3.4 12h2.4M18.2 12h2.4" strokeWidth="1.8" opacity="0.9" />
               <circle cx="16.7" cy="7.5" r="1.8" fill="currentColor" stroke="none" />
@@ -281,7 +281,7 @@ export function MainRailSidebar() {
                 title={sidebarCollapsed ? `全部应用 (${installedCount})` : '查看全部应用与快速上手'}
                 onClick={openAgentHome}
               >
-                <LayoutGrid size={14.5} strokeWidth={1.9} className="rail-nav-ico" />
+                <LayoutGrid size={16} strokeWidth={1.9} className="rail-nav-ico" />
                 {!sidebarCollapsed && (
                   <>
                     <span className="rail-apps-title">全部应用</span>
@@ -299,7 +299,7 @@ export function MainRailSidebar() {
                     data-testid="sidebar-apps-config-btn"
                     onClick={() => setConfigOpen(true)}
                   >
-                    <SlidersHorizontal size={12.5} strokeWidth={1.85} />
+                    <SlidersHorizontal size={14} strokeWidth={1.85} />
                   </button>
                   <button
                     type="button"
@@ -308,7 +308,7 @@ export function MainRailSidebar() {
                     aria-label={appsExpanded ? '收起应用列表' : '展开应用列表'}
                     onClick={toggleAppsExpanded}
                   >
-                    {appsExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                    {appsExpanded ? <ChevronDown size={14.5} /> : <ChevronRight size={14.5} />}
                   </button>
                 </div>
               )}
@@ -358,7 +358,7 @@ export function MainRailSidebar() {
                         title={fullTip}
                         onClick={() => openClientZone(plat.id)}
                       >
-                        <PlatformLogo id={plat.id} size={15} />
+                        <PlatformLogo id={plat.id} size={19} />
                         {!sidebarCollapsed && (
                           <>
                             <span className="rail-nav-label">{plat.name}</span>
@@ -414,7 +414,7 @@ export function MainRailSidebar() {
                 className="rail-hidden-hint"
                 onClick={() => setInstallAppsOpen(true)}
               >
-                <Plus size={12} strokeWidth={2} />
+                <Plus size={14} strokeWidth={2} />
                 <span>安装更多应用</span>
               </button>
             )}
@@ -446,7 +446,7 @@ export function MainRailSidebar() {
             }}
           >
             <span className="rail-foot-ico-wrap">
-              <Route size={14} strokeWidth={1.85} />
+              <Route size={16} strokeWidth={1.85} />
             </span>
             {!sidebarCollapsed && <span>本地路由</span>}
           </button>
@@ -461,7 +461,7 @@ export function MainRailSidebar() {
             onClick={() => openSettingsModal('general')}
           >
             <span className="rail-foot-ico-wrap">
-              <Settings size={14} strokeWidth={1.85} />
+              <Settings size={16} strokeWidth={1.85} />
               {hasNewVer && <span className="rail-foot-dot" aria-hidden="true" />}
             </span>
             {!sidebarCollapsed && <span>设置</span>}
@@ -475,7 +475,7 @@ export function MainRailSidebar() {
             onClick={() => setLogDrawerOpen(!logDrawerOpen)}
           >
             <span className="rail-foot-ico-wrap">
-              <Terminal size={13.5} strokeWidth={1.85} />
+              <Terminal size={15} strokeWidth={1.85} />
               {logDotTone && <span className={`rail-log-dot ${logDotTone}`} aria-hidden="true" />}
             </span>
           </button>
@@ -488,7 +488,7 @@ export function MainRailSidebar() {
             data-testid="sidebar-collapse-toggle"
             onClick={toggleSidebarCollapsed}
           >
-            {sidebarCollapsed ? <PanelLeftOpen size={14} strokeWidth={1.85} /> : <PanelLeftClose size={14} strokeWidth={1.85} />}
+            {sidebarCollapsed ? <PanelLeftOpen size={15.5} strokeWidth={1.85} /> : <PanelLeftClose size={15.5} strokeWidth={1.85} />}
           </button>
         </div>
 
